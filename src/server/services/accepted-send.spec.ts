@@ -200,10 +200,15 @@ describe('a send the provider accepted before the realm was found changed', () =
 
     // The code is in the recipient's mailbox: it must stay usable and the call must not fail.
     it('should keep an emailed code and answer generate', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn')
       const rig = await build(key, value)
       const otp = rig.module.get(OtpService)
       const result = await settle(() => otp.generate(CODE_FOR))
       expect(result.cooldownSeconds).toBeGreaterThan(0)
+      // The row was not confirmed, so the operator is told.
+      expect(JSON.stringify(warn.mock.calls)).toContain(
+        'An audit entry of the otp channel was not confirmed as written'
+      )
       expect(calledThen).not.toHaveBeenCalled()
       await expect(otp.verify({ ...CODE_FOR, code: rig.codes[0] as string })).resolves.toEqual({
         valid: true

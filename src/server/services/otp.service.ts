@@ -126,6 +126,9 @@ export interface OtpStatusResult {
   validated?: boolean
 }
 
+/** The boundary a refusal raised by this service names. */
+const OWNER = 'OtpService'
+
 /** OTP generation, verification, consumption, and status. */
 @Injectable()
 export class OtpService implements OnModuleInit {
@@ -192,7 +195,7 @@ export class OtpService implements OnModuleInit {
   }
 
   private async generateChecked(raw: OtpGenerateInput): Promise<OtpGenerateResult> {
-    assertStandardRealmRoot('OtpService')
+    assertStandardRealmRoot(OWNER)
     const input = readGenerateInput(raw)
     const otp = this.requireOtpOptions()
     this.assertScope(input)
@@ -219,11 +222,11 @@ export class OtpService implements OnModuleInit {
     if (this.deliveryOf(input) === 'email') {
       // The provider accepted the code: from here on a changed realm does not refuse the call.
       const warn = (error: unknown): void => this.auditWarning.warn(error)
-      await own(auditAfterAcceptance(own(this.audit(row)), warn, 'OtpService'))
+      await own(auditAfterAcceptance(own(this.audit(row)), warn, OWNER))
       return accepted(answer)
     }
     await own(this.audit(row))
-    assertStandardRealmRoot('OtpService')
+    assertStandardRealmRoot(OWNER)
     return answer
   }
 
@@ -246,7 +249,7 @@ export class OtpService implements OnModuleInit {
       )
     )
     reportOtp(this.observer, { event: otpEventOf(result) })
-    assertStandardRealmRoot('OtpService')
+    assertStandardRealmRoot(OWNER)
     return { ...result }
   }
 
@@ -257,7 +260,7 @@ export class OtpService implements OnModuleInit {
    * @returns Whether the code is valid, and why not when it is not.
    */
   private async verifyUnobserved(raw: OtpVerifyInput): Promise<OtpVerifyResult> {
-    assertStandardRealmRoot('OtpService')
+    assertStandardRealmRoot(OWNER)
     const input = readVerifyInput(raw)
     try {
       return frozenCopy(await own(this.verifyChecked(input)))
@@ -279,7 +282,7 @@ export class OtpService implements OnModuleInit {
     // together each get their own number and only those within the ceiling are compared. An
     // attempt is counted only while a code is live.
     const attempt = await own(countAttempt(this.storage, scope, cfg.ttlSeconds))
-    assertStandardRealmRoot('OtpService')
+    assertStandardRealmRoot(OWNER)
     if (attempt === null) {
       return await own(this.rejectNotFound(scope))
     }
@@ -287,7 +290,7 @@ export class OtpService implements OnModuleInit {
       return await own(this.rejectMaxAttempts(scope))
     }
     const result = await this.storage.consumeAttempt(scope.tenantId, scope.recipient, scope.purpose)
-    assertStandardRealmRoot('OtpService')
+    assertStandardRealmRoot(OWNER)
     if (result.status === 'not_found') {
       return await own(this.rejectNotFound(scope))
     }
@@ -302,7 +305,7 @@ export class OtpService implements OnModuleInit {
       return await own(this.rejectInvalidCode(scope, entry, attempt, cfg.maxAttempts))
     }
     const lost = await own(this.lostConsume(scope, entry.code, otp.consumeOnVerify))
-    assertStandardRealmRoot('OtpService')
+    assertStandardRealmRoot(OWNER)
     if (lost) {
       return await own(this.rejectNotFound(scope))
     }
@@ -359,7 +362,7 @@ export class OtpService implements OnModuleInit {
     const entry = await this.storage.get(scope.tenantId, scope.recipient, scope.purpose)
     const answer = await this.storage.getCooldown(scope.tenantId, scope.recipient, scope.purpose)
     const cooldownSeconds = clampRemaining(answer)
-    assertStandardRealmRoot('OtpService')
+    assertStandardRealmRoot(OWNER)
     if (!entry) {
       return { exists: false, cooldownSeconds }
     }
@@ -601,10 +604,7 @@ export class OtpService implements OnModuleInit {
     if (!this.emailService) {
       throw new NotificationException('OTP_EMAIL_DELIVERY_NOT_CONFIGURED')
     }
-    await checkedAwait(
-      this.emailService.sendTemplate(this.buildOtpEmail(input, code, cfg)),
-      'OtpService'
-    )
+    await checkedAwait(this.emailService.sendTemplate(this.buildOtpEmail(input, code, cfg)), OWNER)
   }
 
   /**
@@ -614,7 +614,7 @@ export class OtpService implements OnModuleInit {
    */
   private async assertRealmOrRelease(ref: OtpRecipientRef): Promise<void> {
     try {
-      assertStandardRealmRoot('OtpService')
+      assertStandardRealmRoot(OWNER)
     } catch (error) {
       await own(releaseCooldownAfterRefusal(this.storage, ref, error))
       throw error
@@ -741,12 +741,12 @@ export class OtpService implements OnModuleInit {
    * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` when either is blank or the purpose is not a plain name.
    */
   private assertScope(ref: OtpRecipientRef): void {
-    assertIdentifies('OtpService', 'tenantId', ref.tenantId)
-    assertIdentifies('OtpService', 'recipient', ref.recipient)
-    assertPurpose('OtpService', ref.purpose)
+    assertIdentifies(OWNER, 'tenantId', ref.tenantId)
+    assertIdentifies(OWNER, 'recipient', ref.recipient)
+    assertPurpose(OWNER, ref.purpose)
     const otp = this.options.otp
     if (otp?.strictPurposes === true) {
-      assertRegisteredPurpose('OtpService', ref.purpose, otp.isRegisteredPurpose)
+      assertRegisteredPurpose(OWNER, ref.purpose, otp.isRegisteredPurpose)
     }
   }
 
@@ -794,7 +794,7 @@ export class OtpService implements OnModuleInit {
       () => this.auditLog.create(entry),
       this.options.audit.swallowErrors,
       (error) => this.auditWarning.warn(error),
-      'OtpService'
+      OWNER
     )
   }
 }

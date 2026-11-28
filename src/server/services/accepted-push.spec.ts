@@ -143,6 +143,18 @@ const observerImport = {
   exports: [BYMAX_NOTIFICATION_OBSERVER]
 }
 
+/** A provider that only counts how often it is asked to send. */
+function countingProvider(count: () => unknown): IPushProvider {
+  return {
+    name: 'counting',
+    isConfigured: () => true,
+    send: async () => {
+      count()
+      return { results: [] }
+    }
+  }
+}
+
 describe('a push a provider accepted before the realm was found changed', () => {
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
@@ -194,6 +206,10 @@ describe('a push a provider accepted before the realm was found changed', () => 
     const result = await settle(() => push.send({ ...message, tenantId: 't1', tokens: ['a'] }))
     expect(result).toEqual({ results: [{ token: 'a', messageId: 'm1' }] })
     expect(rows).toEqual(['sent'])
+    // The row was not confirmed, so the operator is told.
+    expect(JSON.stringify(jest.mocked(Logger.prototype.warn).mock.calls)).toContain(
+      'An audit entry of the push channel was not confirmed as written'
+    )
     expect(calledThen).not.toHaveBeenCalled()
   })
 
@@ -232,6 +248,76 @@ describe('a push a provider accepted before the realm was found changed', () => 
       result: { results: [{ token: 'a', messageId: 'm1' }] }
     })
     expect(calledThen).not.toHaveBeenCalled()
+  })
+
+  // No token is usable, so no provider accepted anything: a changed realm still refuses.
+  it('should refuse when the realm changes during the audit of a send with no usable token', async () => {
+    let sends = 0
+    const module = await Test.createTestingModule({
+      imports: [
+        BymaxNotificationModule.forRoot({
+          push: { provider: countingProvider(() => (sends += 1)) },
+          audit: {
+            repository: {
+              name: 'r',
+              create: async () => {
+                plant('zzz')
+              }
+            }
+          }
+        })
+      ]
+    }).compile()
+    const push = module.get(PushService)
+    await expect(
+      settle(() => push.send({ ...message, tenantId: 't1', tokens: [''] }))
+    ).rejects.toMatchObject(REFUSED)
+    expect(sends).toBe(0)
+  })
+
+  it('should refuse when the realm changes as a send with no usable token is reported', async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        {
+          module: ObserverModule,
+          global: true,
+          providers: [
+            { provide: BYMAX_NOTIFICATION_OBSERVER, useValue: { onSend: () => plant('zzz') } }
+          ],
+          exports: [BYMAX_NOTIFICATION_OBSERVER]
+        },
+        BymaxNotificationModule.forRoot({ push: { provider: countingProvider(() => 0) } })
+      ]
+    }).compile()
+    const push = module.get(PushService)
+    await expect(
+      settle(() => push.send({ ...message, tenantId: 't1', tokens: [''] }))
+    ).rejects.toMatchObject(REFUSED)
+  })
+
+  // The facade passes on only an answer marked as accepted without looking at the realm again.
+  it('should refuse a push dispatch answer that no provider accepted', async () => {
+    const send = async (): Promise<unknown> => {
+      await new Promise((resolve) => setImmediate(resolve))
+      plant('zzz')
+      return Object.assign(Object.create(null) as object, { then: undefined, results: [] })
+    }
+    const module = await Test.createTestingModule({
+      imports: [BymaxNotificationModule.forRoot({ push: { provider: countingProvider(() => 0) } })]
+    })
+      .overrideProvider(PushService)
+      .useValue({ send, isConfigured: () => true })
+      .compile()
+    const notifications = module.get(NotificationService)
+    await expect(
+      settle(() =>
+        notifications.dispatch({
+          channel: 'push',
+          tenantId: 't1',
+          payload: { ...message, tokens: ['a'] }
+        })
+      )
+    ).rejects.toMatchObject(REFUSED)
   })
 
   describe.each(['zzz', 'then'])('with %s planted', (key) => {
