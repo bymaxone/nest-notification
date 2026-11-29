@@ -152,7 +152,11 @@ const CODE_FOR = { tenantId: 't1', recipient: 'user@acme.com', purpose: 'email_v
 describe('a send the provider accepted before the realm was found changed', () => {
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    calledThen.mockReset()
+    // A planted `then` that is reached settles the promise with a marker, so the test fails on the
+    // answer it asserts instead of waiting for a promise that nothing settles.
+    calledThen.mockReset().mockImplementation((resolve: (value: unknown) => void) => {
+      resolve('the planted then was called')
+    })
   })
 
   afterEach(() => {
