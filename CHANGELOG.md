@@ -11,6 +11,14 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.5.14] - 2026-11-29
+
+### Changed
+
+- **The optional `@types/react` peer is now `^19.0.0`** (it was `*`), the same major as the `react` peer. npm now
+  refuses the install (`ERESOLVE`) beside `@types/react` 18, also for a project that never imports `./react`.
+  `dist/` is unchanged.
+
 ## [1.5.13] - 2026-11-28
 
 ### Fixed
@@ -2293,7 +2301,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.13...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.14...HEAD
+[1.5.14]: https://github.com/bymaxone/nest-notification/compare/v1.5.13...v1.5.14
 [1.5.13]: https://github.com/bymaxone/nest-notification/compare/v1.5.11...v1.5.13
 [1.5.11]: https://github.com/bymaxone/nest-notification/compare/v1.5.10...v1.5.11
 [1.5.10]: https://github.com/bymaxone/nest-notification/compare/v1.5.9...v1.5.10

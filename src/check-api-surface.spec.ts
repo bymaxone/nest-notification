@@ -8,7 +8,7 @@
  * the exit code and the printed diff are what the cases assert.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -441,5 +441,23 @@ console.log(String(previousVersion(['1.0.0'], '1.0.0')))`
       { encoding: 'utf8' }
     )
     expect(run.stdout.trim().split('\n')).toEqual(['1.4.4', 'undefined'])
+  })
+})
+
+describe('check-api-surface started through a symlinked path', () => {
+  it('should run the gate, not exit 0 having done nothing', () => {
+    // Node reports the link in argv and the real file in `import.meta.url`.
+    const previous = layout('1.4.4', BASE)
+    const current = layout('1.4.5', BASE)
+    const link = join(current, 'linked.mjs')
+    symlinkSync(SCRIPT, link)
+
+    const run = spawnSync('node', [link, '--against', previous], {
+      cwd: current,
+      encoding: 'utf8'
+    })
+
+    expect(run.stdout).toContain('no difference')
+    expect(run.status).toBe(0)
   })
 })
