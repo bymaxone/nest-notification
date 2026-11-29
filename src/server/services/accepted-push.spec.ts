@@ -158,7 +158,11 @@ function countingProvider(count: () => unknown): IPushProvider {
 describe('a push a provider accepted before the realm was found changed', () => {
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    calledThen.mockReset()
+    // A planted `then` that is reached settles the promise with a marker, so the test fails at once
+    // instead of waiting for a promise that nothing settles.
+    calledThen.mockReset().mockImplementation((resolve: (value: unknown) => void) => {
+      resolve('the planted then was called')
+    })
   })
 
   afterEach(async () => {
