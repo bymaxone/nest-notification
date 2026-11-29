@@ -28,6 +28,7 @@ const GLOBALS = [
   'Promise',
   'Date',
   'Buffer',
+  'ArrayBuffer',
   'Error',
   'Set',
   'Map',

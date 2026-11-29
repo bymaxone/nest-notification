@@ -22,6 +22,7 @@ import { types } from 'node:util'
 
 import { refuseInput } from './bounded-list'
 import { HASH_PROTOTYPE, HMAC_PROTOTYPE } from './captured-crypto'
+import { forgedInstanceChecks } from './realm-instance-of'
 
 // Captured when the module loads, so a host that replaces a built-in later cannot change the answer.
 // Everything the check calls after the load is in this block: a built-in that is looked up when the
@@ -187,7 +188,17 @@ const BASELINE: ReadonlyArray<readonly [object, readonly PropertyKey[]]> = [
       'Set',
       'Map',
       'Symbol',
-      'Promise'
+      'Promise',
+      // Constructed, called or tested with `instanceof` by name on the send and error paths.
+      'Buffer',
+      'Error',
+      'TypeError',
+      'ArrayBuffer',
+      'Uint8Array',
+      'WeakMap',
+      'WeakSet',
+      'TextDecoder',
+      'parseInt'
     ]
   ],
   [
@@ -336,6 +347,12 @@ const BASELINE: ReadonlyArray<readonly [object, readonly PropertyKey[]]> = [
   [HASH_PROTOTYPE, ['update', 'digest']],
   [HMAC_PROTOTYPE, ['update', 'digest']],
   [Buffer, ['byteLength', 'from']],
+  [ArrayBuffer, ['isView']],
+  // The error chain walk and the audit escape keep what they visited in these.
+  [WeakMap.prototype, ['get', 'has', 'set']],
+  [WeakSet.prototype, ['add', 'delete', 'has']],
+  // A bounded response body is decoded with it.
+  [TextDecoder.prototype, ['decode']],
   [Symbol, ['for']],
   [Function.prototype, ['apply', 'bind', 'call', 'toString']]
 ]
@@ -383,28 +400,56 @@ const MEMBER_FIELDS: readonly string[] = BASELINE_MEMBERS.map(([holder, name]) =
 )
 const MEMBER_COUNT = MEMBER_HOLDERS.length
 
+const GLOBAL = globalThis
+
+/**
+ * Whether the root owns `get` or `set`. In a `vm` context, such as a test runner's sandbox, the
+ * descriptor of a global the context's sandbox object provides (`Buffer`, `TextDecoder`...) is built
+ * as an ordinary object of the context, and one that inherits `get` or `set` next to its own `value`
+ * is an invalid descriptor on which V8 aborts the process. A root that owns either is refused anyway.
+ *
+ * @returns `true` while the root owns `get` or `set`.
+ */
+function rootOwnsAccessorField(): boolean {
+  return hasOwn(ROOT, 'get') || hasOwn(ROOT, 'set')
+}
+
 /**
  * How many members of {@link BASELINE} are not the ones that were there at load. It walks by index and
- * reads the holder's own data property, so a getter planted in place of a member does not run.
+ * reads the holder's own data property, so a getter planted in place of a member does not run. While
+ * the root owns `get` or `set`, the members the global object holds are not read: see
+ * {@link rootOwnsAccessorField}.
  *
  * @returns The number of replaced members.
  */
 function replacedBuiltins(): number {
+  const skipGlobal = rootOwnsAccessorField()
   let replaced = 0
   for (let index = 0; index < MEMBER_COUNT; index += 1) {
-    const descriptor = descriptorOf(
-      nth(MEMBER_HOLDERS, index) as object,
-      nth(MEMBER_NAMES, index) as PropertyKey
-    )
-    const now =
-      descriptor === undefined
-        ? undefined
-        : readField(descriptor, nth(MEMBER_FIELDS, index) as string)
-    if (!same(now, nth(MEMBER_VALUES, index))) {
+    const loaded = nth(MEMBER_VALUES, index)
+    const now = skipGlobal && same(nth(MEMBER_HOLDERS, index), GLOBAL) ? loaded : memberNow(index)
+    if (!same(now, loaded)) {
       replaced += 1
     }
   }
   return replaced
+}
+
+/**
+ * What a member of {@link BASELINE} holds now: the field of its own descriptor that was captured at load,
+ * or `undefined` once it is gone. A getter planted in its place is read, never run.
+ *
+ * @param index - The position of the member in the flattened baseline.
+ * @returns The value or accessor it holds now.
+ */
+function memberNow(index: number): unknown {
+  const descriptor = descriptorOf(
+    nth(MEMBER_HOLDERS, index) as object,
+    nth(MEMBER_NAMES, index) as PropertyKey
+  )
+  return descriptor === undefined
+    ? undefined
+    : readField(descriptor, nth(MEMBER_FIELDS, index) as string)
 }
 
 /**
@@ -473,7 +518,7 @@ function isProtection(symbol: symbol): boolean {
  */
 export function assertStandardRealmRoot(owner: string): void {
   const names = namesOf(ROOT)
-  let count = POLLUTED_AT_LOAD + replacedBuiltins() + plantedThens()
+  let count = POLLUTED_AT_LOAD + replacedBuiltins() + plantedThens() + forgedInstanceChecks()
   for (let at = 0; at < names.length; at += 1) {
     if (!setHas(STANDARD_ROOT_KEYS, nth(names, at) as string)) {
       count += 1

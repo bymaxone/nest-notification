@@ -1,14 +1,15 @@
 /**
- * @fileoverview The root check never runs an accessor planted under the name of a descriptor field. Kept in a file of its
- * own: a spec that redefines a global binding on the test realm (even to restore it) makes V8 abort the process when a
- * descriptor of that binding is read while `get` or `set` is planted on `Object.prototype`.
+ * @fileoverview The root check never runs an accessor planted under the name of a descriptor field.
+ * The `get` and `set` rows run in a child process (`realm-root.vm-context.spec.ts`): in a `vm`
+ * context, the test worker's included, a descriptor of a global the sandbox provides that inherits
+ * `get` or `set` is invalid and V8 aborts the process, so a check that read one would end the worker.
  * @layer infrastructure
  */
 
 import { assertStandardRealmRoot } from './realm-root'
 
 describe('descriptors read while the root holds an accessor named like a descriptor field', () => {
-  it.each(['get', 'set', 'value', 'writable', 'enumerable', 'configurable'])(
+  it.each(['value', 'writable', 'enumerable', 'configurable'])(
     'should not run a planted %s while it compares the standard keys',
     (name) => {
       const ran = jest.fn(() => {
