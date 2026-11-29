@@ -15,8 +15,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ### Fixed
 
-- **`NotificationException.message` now says why (behaviour change).** It was `'Notification Exception'` for every
-  code, so a log line, an audit `errorMessage` or the `cause` of a wrapping exception named no reason, for example
+- **`NotificationException.message` now says why (behaviour change).** It was `'Notification Exception'`,
+  so a log line, an audit `errorMessage` or the `cause` of a wrapping exception named no reason, for example
   which boundary refused a scope identifier. It is now the same text as `error.message` in the response body: the
   catalog's default message, or the overriding one. The response body, `code`, `details` and the HTTP status are
   unchanged.
