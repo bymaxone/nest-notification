@@ -142,7 +142,7 @@
     "check:published": "node scripts/check-published-surface.mjs",
     "check:trufflehog-version": "node scripts/check-trufflehog-version.mjs",
     "clean": "rm -rf dist coverage",
-    "lint": "eslint src scripts test --max-warnings 0 && node scripts/check-trufflehog-version.mjs && node --test scripts/check-trufflehog-version.test.mjs && node --test scripts/git-env-isolation.test.mjs",
+    "lint": "eslint src scripts test --max-warnings 0 && node scripts/check-trufflehog-version.mjs && node --test scripts/check-trufflehog-version.test.mjs && node --test scripts/check-mutation-directives.test.mjs && node --test scripts/check-dist-fresh.test.mjs && node --test scripts/mutate-const-tables.test.mjs && node --test scripts/git-env-isolation.test.mjs",
     "lint:fix": "eslint src scripts test --fix --max-warnings 0",
     "mutation": "stryker run",
     "mutation:full": "node -e \"require('node:fs').rmSync('reports/stryker-incremental.json',{force:true,recursive:true})\" && stryker run",
