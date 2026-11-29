@@ -52,9 +52,9 @@ describe('ApnsPushProvider, what a connection is taken to be', () => {
     const server = await fake()
     server.steps.push(refusedStream)
     /* Act */
-    const result = await providerOn(server).send({ ...base, tokens: [TOKEN, OTHER] })
+    const sending = providerOn(server).send({ ...base, tokens: [TOKEN, OTHER] })
     /* Assert */
-    expect(result.results[1]?.messageId).toBe('id-cd')
+    await expect(sending).resolves.toHaveProperty('results.1.messageId', 'id-cd')
   }, 5_000)
 
   it('knows a session the host gave already connected as one that was made', async () => {
