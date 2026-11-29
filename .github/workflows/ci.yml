@@ -216,10 +216,13 @@ jobs:
   # A skipped dependency is accepted on purpose: jobs here are conditional on the
   # event, and failing on skip would break every push that legitimately runs a
   # subset.
+  #
+  # `full-mutation` is held to what `ci` asked for: `success` when a full run is due and
+  # `skipped` otherwise.
   ci-pass:
     name: CI passed
     if: always()
-    needs: [ci, verify, redis-e2e, ioredis-latest, secret-scan, security]
+    needs: [ci, verify, redis-e2e, ioredis-latest, secret-scan, security, full-mutation]
     runs-on: ubuntu-latest
     # Once this is the required check, a hung runner holds every merge behind it
     # for GitHub's default of six hours. The job is one comparison, so a short
@@ -242,4 +245,8 @@ jobs:
       # here, so "did not succeed" would describe a stricter gate than this is.
       - name: Fail when any dependency failed or was cancelled
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
+      - name: Fail unless a due full mutation run was dispatched
+        if: needs.full-mutation.result != (needs.ci.outputs.mutation-full-needed == 'true' && 'success' || 'skipped')
         run: exit 1
