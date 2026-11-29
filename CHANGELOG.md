@@ -15,19 +15,6 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ### Fixed
 
-- **OTP: an `ioredis` 6.1.0 timeout during server maintenance is answered as unavailable.**
-  `CommandTimeoutDuringMaintenanceError` and `SocketTimeoutDuringMaintenanceError` were not
-  recognised, so a code store that timed out this way was not reported as unavailable. Both are
-  recognised by name and by the start of their message, and so is the refusal of a command during a
-  connection handoff with `enableOfflineQueue: false`. CI now also runs the newest `ioredis` the
-  peer range admits.
-- **README:** the `TS7016` that `ioredis` 6.1.0 causes with `skipLibCheck: false` is stated, with
-  what to do about it.
-
-## [1.5.12] - 2026-11-28
-
-### Fixed
-
 - **A send the provider accepted is no longer reported as failed.** A key planted on `Object.prototype` while the relay
   or Resend had the message was refused (`INVALID_SCOPE_IDENTIFIER`) after the acceptance, so a caller that retried
   delivered it twice. The SMTP and Resend adapters, `EmailService.send` and `sendTemplate`, the email channel of
@@ -45,6 +32,14 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - **README and SECURITY.md:** the limits about stream event names, locked keys and a replaced
   `Object.prototype.toString` are replaced by the trust model:
   the application keeps `Object.prototype` clean.
+- **OTP: an `ioredis` 6.1.0 timeout during server maintenance is answered as unavailable.**
+  `CommandTimeoutDuringMaintenanceError` and `SocketTimeoutDuringMaintenanceError` were not
+  recognised, so a code store that timed out this way was not reported as unavailable. Both are
+  recognised by name and by the start of their message, and so is the refusal of a command during a
+  connection handoff with `enableOfflineQueue: false`. CI now also runs the newest `ioredis` the
+  peer range admits.
+- **README:** the `TS7016` that `ioredis` 6.1.0 causes with `skipLibCheck: false` is stated, with
+  what to do about it.
 
 ## [1.5.11] - 2026-11-27
 
@@ -2299,8 +2294,7 @@ rejected at startup rather than failing on the first send.
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
 [Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.13...HEAD
-[1.5.13]: https://github.com/bymaxone/nest-notification/compare/v1.5.12...v1.5.13
-[1.5.12]: https://github.com/bymaxone/nest-notification/compare/v1.5.11...v1.5.12
+[1.5.13]: https://github.com/bymaxone/nest-notification/compare/v1.5.11...v1.5.13
 [1.5.11]: https://github.com/bymaxone/nest-notification/compare/v1.5.10...v1.5.11
 [1.5.10]: https://github.com/bymaxone/nest-notification/compare/v1.5.9...v1.5.10
 [1.5.9]: https://github.com/bymaxone/nest-notification/compare/v1.5.8...v1.5.9
