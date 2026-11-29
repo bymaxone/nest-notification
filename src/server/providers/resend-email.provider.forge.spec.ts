@@ -132,3 +132,48 @@ describe('ResendEmailProvider.send when the SDK call leaves the realm changed', 
     expect([outcome, unhandled.length]).toStrictEqual(['failed', 0])
   })
 })
+
+/** Sends once through a provider whose SDK call changes the realm just before it answers. */
+async function sendAnswered(answer: object): Promise<unknown> {
+  jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+  mockResendCtor.mockImplementation(() => ({ emails: { send: mockSend } }))
+  mockSend.mockImplementation(
+    () =>
+      new NATIVE((resolve) => {
+        setImmediate(() => {
+          ;(Object.prototype as Record<string, unknown>).zzz = 'x'
+          resolve(answer)
+        })
+      })
+  )
+  const provider = new ResendEmailProvider({ apiKey: 're_x' })
+  try {
+    return await provider.send({
+      to: 'jane@acme.com',
+      from: 'noreply@acme.com',
+      subject: 's',
+      html: '<p>hi</p>'
+    })
+  } finally {
+    delete (Object.prototype as Record<string, unknown>).zzz
+  }
+}
+
+describe('ResendEmailProvider.send when the realm changes while the API is answering', () => {
+  // The message is Resend's to deliver, so the answer is not turned into a failure.
+  it('should answer an accepted send as sent', async () => {
+    await expect(sendAnswered({ data: { id: 'a1' }, error: null })).resolves.toEqual({
+      messageId: 'a1'
+    })
+  })
+
+  // Nothing was accepted, so the answer is not read on a changed realm.
+  it.each([
+    ['an error', REFUSED],
+    ['no id and no error', { data: {}, error: null }]
+  ])('should refuse an answer with %s', async (_label, answer) => {
+    await expect(sendAnswered(answer)).rejects.toMatchObject({
+      code: 'notification.invalid_scope_identifier'
+    })
+  })
+})
