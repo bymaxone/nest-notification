@@ -261,7 +261,9 @@ describe('OtpService audit entry of a failed generate', () => {
       { cause: new Error('cause of the library error') }
     )
 
-    expect(await auditedErrorMessage(own)).toBe('Notification Exception')
+    expect(await auditedErrorMessage(own)).toBe(
+      'A tenant, recipient or purpose identifier is not valid'
+    )
   })
 
   it('should name the store in the details of OTP_STORAGE_FAILED as it does for an outage', async () => {

@@ -1271,14 +1271,14 @@ None of the three fields is range-checked. A verification that throws also count
 
 ## 🚨 Errors
 
-| Member                           | Purpose                                                                    |
-| -------------------------------- | -------------------------------------------------------------------------- |
-| `NotificationException`          | `HttpException` carrying a stable `code`, a status, and optional `details` |
-| `NotificationExceptionOptions`   | Constructor options bag: `{ status?, message?, cause? }`                   |
-| `NOTIFICATION_ERROR_CODES`       | The stable `notification.*` codes — branch on these, not on messages       |
-| `NOTIFICATION_ERROR_DEFINITIONS` | Server-side code → HTTP status + default English message                   |
+| Member                           | Purpose                                                               |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `NotificationException`          | `HttpException` with a stable `code`, a status and optional `details` |
+| `NotificationExceptionOptions`   | Constructor options bag: `{ status?, message?, cause? }`              |
+| `NOTIFICATION_ERROR_CODES`       | The stable `notification.*` codes — branch on these, not on messages  |
+| `NOTIFICATION_ERROR_DEFINITIONS` | Server-side code → HTTP status + default English message              |
 
-Codes never change once published; default messages are English, so localize on the `code`. A code marked **reserved** is in the catalog but never thrown by the library. The OTP verify codes are reserved: `verify()` returns its failure as a result (`{ valid: false, reason }`) and never throws it, so your controller maps `reason` to the code it answers with. The SMS codes stay reserved until that channel exists.
+Codes never change once published; default messages are English, so localize on the `code`. `error.message` on the exception object is the same text as `error.message` in the response body. A code marked **reserved** is in the catalog but never thrown by the library. The OTP verify codes are reserved: `verify()` returns its failure as a result (`{ valid: false, reason }`) and never throws it, so your controller maps `reason` to the code it answers with. The SMS codes stay reserved until that channel exists.
 
 **Which status says what.** A caller's mistake is 4xx. A backing service that is unavailable is **503**, and the caller may try again later: `OTP_STORAGE_UNAVAILABLE` when the OTP store cannot be reached, is closed, timed out, or is a Redis replica or still loading, and `EMAIL_SEND_FAILED` with status 503 when the email provider could not be reached, timed out or asked to be tried later: an SMTP relay's 4xx reply, a Resend 429 (the same code answers 502 when the provider answered and refused, and an SMTP 5xx is a refusal). A provider of your own gets the same rule from the error it throws: an error, or one of its causes, with a `responseCode` from `400` to `499`, or with one of the connection codes such as `ECONNREFUSED`, `ETIMEDOUT` or `EUNAVAILABLE`, answers 503, so a provider that wraps Nodemailer needs no mapping. A configuration fault or a defect is 500, and a failure of a store you implemented that is not an outage (a method that throws or rejects, or one that cannot be read) is `OTP_STORAGE_FAILED`, so it is never mistaken for an outage; the store's own error is its `cause` and its text is not in the message. `AUDIT_LOG_FAILED` is 500: the audit repository is yours, and the library cannot tell its outage from a bug.
 

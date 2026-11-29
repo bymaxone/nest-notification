@@ -555,7 +555,7 @@ describe('scrubValuesFromErrorChain', () => {
     expect(exception.code).toBe('notification.email_send_failed')
     expect(exception.getStatus()).toBe(502)
     expect('options' in exception).toBe(true)
-    expect(exception.message).toBe('Notification Exception')
+    expect(exception.message).toBe('Failed to send email')
     expect(exception.name).toBe('NotificationException')
     expect(JSON.stringify({ ...exception })).not.toContain('555')
   })

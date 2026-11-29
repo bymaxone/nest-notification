@@ -5,7 +5,8 @@
  * Wraps every failure in the catalog shape `{ error: { code, message, details } }`
  * (mirrors `@bymax-one/nest-auth`). Because it extends NestJS's `HttpException`,
  * the framework's exception filter serializes it automatically; consumers branch
- * on `error.code` to localize the message.
+ * on `error.code` to localize the message. `Error.message` is the same text as
+ * `error.message` in the body.
  */
 
 import { HttpException, HttpStatus } from '@nestjs/common'
@@ -153,10 +154,11 @@ export class NotificationException extends HttpException {
     // `message` or a `cause` planted on the realm root answers for none of them.
     const message = readName(options, 'message') as string | undefined
     const status = readName(options, 'status') as HttpStatus | undefined
+    const reason = message ?? overrideMessage ?? definition.message
     const body: NotificationErrorResponse = nullProto({
       error: nullProto({
         code: definition.code,
-        message: message ?? overrideMessage ?? definition.message,
+        message: reason,
         details: details ?? null
       })
     })
@@ -167,6 +169,10 @@ export class NotificationException extends HttpException {
       nullProto({ cause: toLogSafeCause(readName(options, 'cause')) })
     )
     this.code = definition.code
+    // `HttpException` takes `message` only from a top-level response `message`, which this body
+    // does not have, and answers the class name instead. A log line or a wrapping cause shows
+    // nothing but `message`, so it carries the reason.
+    this.message = reason
     // `HttpException` keeps its raw `options` argument as an enumerable own
     // property, so a spread or JSON serializer prints `options.cause` beside
     // the real `cause` — a duplicate reference to the same sanitized copy.

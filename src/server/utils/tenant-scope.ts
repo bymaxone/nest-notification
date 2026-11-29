@@ -47,15 +47,11 @@ const CONTROL_CHARACTER = /\p{Cc}/u
  */
 function refuse(owner: string, label: string, reason: string): NotificationException {
   const message = `[${owner}] ${label} ${reason}`
-  const refusal = new NotificationException(
+  return new NotificationException(
     'INVALID_SCOPE_IDENTIFIER',
     { boundary: owner, parameter: label, reason },
     { message }
   )
-  // `HttpException` takes its `message` from a top-level `message` of the response, which the
-  // notification envelope does not have.
-  refusal.message = message
-  return refusal
 }
 
 /**

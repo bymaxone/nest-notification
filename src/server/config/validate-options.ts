@@ -172,15 +172,11 @@ function assertCodeLength(path: string, length: unknown): void {
   ) {
     const allowed = `${OTP_MIN_LENGTH}-${OTP_MAX_LENGTH}`
     const message = `[BymaxNotificationModule] options.${path} must be an integer from ${String(OTP_MIN_LENGTH)} to ${String(OTP_MAX_LENGTH)}, got ${received(length)}`
-    const error = new NotificationException(
+    throw new NotificationException(
       'OTP_INVALID_LENGTH',
       { provided: typeof length === 'number' ? length : received(length), allowed },
       { message }
     )
-    // The response carries the message already; the error's own text is the class name, which is
-    // all a log line that prints only `error.message` would show.
-    error.message = message
-    throw error
   }
 }
 

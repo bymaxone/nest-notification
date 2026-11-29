@@ -9,6 +9,18 @@ import {
 } from './redact'
 
 describe('scrubValuesFromErrorChain — hostile proxies and lying accessors', () => {
+  // `.message` repeats the body's message, so a value a caller put there has to leave both.
+  it('should redact a value from .message and from the response of a NotificationException', () => {
+    const exception = new NotificationException('EMAIL_SEND_FAILED', undefined, {
+      message: 'relay refused 998877'
+    })
+
+    const returned = scrubValuesFromErrorChain(exception, ['998877']) as NotificationException
+
+    expect(returned.message).not.toContain('998877')
+    expect(JSON.stringify(returned.getResponse())).not.toContain('998877')
+  })
+
   // SECURITY (regression): classifying a value runs the getPrototypeOf trap —
   // a REVOKED proxy throws right at `instanceof`. Classification fails closed
   // to non-Error and the coercion fails closed to the marker.

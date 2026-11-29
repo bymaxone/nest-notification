@@ -15,10 +15,11 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ### Fixed
 
-- **An `INVALID_SCOPE_IDENTIFIER` refusal keeps its text when it is wrapped.** Its `message` was
-  `Notification Exception`, so the `cause` of `AUDIT_LOG_FAILED` and an audit `errorMessage` did not say which
-  boundary refused or why. `message` now reads as the response message does, for example
-  `[NotificationAuditInterceptor] the resolved tenant id empty or whitespace-only`. It never carries the value.
+- **`NotificationException.message` now says why (behaviour change).** It was `'Notification Exception'` for every
+  code, so a log line, an audit `errorMessage` or the `cause` of a wrapping exception named no reason, for example
+  which boundary refused a scope identifier. It is now the same text as `error.message` in the response body: the
+  catalog's default message, or the overriding one. The response body, `code`, `details` and the HTTP status are
+  unchanged.
 
 ### Deprecated
 
@@ -27,8 +28,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 #### Apply to a derived backend
 
-Nothing to change. Code that compares the `message` of this refusal to `Notification Exception` has to branch on
-`code` instead, and `sanitizeOnPaste` can be dropped.
+- Stop matching on `message === 'Notification Exception'`. Branch on `code`: the message text is not a contract.
+- `sanitizeOnPaste` can be dropped.
 
 ## [1.5.14] - 2026-11-29
 
