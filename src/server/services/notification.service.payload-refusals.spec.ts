@@ -148,18 +148,21 @@ describe('a direct email send that is not of its kind', () => {
 })
 
 describe('a channel that is not configured', () => {
-  const email = new EmailService(makeOptions(), makeProvider(), makeRenderer(), makeAudit())
   const otp = { isConfigured: () => false } as unknown as OtpService
   const off = { isConfigured: () => false } as unknown as EmailService
+  // Services are built in the test, so a constructor that throws fails it rather than the collection.
+  const email = (): EmailService =>
+    new EmailService(makeOptions(), makeProvider(), makeRenderer(), makeAudit())
 
   it.each([
-    ['email with no email service', new NotificationService(undefined, undefined), 'email'],
-    ['email that is not configured', new NotificationService(off), 'email'],
-    ['otp with no otp service', new NotificationService(email, undefined), 'otp'],
-    ['otp that is not configured', new NotificationService(email, otp), 'otp']
+    ['email with no email service', () => new NotificationService(undefined, undefined), 'email'],
+    ['email that is not configured', () => new NotificationService(off), 'email'],
+    ['otp with no otp service', () => new NotificationService(email(), undefined), 'otp'],
+    ['otp that is not configured', () => new NotificationService(email(), otp), 'otp']
   ] as const)(
     'should still answer CHANNEL_DISABLED for %s, whatever the payload',
-    async (_label, service, channel) => {
+    async (_label, build, channel) => {
+      const service = build()
       const answer = (await refusalOf(() =>
         service.dispatch({ channel, tenantId: 't', payload: null } as never)
       )) as { error: { code: string; details: { channel: string } } }

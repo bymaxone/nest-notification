@@ -425,11 +425,14 @@ describe('SmtpEmailProvider close', () => {
       throw new Error('bad config')
     })
     const provider = new SmtpEmailProvider({ host: 'h' })
-    const sending = provider.send(baseOptions)
-    const closing = provider.close()
+    // Both settle together, so a failed assertion on one never leaves the other unheard.
+    const [sending, closing] = await Promise.allSettled([
+      provider.send(baseOptions),
+      provider.close()
+    ])
 
-    await expect(sending).rejects.toThrow('bad config')
-    await expect(closing).resolves.toBeUndefined()
+    expect(sending).toMatchObject({ status: 'rejected', reason: new Error('bad config') })
+    expect(closing).toStrictEqual({ status: 'fulfilled', value: undefined })
     expect(mockClose).not.toHaveBeenCalled()
   })
 

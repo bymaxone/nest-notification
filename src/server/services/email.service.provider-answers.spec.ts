@@ -14,14 +14,14 @@ const send = { tenantId: 'acme', to: 'a@b.com', subject: 's', html: '<p>x</p>' }
 describe.each(['false', 'yes', 1, {}, null, undefined])(
   'a provider whose isConfigured answers %p',
   (answer) => {
-    const provider = {
-      name: 'odd',
-      isConfigured: () => answer as boolean,
-      send: jest.fn(async () => ({ messageId: 'm' }))
-    } as IEmailProvider
-    const service = new EmailService(makeOptions(), provider, makeRenderer(), makeAudit())
-
     it('should refuse the send before the provider is called', async () => {
+      const provider = {
+        name: 'odd',
+        isConfigured: () => answer as boolean,
+        send: jest.fn(async () => ({ messageId: 'm' }))
+      } as IEmailProvider
+      const service = new EmailService(makeOptions(), provider, makeRenderer(), makeAudit())
+
       const caught: unknown = await service.send(send).catch((error: unknown) => error)
 
       expect(caught).toBeInstanceOf(NotificationException)
