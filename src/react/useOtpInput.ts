@@ -30,7 +30,6 @@ interface HandlerContext {
   values: string[]
   type: OtpInputType
   length: number
-  sanitizeOnPaste: boolean
   setValues: Commit
   focus: (index: number) => void
   complete: (next: readonly string[]) => void
@@ -151,10 +150,9 @@ function applyKeyDown(ctx: HandlerContext, index: number, key: string): void {
   }
 }
 
-/** Distributes pasted text across slots: sanitize, filter, slice, then focus. */
+/** Distributes pasted text across slots: filter, slice, then focus. */
 function applyPaste(ctx: HandlerContext, text: string): void {
-  const cleaned = ctx.sanitizeOnPaste ? text.replace(/[\s-]/g, '') : text
-  const filled = filterValid(cleaned, ctx.type).slice(0, ctx.length)
+  const filled = filterValid(text, ctx.type).slice(0, ctx.length)
   const next = Array.from({ length: ctx.length }, (_, i) => filled.charAt(i))
   ctx.setValues(next)
   ctx.focus(filled.length - 1)
@@ -228,14 +226,7 @@ function useSlotValues(
  * @returns Slot values, event handlers, stable input refs, and derived state.
  */
 export function useOtpInput(options: UseOtpInputOptions = {}): UseOtpInputState {
-  const {
-    length = DEFAULT_LENGTH,
-    type = 'numeric',
-    autoSubmit = true,
-    // Stryker disable next-line BooleanLiteral: flipping this default to `false` is equivalent — `sanitizeOnPaste` only strips `[\s-]` before `filterValid`, and `filterValid` already drops every non-charset character (whitespace and `-` are never in numeric/alpha/alphanumeric), so the sanitized and unsanitized paths yield identical slot values.
-    sanitizeOnPaste = true,
-    onComplete
-  } = options
+  const { length = DEFAULT_LENGTH, type = 'numeric', autoSubmit = true, onComplete } = options
 
   const refs = useMemo<SlotRefs>(() => Array.from({ length }, () => ({ current: null })), [length])
 
@@ -261,8 +252,8 @@ export function useOtpInput(options: UseOtpInputOptions = {}): UseOtpInputState 
   }, [length, focus, setValues])
 
   const handlers = useMemo(
-    () => buildHandlers({ values, type, length, sanitizeOnPaste, setValues, focus, complete }),
-    [values, type, length, sanitizeOnPaste, focus, complete]
+    () => buildHandlers({ values, type, length, setValues, focus, complete }),
+    [values, type, length, focus, complete]
   )
 
   return {

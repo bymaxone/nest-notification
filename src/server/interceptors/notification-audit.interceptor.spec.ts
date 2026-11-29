@@ -259,19 +259,23 @@ describe('NotificationAuditInterceptor', () => {
   // also swallowed downstream and leaves no entry, so acceptance and refusal look the same.
   // Here a refusal surfaces as AUDIT_LOG_FAILED and an acceptance records an entry.
   describe('refuses a tenant id that identifies nobody, whichever path it arrives on', () => {
-    const refused = {
+    // The wrapped refusal says which boundary refused, which value, and why — never the value.
+    const refused = (label: string, reason: string) => ({
       code: 'notification.audit_log_failed',
-      cause: expect.objectContaining({ name: 'NotificationException' })
-    }
+      cause: expect.objectContaining({
+        name: 'NotificationException',
+        message: `[NotificationAuditInterceptor] ${label} ${reason}`
+      })
+    })
 
     // The resolver is consumer code and may return anything at runtime, not only a string.
     it.each([
-      ['a whitespace-only string', '   '],
-      ['a tab and newline', '\t\n'],
-      ['a number', 42],
-      ['null', null],
-      ['undefined', undefined]
-    ])('refuses %s from the resolver', async (_label, resolved) => {
+      ['a whitespace-only string', '   ', 'empty or whitespace-only'],
+      ['a tab and newline', '\t\n', 'empty or whitespace-only'],
+      ['a number', 42, 'expected a string, received number'],
+      ['null', null, 'expected a string, received object'],
+      ['undefined', undefined, 'expected a string, received undefined']
+    ])('refuses %s from the resolver', async (_label, resolved, reason) => {
       const repo = new CapturingRepo()
       const interceptor = new NotificationAuditInterceptor(
         buildOptions({
@@ -284,7 +288,7 @@ describe('NotificationAuditInterceptor', () => {
 
       await expect(
         firstValueFrom(interceptor.intercept(ctx, handlerOf(of('ok'))))
-      ).rejects.toMatchObject(refused)
+      ).rejects.toMatchObject(refused('the resolved tenant id', reason))
       expect(repo.entries).toHaveLength(0)
     })
 
@@ -298,7 +302,7 @@ describe('NotificationAuditInterceptor', () => {
 
       await expect(
         firstValueFrom(interceptor.intercept(ctx, handlerOf(of('ok'))))
-      ).rejects.toMatchObject(refused)
+      ).rejects.toMatchObject(refused('the payload tenant id', 'empty or whitespace-only'))
       expect(repo.entries).toHaveLength(0)
     })
 
@@ -317,7 +321,7 @@ describe('NotificationAuditInterceptor', () => {
 
       await expect(
         firstValueFrom(interceptor.intercept(ctx, handlerOf(of('ok'))))
-      ).rejects.toMatchObject(refused)
+      ).rejects.toMatchObject(refused('the payload tenant id', 'empty or whitespace-only'))
       expect(repo.entries).toHaveLength(0)
     })
   })

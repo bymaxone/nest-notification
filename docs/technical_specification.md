@@ -3157,7 +3157,7 @@ interface UseOtpInputOptions {
   /** Auto-submit when complete (default: true) */
   autoSubmit?: boolean
 
-  /** Sanitizes paste (removes spaces, hyphens) (default: true) */
+  /** Deprecated, no effect: paste keeps only the characters of `type` */
   sanitizeOnPaste?: boolean
 }
 

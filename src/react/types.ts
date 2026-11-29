@@ -27,7 +27,10 @@ export interface UseOtpInputOptions {
   /** Whether a full code auto-fires {@link UseOtpInputOptions.onComplete}. Default: `true`. */
   autoSubmit?: boolean
 
-  /** Whether paste input has spaces and hyphens stripped before distribution. Default: `true`. */
+  /**
+   * @deprecated Has no effect and will be removed in 2.0: pasted text always keeps only the
+   * characters of `type`, so spaces and hyphens never reach a slot.
+   */
   sanitizeOnPaste?: boolean
 }
 

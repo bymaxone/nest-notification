@@ -11,6 +11,25 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.5.15] - 2026-11-29
+
+### Fixed
+
+- **An `INVALID_SCOPE_IDENTIFIER` refusal keeps its text when it is wrapped.** Its `message` was
+  `Notification Exception`, so the `cause` of `AUDIT_LOG_FAILED` and an audit `errorMessage` did not say which
+  boundary refused or why. `message` now reads as the response message does, for example
+  `[NotificationAuditInterceptor] the resolved tenant id empty or whitespace-only`. It never carries the value.
+
+### Deprecated
+
+- **`useOtpInput({ sanitizeOnPaste })` has no effect and will be removed in 2.0.** Pasted text always keeps only the
+  characters of `type`, so `true` and `false` gave the same slots.
+
+#### Apply to a derived backend
+
+Nothing to change. Code that compares the `message` of this refusal to `Notification Exception` has to branch on
+`code` instead, and `sanitizeOnPaste` can be dropped.
+
 ## [1.5.14] - 2026-11-29
 
 ### Changed
@@ -2301,7 +2320,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.14...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.15...HEAD
+[1.5.15]: https://github.com/bymaxone/nest-notification/compare/v1.5.14...v1.5.15
 [1.5.14]: https://github.com/bymaxone/nest-notification/compare/v1.5.13...v1.5.14
 [1.5.13]: https://github.com/bymaxone/nest-notification/compare/v1.5.11...v1.5.13
 [1.5.11]: https://github.com/bymaxone/nest-notification/compare/v1.5.10...v1.5.11
