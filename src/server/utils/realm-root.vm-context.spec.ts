@@ -126,4 +126,35 @@ describe('the realm-root check inside a vm context that provides globals', () =>
       }
     ])
   })
+
+  it.each(['get', 'set'])(
+    'should refuse a root that owns a %s accessor in the test worker, without running it',
+    (name) => {
+      const provided = ['Buffer', 'ArrayBuffer', 'Uint8Array', 'TextDecoder'].map(
+        (key) =>
+          [key, Object.getOwnPropertyDescriptor(globalThis, key) as PropertyDescriptor] as const
+      )
+      const ran = jest.fn()
+      let outcome = 'accepted'
+      for (const [key] of provided) {
+        Reflect.deleteProperty(globalThis, key)
+      }
+      Object.defineProperty(Object.prototype, name, { get: ran, configurable: true })
+      try {
+        assertStandardRealmRoot('Owner')
+      } catch (error) {
+        outcome = String((error as { code?: unknown }).code)
+      } finally {
+        Reflect.deleteProperty(Object.prototype, name)
+        for (const [key, descriptor] of provided) {
+          Object.defineProperty(globalThis, key, descriptor)
+        }
+      }
+
+      expect({ outcome, ran: ran.mock.calls.length }).toStrictEqual({
+        outcome: 'notification.invalid_scope_identifier',
+        ran: 0
+      })
+    }
+  )
 })
