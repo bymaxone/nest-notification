@@ -311,6 +311,39 @@ describe('NotificationException', () => {
     }
   })
 
+  // A log line or an audit entry prints `error.message` and a cause copy keeps nothing else, so
+  // for every code both have to say what the response says.
+  it('should carry the reason in .message for every code, also when wrapped as a cause', () => {
+    for (const key of Object.keys(NOTIFICATION_ERROR_DEFINITIONS) as NotificationErrorKey[]) {
+      const reason = NOTIFICATION_ERROR_DEFINITIONS[key].message
+      const exception = new NotificationException(key)
+      const response = exception.getResponse() as { error: { message: string } }
+      const wrapper = new NotificationException('EMAIL_SEND_FAILED', undefined, {
+        cause: exception
+      })
+
+      expect([key, exception.message]).toEqual([key, reason])
+      expect([key, response.error.message]).toEqual([key, reason])
+      expect([key, (wrapper.cause as Error).message]).toEqual([key, reason])
+    }
+  })
+
+  // An overridden reason is the reason: `.message` follows both override forms.
+  it('should carry an overridden message in .message', () => {
+    const named = new NotificationException('OTP_INVALID_CODE', undefined, {
+      message: 'From options'
+    })
+    const positional = new NotificationException(
+      'OTP_INVALID_CODE',
+      undefined,
+      undefined,
+      'From positional'
+    )
+
+    expect(named.message).toBe('From options')
+    expect(positional.message).toBe('From positional')
+  })
+
   // Defensive path: an untyped caller passing an unknown key must still get a
   // well-formed 500 envelope, never a raw TypeError.
   it('should fall back to a generic 500 for an unknown key', () => {
@@ -321,6 +354,7 @@ describe('NotificationException', () => {
     expect(response.error.code).toBe('notification.unknown_error')
     // Pin the fallback message string literal too.
     expect(response.error.message).toBe('Unknown notification error')
+    expect(exception.message).toBe('Unknown notification error')
   })
 })
 

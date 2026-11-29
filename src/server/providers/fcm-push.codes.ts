@@ -29,16 +29,19 @@ const FCM_ERRORS: ReadonlyMap<string, PushFailure> = new Map<string, PushFailure
   })
 )
 
-/** The `details` list of an error body, empty when it has none. */
-function detailsOf(body: unknown): unknown[] {
+/** The `details` list of an error body, when it has one. */
+function detailsOf(body: unknown): unknown[] | undefined {
   const details = field(field(body, 'error'), 'details')
-  // Stryker disable next-line ArrayDeclaration: both readers ignore an entry without their field
-  return Array.isArray(details) ? (details as unknown[]) : []
+  return Array.isArray(details) ? (details as unknown[]) : undefined
 }
 
 /** The FCM `errorCode` of an error body, when it has one. */
 export function fcmErrorCode(body: unknown): string | undefined {
-  for (const detail of detailsOf(body)) {
+  const details = detailsOf(body)
+  if (details === undefined) {
+    return undefined
+  }
+  for (const detail of details) {
     const code = field(detail, 'errorCode')
     if (typeof code === 'string') {
       return code
@@ -49,13 +52,14 @@ export function fcmErrorCode(body: unknown): string | undefined {
 
 /** Whether a field violation of the body is about the device token. */
 function namesToken(body: unknown): boolean {
-  return detailsOf(body).some((detail) => {
+  const named = detailsOf(body)?.some((detail) => {
     const violations = field(detail, 'fieldViolations')
     return (
       Array.isArray(violations) &&
       violations.some((violation) => field(violation, 'field') === 'message.token')
     )
   })
+  return named === true
 }
 
 /** Reads a 5xx: only an enveloped 500 or 503 refused the call; others may follow a delivery. */

@@ -190,8 +190,8 @@ export class ApnsPushProvider implements IPushProvider, OnModuleDestroy {
   readonly #concurrency: number
   readonly #session: ApnsSession
   readonly #token: ApnsProviderToken
-  /** How many times `close` was called, so that a `send` in progress can tell. */
-  #closes = 0
+  /** Replaced by each `close`, so that a `send` in progress can tell. */
+  #closeMark: object = {}
 
   constructor(options: ApnsPushProviderOptions) {
     assertOptionsObject(OWNER, options)
@@ -217,8 +217,7 @@ export class ApnsPushProvider implements IPushProvider, OnModuleDestroy {
 
   /** Ends the connection once the requests on it are done; a later request opens another. */
   close(): void {
-    // Stryker disable next-line AssignmentOperator: only inequality with an earlier value is read
-    this.#closes += 1
+    this.#closeMark = {}
     this.#session.close()
   }
 
@@ -247,10 +246,10 @@ export class ApnsPushProvider implements IPushProvider, OnModuleDestroy {
       }
     }
     const batch: Batch = { tokens: valid, message, deliveries: new Map(), next: 0 }
-    const closes = this.#closes
+    const closeMark = this.#closeMark
     await own(this.#sendAll(batch), OWNER)
     // A `close` during this send does not stop it, and what it opened since is ended here.
-    if (this.#closes !== closes) {
+    if (this.#closeMark !== closeMark) {
       this.#session.close()
     }
     // A throw is safe only when no request reached a judgement of the message, so that a caller who retries it repeats nothing.
@@ -273,8 +272,7 @@ export class ApnsPushProvider implements IPushProvider, OnModuleDestroy {
       await own(this.#sendNext(batch), OWNER)
     }
     const workers: Promise<void>[] = []
-    // Stryker disable next-line ArithmeticOperator: a worker beyond the tokens left finds none and ends
-    const count = Math.min(this.#concurrency, batch.tokens.length - batch.next)
+    const count = Math.min(this.#concurrency, batch.tokens.length)
     for (let started = 0; started < count; started += 1) {
       const worker = this.#work(batch)
       // A worker that fails while another is awaited must not end as an unhandled rejection.

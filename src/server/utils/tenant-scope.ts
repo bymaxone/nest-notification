@@ -27,10 +27,11 @@ import { NotificationException } from '../errors/notification-exception'
 const CONTROL_CHARACTER = /\p{Cc}/u
 
 /**
- * Builds the refusal, carrying the same facts in `details` and in `message`.
+ * Builds the refusal, carrying the same facts in `details`, in the response message and in
+ * the error's own `message`.
  *
  * The duplication is deliberate. `details` is what a consumer branches on, and the
- * message is what survives when the exception becomes another exception's `cause`:
+ * error's `message` is what survives when the exception becomes another exception's `cause`:
  * the cause sanitizer keeps `name`, `message`, `stack` and a nested `cause`, and
  * drops `details` along with every other property. Without the message the boundary
  * and the parameter would be unreadable from anywhere the refusal is wrapped — which
@@ -45,10 +46,11 @@ const CONTROL_CHARACTER = /\p{Cc}/u
  * @returns The exception to throw.
  */
 function refuse(owner: string, label: string, reason: string): NotificationException {
+  const message = `[${owner}] ${label} ${reason}`
   return new NotificationException(
     'INVALID_SCOPE_IDENTIFIER',
     { boundary: owner, parameter: label, reason },
-    { message: `[${owner}] ${label} ${reason}` }
+    { message }
   )
 }
 

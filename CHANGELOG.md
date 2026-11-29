@@ -11,6 +11,26 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.5.15] - 2026-11-29
+
+### Fixed
+
+- **`NotificationException.message` now says why (behaviour change).** It was `'Notification Exception'`,
+  so a log line, an audit `errorMessage` or the `cause` of a wrapping exception named no reason, for example
+  which boundary refused a scope identifier. It is now the same text as `error.message` in the response body: the
+  catalog's default message, or the overriding one. The response body, `code`, `details` and the HTTP status are
+  unchanged.
+
+### Deprecated
+
+- **`useOtpInput({ sanitizeOnPaste })` has no effect and will be removed in 2.0.** Pasted text always keeps only the
+  characters of `type`, so `true` and `false` gave the same slots.
+
+#### Apply to a derived backend
+
+- Stop matching on `message === 'Notification Exception'`. Branch on `code`: the message text is not a contract.
+- `sanitizeOnPaste` can be dropped.
+
 ## [1.5.14] - 2026-11-29
 
 ### Changed
@@ -2301,7 +2321,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.14...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.15...HEAD
+[1.5.15]: https://github.com/bymaxone/nest-notification/compare/v1.5.14...v1.5.15
 [1.5.14]: https://github.com/bymaxone/nest-notification/compare/v1.5.13...v1.5.14
 [1.5.13]: https://github.com/bymaxone/nest-notification/compare/v1.5.11...v1.5.13
 [1.5.11]: https://github.com/bymaxone/nest-notification/compare/v1.5.10...v1.5.11
