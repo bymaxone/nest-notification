@@ -12,6 +12,11 @@ import { dirname, join, resolve } from 'node:path'
 
 const SCRIPT = resolve(__dirname, '..', 'scripts', 'check-file-length.mjs')
 
+/** The environment without git's variables, so no child of this file reaches the caller's repository. */
+const GIT_FREE_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+)
+
 interface Result {
   readonly status: number | null
   readonly output: string
@@ -26,7 +31,7 @@ const lines = (count: number): string => 'x\n'.repeat(count)
 function repo(files: Record<string, string>, baseline: unknown = { files: {} }): string {
   const root = mkdtempSync(join(tmpdir(), 'file-length-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root })
+  spawnSync('git', ['init', '-q'], { cwd: root, env: GIT_FREE_ENV })
   const all: Record<string, string> = { ...files }
   for (const [path, text] of Object.entries(all)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
@@ -34,14 +39,15 @@ function repo(files: Record<string, string>, baseline: unknown = { files: {} }):
   }
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeFileSync(join(root, 'scripts', 'file-length-baseline.json'), JSON.stringify(baseline))
-  spawnSync('git', ['add', '-A'], { cwd: root })
+  spawnSync('git', ['add', '-A'], { cwd: root, env: GIT_FREE_ENV })
   return root
 }
 
 /** Runs the script in `root` and returns its exit status and combined output. */
 function run(root: string, ...args: string[]): Result {
   const result = spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
-    encoding: 'utf8'
+    encoding: 'utf8',
+    env: GIT_FREE_ENV
   })
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
@@ -51,7 +57,7 @@ function commitBase(root: string): void {
   spawnSync(
     'git',
     ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
-    { cwd: root }
+    { cwd: root, env: GIT_FREE_ENV }
   )
 }
 
@@ -203,7 +209,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'new.ts'), lines(900))
       setBaseline(root, { files: { 'src/new.ts': 900 } })
-      spawnSync('git', ['add', '-A'], { cwd: root })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: GIT_FREE_ENV })
 
       const result = run(root, '--base', 'HEAD')
 
@@ -218,7 +224,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'big.ts'), lines(1000))
       setBaseline(root, { files: { 'src/big.ts': 1000 } })
-      spawnSync('git', ['add', '-A'], { cwd: root })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: GIT_FREE_ENV })
 
       const result = run(root, '--base', 'HEAD')
 
@@ -250,15 +256,15 @@ describe('check-file-length', () => {
       // The pull request that introduces the baseline has nothing to compare with.
       const root = mkdtempSync(join(tmpdir(), 'file-length-spec-'))
       roots.push(root)
-      spawnSync('git', ['init', '-q'], { cwd: root })
+      spawnSync('git', ['init', '-q'], { cwd: root, env: GIT_FREE_ENV })
       writeFileSync(join(root, 'a.ts'), lines(3))
-      spawnSync('git', ['add', '-A'], { cwd: root })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: GIT_FREE_ENV })
       commitBase(root)
       mkdirSync(join(root, 'scripts'))
       setBaseline(root, { files: { 'src/old.ts': 900 } })
       mkdirSync(join(root, 'src'))
       writeFileSync(join(root, 'src', 'old.ts'), lines(900))
-      spawnSync('git', ['add', '-A'], { cwd: root })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: GIT_FREE_ENV })
 
       expect(run(root, '--base', 'HEAD').status).toBe(0)
     })
@@ -278,7 +284,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'big.ts'), lines(1000))
       setBaseline(root, { files: { 'src/big.ts': 1000 } })
-      spawnSync('git', ['add', '-A'], { cwd: root })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: GIT_FREE_ENV })
 
       expect(run(root).status).toBe(0)
     })

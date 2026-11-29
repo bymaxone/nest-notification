@@ -1,7 +1,7 @@
 /**
  * Pins how `package.json` declares `@types/react`: the declarations of the `./react` subpath import
- * from `react`, so the types are an optional peer, with no version range of their own. A range
- * would make npm refuse to install the package beside a `@types/react` outside it, including for
+ * from `react`, so the types are an optional peer, bounded to the same major as the `react` peer.
+ * npm refuses to install the package beside an `@types/react` outside the range, including for
  * consumers who never import the subpath.
  *
  * Layer: repository tooling, tests.
@@ -19,9 +19,10 @@ const manifest = JSON.parse(
 ) as Manifest
 
 describe('the @types/react peer', () => {
-  // `*` accepts whatever types the consumer's own React major uses.
-  it('should accept any version', () => {
-    expect(manifest.peerDependencies['@types/react']).toBe('*')
+  // The types describe the runtime, so they take the major the `react` peer takes.
+  it('should accept the React major the react peer accepts', () => {
+    expect(manifest.peerDependencies['@types/react']).toBe('^19.0.0')
+    expect(manifest.peerDependencies['react']).toMatch(/^\^19(\.0)*$/)
   })
 
   // A consumer of the server entry has no React, so nothing may be installed for them.

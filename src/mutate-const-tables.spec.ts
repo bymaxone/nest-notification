@@ -24,6 +24,11 @@ const SCRIPT = resolve(__dirname, '..', 'scripts', 'mutate-const-tables.mjs')
 const SELF_TEST = resolve(__dirname, '..', 'scripts', 'mutate-const-tables.test.mjs')
 const REPOSITORY_MODULES = resolve(__dirname, '..', 'node_modules')
 
+/** The environment without git's variables, so no child of this file reaches the caller's repository. */
+const GIT_FREE_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+)
+
 interface Result {
   readonly status: number | null
   readonly stdout: string
@@ -41,7 +46,7 @@ const roots: string[] = []
 function repo(files: Record<string, string>, required: readonly string[]): string {
   const root = mkdtempSync(join(tmpdir(), 'mutate-const-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root })
+  spawnSync('git', ['init', '-q'], { cwd: root, env: GIT_FREE_ENV })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
@@ -61,7 +66,10 @@ function repo(files: Record<string, string>, required: readonly string[]): strin
     ].join('\n')
   )
   symlinkSync(REPOSITORY_MODULES, join(root, 'node_modules'))
-  spawnSync('git', ['add', 'package.json', 'checker.mjs', ...Object.keys(files)], { cwd: root })
+  spawnSync('git', ['add', 'package.json', 'checker.mjs', ...Object.keys(files)], {
+    cwd: root,
+    env: GIT_FREE_ENV
+  })
   return root
 }
 
@@ -70,7 +78,10 @@ function run(
   root: string,
   args: readonly string[] = ['--', 'node', 'checker.mjs', '{file}']
 ): Result {
-  const result = spawnSync('node', [SCRIPT, '--root', root, ...args], { encoding: 'utf8' })
+  const result = spawnSync('node', [SCRIPT, '--root', root, ...args], {
+    encoding: 'utf8',
+    env: GIT_FREE_ENV
+  })
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
@@ -98,7 +109,7 @@ describe('mutate-const-tables', () => {
   // The verdicts (crash, load failure, timeout, rerun) are pinned by the script's `node --test`
   // file, which no other command of this repository runs.
   it('should pass its own verdict cases', () => {
-    const result = spawnSync('node', ['--test', SELF_TEST], { encoding: 'utf8' })
+    const result = spawnSync('node', ['--test', SELF_TEST], { encoding: 'utf8', env: GIT_FREE_ENV })
 
     expect(result.stdout).toContain('fail 0')
     expect(result.status).toBe(0)
@@ -349,7 +360,8 @@ describe('mutate-const-tables', () => {
       ].join('\n')
     )
     const child = spawn('node', [SCRIPT, '--root', root, '--', 'node', 'hang.mjs'], {
-      stdio: 'ignore'
+      stdio: 'ignore',
+      env: GIT_FREE_ENV
     })
     const closed = new Promise<number | null>((done) => child.once('close', done))
     const deadline = Date.now() + 20_000
@@ -376,5 +388,26 @@ describe('mutate-const-tables', () => {
     expect(result.status).toBe(1)
     expect(result.stdout).toContain('2 mutant(s) survived')
     expect(seen(root)).toHaveLength(4)
+  })
+})
+
+describe('mutate-const-tables started through a symlinked path', () => {
+  it('should run, not exit 0 having done nothing', () => {
+    // Node reports the link in argv and the real file in `import.meta.url`.
+    const root = repo({ 'src/table.ts': TABLE }, ['a: 1', 'b: 2'])
+    const link = join(root, 'linked.mjs')
+    symlinkSync(SCRIPT, link)
+
+    const result = spawnSync(
+      'node',
+      [link, '--root', root, '--', 'node', 'checker.mjs', '{file}'],
+      {
+        encoding: 'utf8',
+        env: GIT_FREE_ENV
+      }
+    )
+
+    expect(result.stdout).toMatch(/killed/i)
+    expect(result.status).toBe(0)
   })
 })

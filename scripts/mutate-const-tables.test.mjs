@@ -16,6 +16,11 @@ import { join, resolve } from 'node:path'
 const LIMIT_MS = 5000
 process.env.CONST_TABLES_TIMEOUT_MS = String(LIMIT_MS)
 
+/** The environment without git's variables, so no child of this file reaches the caller's repository. */
+const GIT_FREE_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+)
+
 const target = process.env.CONST_TABLES_SCRIPT
   ? pathToFileURL(resolve(process.env.CONST_TABLES_SCRIPT)).href
   : new URL('./mutate-const-tables.mjs', import.meta.url).href
@@ -210,8 +215,8 @@ function repositoryWithTable() {
   )
   mkdirSync(join(root, 'src'))
   writeFileSync(join(root, 'src', 't.ts'), "export const T = ['a'] as const\n")
-  execFileSync('git', ['init', '--quiet'], { cwd: root })
-  execFileSync('git', ['add', 'src'], { cwd: root })
+  execFileSync('git', ['init', '--quiet'], { cwd: root, env: GIT_FREE_ENV })
+  execFileSync('git', ['add', 'src'], { cwd: root, env: GIT_FREE_ENV })
   return root
 }
 
@@ -233,7 +238,7 @@ test('the run is refused when the command fails in band on the unmutated file', 
     const run = spawnSync(
       process.execPath,
       [path, '--root', root, '--', process.execPath, '-e', script, '--'],
-      { encoding: 'utf8' }
+      { encoding: 'utf8', env: GIT_FREE_ENV }
     )
     assert.equal(run.status, 2, run.stdout + run.stderr)
     assert.match(run.stderr, /--runInBand.*unmutated file src\/t\.ts/)
@@ -256,14 +261,14 @@ test('a file edited before its turn is left as edited, and the run is refused', 
   const root = repositoryWithTable()
   try {
     writeFileSync(join(root, 'src', 'u.ts'), "export const U = ['b'] as const\n")
-    execFileSync('git', ['add', 'src'], { cwd: root })
+    execFileSync('git', ['add', 'src'], { cwd: root, env: GIT_FREE_ENV })
     const path = process.env.CONST_TABLES_SCRIPT
       ? resolve(process.env.CONST_TABLES_SCRIPT)
       : fileURLToPath(new URL('./mutate-const-tables.mjs', import.meta.url))
     const run = spawnSync(
       process.execPath,
       [path, '--root', root, '--', process.execPath, '-e', script, '--'],
-      { encoding: 'utf8' }
+      { encoding: 'utf8', env: GIT_FREE_ENV }
     )
     assert.equal(
       readFileSync(join(root, 'src', 'u.ts'), 'utf8'),
