@@ -17,13 +17,13 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 - **The realm-root check now covers the globals the library constructs or tests against by name.** `Buffer`,
   `Error`, `TypeError`, `ArrayBuffer`, `Uint8Array`, `WeakMap`, `WeakSet`, `TextDecoder` and `parseInt`, the
-  methods it calls on them (`ArrayBuffer.isView`, `WeakMap` and `WeakSet` lookups, `TextDecoder#decode`), and the
+  methods it calls on them (`ArrayBuffer.isView`, `WeakMap` and `WeakSet` methods, `TextDecoder#decode`), and the
   `Symbol.hasInstance` an `instanceof Error`, `ArrayBuffer` or `Uint8Array` reads, were read live, so one replaced
   after the import decided a send unchecked. A replacement made after the import is now refused
   (`INVALID_SCOPE_IDENTIFIER`), as a replaced member of the baseline already was. A shim installed before the import
   is taken as the baseline and keeps working.
-  While `Object.prototype` owns a `get` or `set` key, the check refuses without reading the globals a `vm`
-  sandbox provides, since V8 aborts the process on reading their descriptors then; 1.5.15 never read them.
+  While `Object.prototype` owns a `get` or `set` key, the check refuses without reading the members the global object
+  holds, since V8 aborts the process then on reading the descriptor of a global a `vm` sandbox provides.
 - **SECURITY.md:** the known limits now name the globals still read live and the host getters that can change
   between a check and the read that follows it.
 
