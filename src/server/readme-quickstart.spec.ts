@@ -75,20 +75,21 @@ interface VerificationService {
 
 describe('README development Quick Start', () => {
   const provider = new CapturingEmailProvider()
-  const modules = {
-    '@nestjs/common': require('@nestjs/common') as unknown,
-    '@bymax-one/nest-notification': {
-      ...library,
-      NoOpEmailProvider: class {
-        constructor() {
-          return provider
-        }
-      }
-    }
-  }
 
   /** Compiles the README module and service and boots them in a testing graph. */
   async function boot(): Promise<VerificationService> {
+    // Built per boot, so a library read that throws fails that test rather than the file's collection.
+    const modules = {
+      '@nestjs/common': require('@nestjs/common') as unknown,
+      '@bymax-one/nest-notification': {
+        ...library,
+        NoOpEmailProvider: class {
+          constructor() {
+            return provider
+          }
+        }
+      }
+    }
     const [moduleBlock, serviceBlock] = developmentBlocks()
     const AppModule = runBlock(moduleBlock ?? '', modules).AppModule as new () => unknown
     const Service = runBlock(serviceBlock ?? '', modules).VerificationService as new (

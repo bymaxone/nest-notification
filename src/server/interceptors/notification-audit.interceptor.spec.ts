@@ -588,7 +588,11 @@ describe('NotificationAuditInterceptor', () => {
   })
 
   describe('dispatch shape detection', () => {
-    const interceptor = new NotificationAuditInterceptor(buildOptions(), new CapturingRepo())
+    // Built in a hook, so a constructor that throws fails these tests rather than the file's collection.
+    let interceptor: NotificationAuditInterceptor
+    beforeAll(() => {
+      interceptor = new NotificationAuditInterceptor(buildOptions(), new CapturingRepo())
+    })
 
     // Each malformed argument must be rejected by the shape guard (no entry recorded).
     it.each([

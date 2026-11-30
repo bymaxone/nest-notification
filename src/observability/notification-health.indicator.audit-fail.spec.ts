@@ -134,6 +134,8 @@ describe('NotificationHealthIndicator when verify returns a frozen promise that 
       unhandled.push(reason)
     }
     process.on('unhandledRejection', listener)
+    // Cleared when the test ends, so a test that stops early never leaves the rejection to a later one.
+    let timer: NodeJS.Timeout | undefined
     const provider = {
       name: 'p',
       isConfigured: (): boolean => true,
@@ -142,7 +144,7 @@ describe('NotificationHealthIndicator when verify returns a frozen promise that 
       },
       verify: (): Promise<void> => {
         const pending = new REAL_PROMISE<void>((_resolve, reject) => {
-          setTimeout(() => {
+          timer = setTimeout(() => {
             reject(new Error('relay down'))
           }, 30)
         })
@@ -156,12 +158,16 @@ describe('NotificationHealthIndicator when verify returns a frozen promise that 
       }
     }
 
-    const result = await new NotificationHealthIndicator(provider as never, {}).check()
-    delete (Object.prototype as Record<string, unknown>).then
-    await new REAL_PROMISE((resolve) => setTimeout(resolve, 120))
-    process.off('unhandledRejection', listener)
+    try {
+      const result = await new NotificationHealthIndicator(provider as never, {}).check()
+      delete (Object.prototype as Record<string, unknown>).then
+      await new REAL_PROMISE((resolve) => setTimeout(resolve, 120))
 
-    expect([result.status, unhandled]).toStrictEqual(['down', []])
+      expect([result.status, unhandled]).toStrictEqual(['down', []])
+    } finally {
+      clearTimeout(timer)
+      process.off('unhandledRejection', listener)
+    }
   })
 })
 
@@ -172,6 +178,8 @@ describe('NotificationHealthIndicator when a frozen promise cannot be given a ha
       unhandled.push(reason)
     }
     process.on('unhandledRejection', listener)
+    // Cleared when the test ends, so a test that stops early never leaves the rejection to a later one.
+    let timer: NodeJS.Timeout | undefined
     const provider = {
       name: 'p',
       send: (): never => {
@@ -190,7 +198,7 @@ describe('NotificationHealthIndicator when a frozen promise cannot be given a ha
       },
       verify: (): Promise<void> => {
         const pending = new REAL_PROMISE<void>((_resolve, reject) => {
-          setTimeout(() => {
+          timer = setTimeout(() => {
             reject(new Error('relay down'))
           }, 30)
         })
@@ -198,10 +206,14 @@ describe('NotificationHealthIndicator when a frozen promise cannot be given a ha
       }
     }
 
-    const result = await new NotificationHealthIndicator(provider as never, {}).check()
-    await new REAL_PROMISE((resolve) => setTimeout(resolve, 120))
-    process.off('unhandledRejection', listener)
+    try {
+      const result = await new NotificationHealthIndicator(provider as never, {}).check()
+      await new REAL_PROMISE((resolve) => setTimeout(resolve, 120))
 
-    expect([result.status, unhandled]).toStrictEqual(['down', []])
+      expect([result.status, unhandled]).toStrictEqual(['down', []])
+    } finally {
+      clearTimeout(timer)
+      process.off('unhandledRejection', listener)
+    }
   })
 })

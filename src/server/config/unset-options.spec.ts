@@ -49,7 +49,11 @@ function resolved(options: Record<string, unknown>): unknown {
 }
 
 describe.each(SECTIONS)('an option of %s that reads as not set', (section, build, keys) => {
-  const baseline = resolved(build({}))
+  // Resolved in a hook, so a resolver that throws fails these tests rather than the file's collection.
+  let baseline: unknown
+  beforeAll(() => {
+    baseline = resolved(build({}))
+  })
 
   describe.each(keys)('%s', (key) => {
     it.each([
@@ -72,7 +76,10 @@ describe('a perPurpose entry option that reads as not set', () => {
   const entry = (extra: object): Record<string, unknown> => ({
     otp: { storage, perPurpose: { mfa_oob: extra } }
   })
-  const baseline = resolved(entry({}))
+  let baseline: unknown
+  beforeAll(() => {
+    baseline = resolved(entry({}))
+  })
 
   describe.each(['length', 'codeType', 'ttlSeconds', 'maxAttempts', 'resendCooldownSeconds'])(
     '%s',

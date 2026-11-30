@@ -13,12 +13,7 @@ import { OtpService } from './services/otp.service'
  * email send, an email-delivered OTP generation, and a status read.
  */
 describe('notification end-to-end smoke', () => {
-  const renderer = new DefaultTemplateRenderer({
-    templates: {
-      'otp_code::en': { subject: 'Your code', html: '<p>Code: {{code}}</p>' }
-    }
-  })
-
+  // Built per test, so a renderer that throws fails that test alone and not the file's collection.
   const buildApp = async (): Promise<{ email: EmailService; otp: OtpService }> => {
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -26,7 +21,11 @@ describe('notification end-to-end smoke', () => {
           email: {
             provider: new NoOpEmailProvider(),
             defaultFrom: 'noreply@acme.com',
-            templateRenderer: renderer
+            templateRenderer: new DefaultTemplateRenderer({
+              templates: {
+                'otp_code::en': { subject: 'Your code', html: '<p>Code: {{code}}</p>' }
+              }
+            })
           },
           otp: { storage: new InMemoryOtpStorage() }
         })
