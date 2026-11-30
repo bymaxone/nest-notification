@@ -2,11 +2,15 @@
  * @fileoverview The calls the verify path makes into host code and into replaceable built-ins are
  * not a way to forge an answer or to leave a rejection unhandled: the store's method is reached
  * through built-ins taken at load, a handler is attached without reading `Promise[Symbol.species]`,
- * and the host's audit promise is awaited only on a realm that was checked after the call.
+ * and the host's audit promise is awaited only on a realm that was checked after the call. A test
+ * worker's `process` never sees a rejection end unhandled, so that half is asserted in a child
+ * process, through the scenarios in `__tests__/unhandled.scenarios.ts`.
  * @layer application
  */
 
 import { types } from 'node:util'
+
+import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
 import { NotificationException } from '../errors/notification-exception'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 import { own } from '../utils/realm-root'
@@ -38,25 +42,16 @@ async function liveService(storage = new InMemoryOtpStorage()): Promise<OtpServi
   return service
 }
 
-/** Runs `action` while recording what ends as an unhandled rejection. */
-async function recordingUnhandled(action: () => Promise<void>): Promise<unknown[]> {
-  const unhandled: unknown[] = []
-  const record = (reason: unknown): void => {
-    unhandled.push(reason)
-  }
-  const saved = process.listeners('unhandledRejection')
-  process.removeAllListeners('unhandledRejection')
-  process.on('unhandledRejection', record)
+/** How a call ended: `resolved`, or the code it rejected with; the realm is put back either way. */
+async function outcomeOf(call: () => Promise<unknown>): Promise<string | undefined> {
   try {
-    await action()
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await call()
+    return 'resolved'
+  } catch (error) {
+    return (error as { code?: string }).code
   } finally {
-    process.removeListener('unhandledRejection', record)
-    for (const listener of saved) {
-      process.on('unhandledRejection', listener)
-    }
+    restore()
   }
-  return unhandled
 }
 
 describe('OtpService.verify when a built-in is replaced while the store method is reached', () => {
@@ -96,10 +91,12 @@ describe('OtpService.verify when a built-in is replaced while the store method i
 describe('OtpService.verify when Promise[Symbol.species] throws on a refused store call', () => {
   afterEach(restore)
 
-  it('should leave no rejection unhandled', async () => {
+  it('should refuse the verification', async () => {
     const storage = new InMemoryOtpStorage()
     const service = await liveService(storage)
     storage.consumeAttempt = (() => {
+      // Its own handler: whether the library leaves one unhandled is asserted in the child process.
+      const rejection = failing(new Error('store-rejection'))
       Object.defineProperty(Promise, Symbol.species, {
         configurable: true,
         get() {
@@ -107,25 +104,24 @@ describe('OtpService.verify when Promise[Symbol.species] throws on a refused sto
         }
       })
       ;(Array.prototype as unknown as Record<string, unknown>).then = undefined
-      return Promise.reject(new Error('store-rejection'))
+      return rejection
     }) as never
 
-    const unhandled = await recordingUnhandled(async () => {
-      await service.verify({ ...ref, code: WRONG }).catch(() => undefined)
-      restore()
-    })
+    const outcome = await outcomeOf(() => service.verify({ ...ref, code: WRONG }))
 
-    expect(unhandled).toStrictEqual([])
+    expect(outcome).toBe('notification.invalid_scope_identifier')
   })
 })
 
 describe('OtpService.verify when isPromise is replaced while a refused store call rejects', () => {
   afterEach(restore)
 
-  it('should leave no rejection unhandled', async () => {
+  it('should refuse the verification', async () => {
     const storage = new InMemoryOtpStorage()
     const service = await liveService(storage)
     storage.consumeAttempt = (() => {
+      // Its own handler: whether the library leaves one unhandled is asserted in the child process.
+      const rejection = failing(new Error('store-rejection'))
       ;(types as { isPromise: unknown }).isPromise = () => false
       Object.defineProperty(PROTO, 'then', {
         value: function then() {
@@ -134,15 +130,12 @@ describe('OtpService.verify when isPromise is replaced while a refused store cal
         writable: true,
         configurable: true
       })
-      return Promise.reject(new Error('store-rejection'))
+      return rejection
     }) as never
 
-    const unhandled = await recordingUnhandled(async () => {
-      await service.verify({ ...ref, code: WRONG }).catch(() => undefined)
-      restore()
-    })
+    const outcome = await outcomeOf(() => service.verify({ ...ref, code: WRONG }))
 
-    expect(unhandled).toStrictEqual([])
+    expect(outcome).toBe('notification.invalid_scope_identifier')
   })
 })
 
@@ -222,37 +215,6 @@ describe('OtpService when the host audit repository throws a library error', () 
 describe('OtpService.generate when a host call plants a forgery while it runs', () => {
   afterEach(restore)
 
-  it('should end refused, with nothing unhandled, when a throwing species rides a refused store call', async () => {
-    const storage = new InMemoryOtpStorage()
-    const service = new OtpService(makeOptions(), storage, makeAudit())
-    storage.tryAcquireCooldown = (() => {
-      Object.defineProperty(Promise, Symbol.species, {
-        configurable: true,
-        get() {
-          throw new Error('hostile species')
-        }
-      })
-      return Promise.reject(new Error('store-rejection'))
-    }) as never
-
-    let code: string | undefined
-    const unhandled = await recordingUnhandled(async () => {
-      // The runner attaches to the test's promise at its first suspension; plant after it.
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      try {
-        await service.generate({ ...ref, deliverVia: 'manual' })
-        code = 'resolved'
-      } catch (error) {
-        code = (error as { code?: string }).code
-      } finally {
-        restore()
-      }
-    })
-
-    expect(unhandled).toStrictEqual([])
-    expect(code).not.toBe('resolved')
-  })
-
   it('should not resolve when the audit call plants a then that answers for the await', async () => {
     const audit = makeAudit()
     const service = new OtpService(makeOptions(), new InMemoryOtpStorage(), audit)
@@ -308,7 +270,8 @@ describe('a promise the library pins for its own await', () => {
     await expect(pinned).resolves.toBe(1)
   })
 
-  it('should still absorb the rejection of a pinned promise when species throws', async () => {
+  // That the rejection is absorbed is asserted in a child process, below; here, that `silence` returns.
+  it('should not throw when it silences a pinned promise while species throws', async () => {
     const pinned = own(Promise.reject(new Error('late')))
     const { silence } = await import('../utils/realm-root')
     Object.defineProperty(Promise, Symbol.species, {
@@ -317,12 +280,11 @@ describe('a promise the library pins for its own await', () => {
         throw new Error('hostile species')
       }
     })
-    const unhandled = await recordingUnhandled(async () => {
-      silence(pinned)
-      restore()
-    })
 
-    expect(unhandled).toStrictEqual([])
+    const silenced = silence(pinned)
+    restore()
+
+    expect(silenced).toBeUndefined()
   })
 })
 
@@ -350,42 +312,26 @@ describe('OtpService.generate when the audit call on a refused branch plants a f
     }) as never)
   }
 
-  it('should end refused with nothing unhandled on the cooldown_blocked branch', async () => {
+  it('should end refused on the cooldown_blocked branch', async () => {
     const audit = makeAudit()
     const service = new OtpService(makeOptions(), new InMemoryOtpStorage(), audit)
     await service.generate({ ...ref, deliverVia: 'manual' })
     plantOnAudit(audit)
 
-    let outcome: string | undefined
-    const unhandled = await recordingUnhandled(async () => {
-      outcome = await service.generate({ ...ref, deliverVia: 'manual' }).then(
-        () => 'resolved',
-        (error: { code?: string }) => error.code
-      )
-      restore()
-    })
+    const outcome = await outcomeOf(() => service.generate({ ...ref, deliverVia: 'manual' }))
 
-    expect(unhandled).toStrictEqual([])
     expect(outcome).toBe('notification.invalid_scope_identifier')
   })
 
-  it('should end refused with nothing unhandled on the failed delivery branch', async () => {
+  it('should end refused on the failed delivery branch', async () => {
     const audit = makeAudit()
     const service = new OtpService(makeOptions(), new InMemoryOtpStorage(), audit)
     ;(service as unknown as { deliverOtp: () => Promise<void> }).deliverOtp = () =>
       Promise.reject(new Error('delivery down'))
     plantOnAudit(audit)
 
-    let outcome: string | undefined
-    const unhandled = await recordingUnhandled(async () => {
-      outcome = await service.generate({ ...ref, deliverVia: 'email' }).then(
-        () => 'resolved',
-        (error: { code?: string }) => error.code
-      )
-      restore()
-    })
+    const outcome = await outcomeOf(() => service.generate({ ...ref, deliverVia: 'email' }))
 
-    expect(unhandled).toStrictEqual([])
     expect(outcome).toBe('notification.invalid_scope_identifier')
   })
 })
@@ -393,7 +339,7 @@ describe('OtpService.generate when the audit call on a refused branch plants a f
 describe('OtpService.generate when the store call that undoes a failed delivery plants a forgery', () => {
   afterEach(restore)
 
-  it('should end refused with nothing unhandled', async () => {
+  it('should end refused', async () => {
     const storage = new InMemoryOtpStorage()
     const service = new OtpService(makeOptions(), storage, makeAudit())
     ;(service as unknown as { deliverOtp: () => Promise<void> }).deliverOtp = () =>
@@ -417,16 +363,8 @@ describe('OtpService.generate when the store call that undoes a failed delivery 
       return Promise.resolve(false)
     }) as never
 
-    let outcome: string | undefined
-    const unhandled = await recordingUnhandled(async () => {
-      outcome = await service.generate({ ...ref, deliverVia: 'email' }).then(
-        () => 'resolved',
-        (error: { code?: string }) => error.code
-      )
-      restore()
-    })
+    const outcome = await outcomeOf(() => service.generate({ ...ref, deliverVia: 'email' }))
 
-    expect(unhandled).toStrictEqual([])
     expect(outcome).toBe('notification.invalid_scope_identifier')
   })
 })
@@ -625,4 +563,41 @@ describe('a host promise that carries its own constructor or then', () => {
       expect(outcome).not.toBe('resolved')
     }
   )
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: whether one ends unhandled is observed in a child process, scenario by scenario.
+describe('the host calls above, in a process that reports unhandled rejections', () => {
+  const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
+
+  it.each([
+    ['verify, when species throws on a refused store call', 'verifySpeciesThrows', []],
+    ['verify, when isPromise is replaced on a refused store call', 'verifyIsPromiseReplaced', []],
+    ['generate, when a throwing species rides a refused store call', 'generateSpeciesThrows', []],
+    ['generate, when the cleanup store call plants a forgery', 'generateCleanupForgery', []],
+    // No handler stands behind these two: every promise of both branches is awaited, so they hold
+    // that it stays so.
+    [
+      'generate, when the audit call plants a forgery on cooldown_blocked',
+      'generateAuditForgery',
+      ['cooldown']
+    ],
+    [
+      'generate, when the audit call plants a forgery on a failed delivery',
+      'generateAuditForgery',
+      ['delivery']
+    ]
+  ])('should refuse and leave no rejection unhandled: %s', (_label, name, args) => {
+    expect(runScenario(lib(), name, args)).toStrictEqual({
+      outcome: 'rejected notification.invalid_scope_identifier',
+      unhandled: []
+    })
+  })
+
+  it('should absorb the rejection of a pinned promise that it silences while species throws', () => {
+    expect(runScenario(lib(), 'silencePinnedSpeciesThrows')).toStrictEqual({
+      outcome: 'silenced',
+      unhandled: []
+    })
+  })
 })

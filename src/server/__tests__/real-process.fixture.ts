@@ -81,3 +81,85 @@ export function runNode(lib: Bundle, script: string, flags: readonly string[] = 
   )
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
+
+/**
+ * Bundles `entry` once for the enclosing `describe` block and deletes the bundle after it.
+ *
+ * @param entry - A path relative to the repository root.
+ * @returns A function that gives the bundle while the block's tests run.
+ * @throws Error When called outside the block's tests, before the bundle exists.
+ */
+export function bundledForSuite(entry: string): () => Bundle {
+  let lib: Bundle | undefined
+  beforeAll(() => {
+    lib = bundle(entry)
+  })
+  afterAll(() => {
+    lib?.remove()
+  })
+  return () => {
+    if (lib === undefined) {
+      throw new Error(`${entry} is bundled only while the tests of its block run`)
+    }
+    return lib
+  }
+}
+
+/** What a scenario run by {@link runScenario} ended with. */
+export interface ScenarioOutcome {
+  /** What the scenario resolved with, `threw <message>` when it rejected, or why nothing was reported. */
+  readonly outcome: string
+  /** The reason of every rejection that reached the process's own `unhandledRejection` event, as text. */
+  readonly unhandled: readonly string[]
+}
+
+/** Marks the line of the child's output that carries its report; the library may log lines of its own. */
+const REPORT = 'scenario-report:'
+
+/**
+ * Calls an exported scenario of the bundle in a fresh node whose own `process` listens for
+ * `unhandledRejection`, which a test worker cannot do: its `process` is a copy the runner made, and a
+ * rejection never reaches a listener added to it. The listener only records: nothing is absorbed.
+ *
+ * @param lib - A bundle whose exports are async functions resolving with a string.
+ * @param name - The export to call.
+ * @param args - JSON values passed to it.
+ * @param settleMs - How long to wait after the scenario settles, so a rejection it left to a timer can
+ *   still end unhandled before the report.
+ * @returns The scenario's outcome and the unhandled rejections.
+ */
+export function runScenario(
+  lib: Bundle,
+  name: string,
+  args: readonly unknown[] = [],
+  settleMs = 50
+): ScenarioOutcome {
+  const script = `
+const unhandled = []
+const text = (reason) => {
+  try { return reason instanceof Error ? reason.message : String(reason) } catch { return 'unprintable' }
+}
+process.on('unhandledRejection', (reason) => { unhandled.push(text(reason)) })
+const report = (outcome) => setTimeout(() => {
+  process.stdout.write('\\n${REPORT}' + JSON.stringify({ outcome, unhandled }) + '\\n')
+  process.exit(0)
+}, ${String(settleMs)})
+// An await, not a call of \`then\`: a scenario that leaves the realm changed still gets its report.
+;(async () => {
+  try {
+    report(await lib[${JSON.stringify(name)}](...${JSON.stringify(args)}))
+  } catch (error) {
+    report('threw ' + text(error))
+  }
+})()
+`
+  const result = runNode(lib, script)
+  const line = result.stdout.split('\n').find((candidate) => candidate.startsWith(REPORT))
+  if (line === undefined) {
+    return {
+      outcome: `no report, status ${String(result.status)}: ${result.stderr.trim()}`,
+      unhandled: []
+    }
+  }
+  return JSON.parse(line.slice(REPORT.length)) as ScenarioOutcome
+}

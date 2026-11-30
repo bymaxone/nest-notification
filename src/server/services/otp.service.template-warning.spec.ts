@@ -1,7 +1,9 @@
 /**
  * @fileoverview Specifies the startup warning for an OTP channel whose default email template
  * cannot be found: when it fires, when it stays silent, that it names the hosts it does not
- * apply to, and that the check can never break or delay boot.
+ * apply to, and that the check can never break or delay boot. A renderer that rejects with a revoked
+ * proxy is run in a child process, through `__tests__/unhandled.scenarios.ts`: a throw while the line
+ * is written would end unhandled, which a test worker's `process` never sees.
  * @layer application
  */
 import { Logger } from '@nestjs/common'
@@ -12,6 +14,7 @@ import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import type { IEmailProvider } from '../interfaces/email-provider.interface'
 import type { IEmailTemplateRenderer } from '../interfaces/email-template-renderer.interface'
 import { BIDI_OVERRIDE, hasRawControl } from '../providers/__tests__/has-raw-control'
+import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 
 import { makeAudit, makeProvider, makeRenderer } from './__tests__/email-service.fixtures'
@@ -294,30 +297,14 @@ describe('OtpService startup warning for an unresolved default template', () => 
         'rejects with an object with no prototype',
         async (): Promise<boolean> => Promise.reject(Object.create(null)),
         'unprintable error'
-      ],
-      // A type test on this value throws; the line is written from a detached promise, so a throw
-      // there would be an unhandled rejection that ends the process.
-      [
-        'rejects with a revoked proxy',
-        async (): Promise<boolean> => {
-          const { proxy, revoke } = Proxy.revocable({}, {})
-          revoke()
-          return Promise.reject(proxy)
-        },
-        'unprintable error'
       ]
     ])('should warn, not throw, when hasTemplate %s', async (_label, hasTemplate, reason) => {
       const { service, renderer } = build()
       renderer.hasTemplate.mockImplementation(hasTemplate)
 
-      const unhandled = jest.fn()
-      process.on('unhandledRejection', unhandled)
-
       expect(() => service.onModuleInit()).not.toThrow()
       await settle()
-      process.off('unhandledRejection', unhandled)
 
-      expect(unhandled).not.toHaveBeenCalled()
       expect(ours()).toHaveLength(1)
       expect(ours()[0]).toContain('Could not check')
       expect(ours()[0]).toContain(reason)
@@ -333,6 +320,19 @@ describe('OtpService startup warning for an unresolved default template', () => 
 
       expect(result).toBeUndefined()
       expect(ours()).toHaveLength(0)
+    })
+  })
+})
+
+// A type test on a revoked proxy throws, and the line is written from a detached promise: a throw
+// there would end as an unhandled rejection, which only a real process reports.
+describe('OtpService startup warning, in a process that reports unhandled rejections', () => {
+  const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
+
+  it('should warn, with nothing unhandled, when hasTemplate rejects with a revoked proxy', () => {
+    expect(runScenario(lib(), 'templateCheckRevokedProxy')).toStrictEqual({
+      outcome: 'unprintable error',
+      unhandled: []
     })
   })
 })

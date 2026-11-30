@@ -7,6 +7,8 @@
 
 import { Logger } from '@nestjs/common'
 
+import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+
 import { ResendEmailProvider } from './resend-email.provider'
 
 const mockSend = jest.fn()
@@ -112,12 +114,7 @@ describe('ResendEmailProvider.send when the SDK call leaves the realm changed', 
     expect(outcome).toBe('failed')
   })
 
-  it('should leave no rejection unhandled when removing the abort listener throws', async () => {
-    const unhandled: unknown[] = []
-    const listener = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    process.on('unhandledRejection', listener)
+  it('should report a refused send as failed when removing the abort listener throws', async () => {
     const remove = jest
       .spyOn(AbortSignal.prototype, 'removeEventListener')
       .mockImplementation(() => {
@@ -126,10 +123,21 @@ describe('ResendEmailProvider.send when the SDK call leaves the realm changed', 
 
     const outcome = await sendAfter(() => undefined)
     remove.mockRestore()
-    await new NATIVE<void>((resolve) => setImmediate(resolve))
-    process.off('unhandledRejection', listener)
 
-    expect([outcome, unhandled.length]).toStrictEqual(['failed', 0])
+    expect(outcome).toBe('failed')
+  })
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: whether one ends unhandled is observed in a child process.
+describe('ResendEmailProvider.send when removing the abort listener throws (child process)', () => {
+  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+
+  it('should leave no rejection unhandled', () => {
+    expect(runScenario(lib(), 'resendDetachThrows')).toStrictEqual({
+      outcome: 'failed',
+      unhandled: []
+    })
   })
 })
 

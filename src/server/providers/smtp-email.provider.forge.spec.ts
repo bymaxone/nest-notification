@@ -7,6 +7,8 @@
 
 import { EventEmitter } from 'node:events'
 
+import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+
 import { baseOptions } from './__tests__/smtp-email-provider.fixtures'
 import { SmtpEmailProvider } from './smtp-email.provider'
 
@@ -146,12 +148,7 @@ describe('SmtpEmailProvider when the host leaves the realm changed', () => {
     expect(outcome).toBe('failed')
   })
 
-  it('should leave no rejection unhandled when clearing the timer throws', async () => {
-    const unhandled: unknown[] = []
-    const listener = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    process.on('unhandledRejection', listener)
+  it('should report a refused send as failed when clearing the timer throws', async () => {
     refusingTransport(() => undefined)
     const clear = jest.spyOn(globalThis, 'clearTimeout').mockImplementation(() => {
       throw new Error('clear broke')
@@ -159,9 +156,20 @@ describe('SmtpEmailProvider when the host leaves the realm changed', () => {
 
     const outcome = await outcomeOfSend()
     clear.mockRestore()
-    await new NATIVE<void>((resolve) => setImmediate(resolve))
-    process.off('unhandledRejection', listener)
 
-    expect([outcome, unhandled.length]).toStrictEqual(['failed', 0])
+    expect(outcome).toBe('failed')
+  })
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: whether one ends unhandled is observed in a child process.
+describe('SmtpEmailProvider.send when clearing the timer throws (child process)', () => {
+  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+
+  it('should leave no rejection unhandled', () => {
+    expect(runScenario(lib(), 'smtpClearTimeoutThrows')).toStrictEqual({
+      outcome: 'failed',
+      unhandled: []
+    })
   })
 })

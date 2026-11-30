@@ -1,9 +1,13 @@
 /**
  * @fileoverview The readiness check is never `up` because a provider changed the realm while it ran
  * its own methods: a swapped global `Promise`, a descriptor read through `Object.prototype.value`, or
- * a promise no handler can be attached to.
+ * a promise no handler can be attached to. Here the frozen verifications never settle; that their
+ * rejection ends handled is asserted in a child process, through `__tests__/unhandled.scenarios.ts`,
+ * since a test worker's `process` never sees a rejection end unhandled.
  * @layer observability
  */
+
+import { bundledForSuite, runScenario } from '../server/__tests__/real-process.fixture'
 
 import { NotificationHealthIndicator } from './notification-health.indicator'
 
@@ -26,11 +30,22 @@ function restore(): void {
   delete (Object.prototype as Record<string, unknown>).then
 }
 
+/**
+ * A failed verification with a handler of its own, made before any test plants a forgery: whether
+ * the indicator leaves a rejection unhandled is asserted in the child process, below.
+ */
+function failedVerification(): Promise<void> {
+  const failed = REAL_PROMISE.reject(new Error('relay down'))
+  failed.catch(() => undefined)
+  return failed
+}
+
 afterEach(restore)
 
 describe('NotificationHealthIndicator when isConfigured swaps the global Promise once', () => {
   it('should still run the verification and report the relay as down', async () => {
     let verifyCalls = 0
+    const relayDown = failedVerification()
     const provider = {
       name: 'p',
       isConfigured: (): boolean => {
@@ -51,7 +66,7 @@ describe('NotificationHealthIndicator when isConfigured swaps the global Promise
       },
       verify: (): Promise<void> => {
         verifyCalls += 1
-        return REAL_PROMISE.reject(new Error('relay down'))
+        return relayDown
       },
       send: (): never => {
         throw new Error('unused')
@@ -102,6 +117,7 @@ function plantDescriptorForgery(): void {
 describe('NotificationHealthIndicator when a descriptor is read through Object.prototype.value', () => {
   it('should not report up for a failing verification, and keep no forged answer', async () => {
     let verifyCalls = 0
+    const relayDown = failedVerification()
     const provider = {
       name: 'p',
       send: (): never => {
@@ -113,7 +129,7 @@ describe('NotificationHealthIndicator when a descriptor is read through Object.p
       },
       verify: (): Promise<void> => {
         verifyCalls += 1
-        return REAL_PROMISE.reject(new Error('relay down'))
+        return relayDown
       }
     }
     const indicator = new NotificationHealthIndicator(provider as never, {})
@@ -127,15 +143,13 @@ describe('NotificationHealthIndicator when a descriptor is read through Object.p
   })
 })
 
-describe('NotificationHealthIndicator when verify returns a frozen promise that rejects later', () => {
-  it('should leave no rejection without a handler', async () => {
-    const unhandled: unknown[] = []
-    const listener = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    process.on('unhandledRejection', listener)
-    // Cleared when the test ends, so a test that stops early never leaves the rejection to a later one.
-    let timer: NodeJS.Timeout | undefined
+/** A promise that never settles: the check answers without it. */
+function neverSettles(): Promise<void> {
+  return new REAL_PROMISE<void>(() => undefined)
+}
+
+describe('NotificationHealthIndicator when verify returns a frozen promise with Object.prototype.then planted', () => {
+  it('should report down', async () => {
     const provider = {
       name: 'p',
       isConfigured: (): boolean => true,
@@ -143,12 +157,7 @@ describe('NotificationHealthIndicator when verify returns a frozen promise that 
         throw new Error('unused')
       },
       verify: (): Promise<void> => {
-        const pending = new REAL_PROMISE<void>((_resolve, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error('relay down'))
-          }, 30)
-        })
-        Object.freeze(pending)
+        const pending = Object.freeze(neverSettles())
         Object.defineProperty(Object.prototype, 'then', {
           configurable: true,
           value: undefined,
@@ -158,28 +167,14 @@ describe('NotificationHealthIndicator when verify returns a frozen promise that 
       }
     }
 
-    try {
-      const result = await new NotificationHealthIndicator(provider as never, {}).check()
-      delete (Object.prototype as Record<string, unknown>).then
-      await new REAL_PROMISE((resolve) => setTimeout(resolve, 120))
+    const result = await new NotificationHealthIndicator(provider as never, {}).check()
 
-      expect([result.status, unhandled]).toStrictEqual(['down', []])
-    } finally {
-      clearTimeout(timer)
-      process.off('unhandledRejection', listener)
-    }
+    expect(result.status).toBe('down')
   })
 })
 
 describe('NotificationHealthIndicator when a frozen promise cannot be given a handler', () => {
-  it('should still absorb its rejection', async () => {
-    const unhandled: unknown[] = []
-    const listener = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    process.on('unhandledRejection', listener)
-    // Cleared when the test ends, so a test that stops early never leaves the rejection to a later one.
-    let timer: NodeJS.Timeout | undefined
+  it('should report down', async () => {
     const provider = {
       name: 'p',
       send: (): never => {
@@ -196,24 +191,24 @@ describe('NotificationHealthIndicator when a frozen promise cannot be given a ha
         })
         return true
       },
-      verify: (): Promise<void> => {
-        const pending = new REAL_PROMISE<void>((_resolve, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error('relay down'))
-          }, 30)
-        })
-        return Object.freeze(pending)
-      }
+      verify: (): Promise<void> => Object.freeze(neverSettles())
     }
 
-    try {
-      const result = await new NotificationHealthIndicator(provider as never, {}).check()
-      await new REAL_PROMISE((resolve) => setTimeout(resolve, 120))
+    const result = await new NotificationHealthIndicator(provider as never, {}).check()
 
-      expect([result.status, unhandled]).toStrictEqual(['down', []])
-    } finally {
-      clearTimeout(timer)
-      process.off('unhandledRejection', listener)
-    }
+    expect(result.status).toBe('down')
   })
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: the frozen verifications reject 30 ms after the check, in a child process.
+describe('NotificationHealthIndicator with a frozen verification, in a process that reports unhandled rejections', () => {
+  const lib = bundledForSuite('src/observability/__tests__/unhandled.scenarios.ts')
+
+  it.each(['frozenRejectsLater', 'frozenWithoutHandler'])(
+    'should report down and leave the rejection handled in %s',
+    (name) => {
+      expect(runScenario(lib(), name, [], 150)).toStrictEqual({ outcome: 'down', unhandled: [] })
+    }
+  )
 })

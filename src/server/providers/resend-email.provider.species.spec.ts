@@ -6,6 +6,8 @@
 
 import { Logger } from '@nestjs/common'
 
+import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+
 import { ResendEmailProvider } from './resend-email.provider'
 
 const mockSend = jest.fn()
@@ -20,13 +22,8 @@ afterEach(() => {
 })
 
 describe('ResendEmailProvider.send when the species getter throws during the send', () => {
-  it('should leave no rejection unhandled', async () => {
+  it('should fail the send', async () => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
-    const unhandled: unknown[] = []
-    const listener = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    process.on('unhandledRejection', listener)
     mockResendCtor.mockImplementation(() => ({ emails: { send: mockSend } }))
     mockSend.mockImplementation(() => {
       Object.defineProperty(Promise, Symbol.species, {
@@ -51,9 +48,20 @@ describe('ResendEmailProvider.send when the species getter throws during the sen
       failed = true
     }
     Object.defineProperty(Promise, Symbol.species, SPECIES)
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    process.off('unhandledRejection', listener)
 
-    expect([failed, unhandled.length]).toStrictEqual([true, 0])
+    expect(failed).toBe(true)
+  })
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: whether one ends unhandled is observed in a child process.
+describe('ResendEmailProvider.send when the species getter throws during the send (child process)', () => {
+  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+
+  it('should leave no rejection unhandled', () => {
+    expect(runScenario(lib(), 'resendSpeciesThrows')).toStrictEqual({
+      outcome: 'failed',
+      unhandled: []
+    })
   })
 })
