@@ -163,3 +163,43 @@ const report = (outcome) => setTimeout(() => {
   }
   return JSON.parse(line.slice(REPORT.length)) as ScenarioOutcome
 }
+
+/** What a scenario ended with in the test's own process, and in a child by {@link runScenario}. */
+export interface BothOutcomes {
+  /** What the scenario resolved with in this process, or `threw <message>`. */
+  readonly inProcess: string
+  /** What it resolved with in the child, and what ended unhandled there. */
+  readonly child: ScenarioOutcome
+}
+
+/**
+ * Runs a scenario in this process and then in a child that reports unhandled rejections. The
+ * in-process run is the one a mutation tool's per-test coverage records, since that coverage never
+ * follows a child; the child is the only one that sees a rejection end unhandled. Both runs are
+ * asserted, so neither exists only for coverage.
+ *
+ * @param local - The scenario module itself, as this process imports it.
+ * @param lib - The bundle of the same module.
+ * @param name - The export to call.
+ * @param args - JSON values passed to it.
+ * @param settleMs - How long to wait after each run settles; see {@link runScenario}.
+ * @returns Both outcomes.
+ */
+export async function inBothProcesses(
+  local: object,
+  lib: Bundle,
+  name: string,
+  args: readonly unknown[] = [],
+  settleMs = 50
+): Promise<BothOutcomes> {
+  const scenario = Reflect.get(local, name) as (...values: readonly unknown[]) => Promise<string>
+  let inProcess: string
+  try {
+    inProcess = await scenario(...args)
+  } catch (error) {
+    inProcess = `threw ${error instanceof Error ? error.message : String(error)}`
+  }
+  // Work the run left to a timer settles inside this test, not inside the next one.
+  await new Promise((resolve) => setTimeout(resolve, settleMs))
+  return { inProcess, child: runScenario(lib, name, args, settleMs) }
+}

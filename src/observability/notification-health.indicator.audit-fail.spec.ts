@@ -7,9 +7,15 @@
  * @layer observability
  */
 
-import { bundledForSuite, runScenario } from '../server/__tests__/real-process.fixture'
+import { bundledForSuite, inBothProcesses } from '../server/__tests__/real-process.fixture'
 
 import { NotificationHealthIndicator } from './notification-health.indicator'
+import * as scenarios from './__tests__/unhandled.scenarios'
+
+// The scenarios also run in this process. Here the root package resolves through the test
+// configuration, and the fake that stands in for it in the child would add a module hook to the
+// whole worker, which outlives this file.
+jest.mock('./__tests__/root-package.fake', () => ({}))
 
 const REAL_PROMISE = Promise
 const PROTOTYPE = Object.getPrototypeOf((async (): Promise<void> => undefined)()) as object
@@ -202,13 +208,18 @@ describe('NotificationHealthIndicator when a frozen promise cannot be given a ha
 
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: the frozen verifications reject 30 ms after the check, in a child process.
+// Each scenario also runs here first, with the same outcome asserted; it puts back what it
+// replaces, and waits out what it leaves to a timer.
 describe('NotificationHealthIndicator with a frozen verification, in a process that reports unhandled rejections', () => {
   const lib = bundledForSuite('src/observability/__tests__/unhandled.scenarios.ts')
 
   it.each(['frozenRejectsLater', 'frozenWithoutHandler'])(
     'should report down and leave the rejection handled in %s',
-    (name) => {
-      expect(runScenario(lib(), name, [], 150)).toStrictEqual({ outcome: 'down', unhandled: [] })
+    async (name) => {
+      expect(await inBothProcesses(scenarios, lib(), name, [], 150)).toStrictEqual({
+        inProcess: 'down',
+        child: { outcome: 'down', unhandled: [] }
+      })
     }
   )
 })

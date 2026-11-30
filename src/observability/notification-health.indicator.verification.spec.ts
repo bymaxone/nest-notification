@@ -6,9 +6,15 @@
  * @layer observability
  */
 
-import { bundledForSuite, runScenario } from '../server/__tests__/real-process.fixture'
+import { bundledForSuite, inBothProcesses } from '../server/__tests__/real-process.fixture'
 
 import { NotificationHealthIndicator } from './notification-health.indicator'
+import * as scenarios from './__tests__/unhandled.scenarios'
+
+// The scenarios also run in this process. Here the root package resolves through the test
+// configuration, and the fake that stands in for it in the child would add a module hook to the
+// whole worker, which outlives this file.
+jest.mock('./__tests__/root-package.fake', () => ({}))
 
 function provider(verify: () => unknown): never {
   return {
@@ -126,6 +132,8 @@ describe('NotificationHealthIndicator when the realm changes while the verificat
 
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether the relay's rejection ends unhandled is observed in a child process.
+// Each scenario also runs here first, with the same outcome asserted; it puts back what it
+// replaces, and waits out what it leaves to a timer.
 describe('NotificationHealthIndicator against a failed verification, in a process that reports unhandled rejections', () => {
   const lib = bundledForSuite('src/observability/__tests__/unhandled.scenarios.ts')
 
@@ -136,8 +144,11 @@ describe('NotificationHealthIndicator against a failed verification, in a proces
     ['an own constructor getter that throws', 'speciesUnreadable', ['getter']],
     ['a subclass whose species getter throws', 'speciesUnreadable', ['subclass']],
     ['the realm changed while it runs', 'realmChangedDuringVerify', []]
-  ])('should report down and leave nothing unhandled with %s', (_label, name, args) => {
-    expect(runScenario(lib(), name, args)).toStrictEqual({ outcome: 'down', unhandled: [] })
+  ])('should report down and leave nothing unhandled with %s', async (_label, name, args) => {
+    expect(await inBothProcesses(scenarios, lib(), name, args)).toStrictEqual({
+      inProcess: 'down',
+      child: { outcome: 'down', unhandled: [] }
+    })
   })
 })
 

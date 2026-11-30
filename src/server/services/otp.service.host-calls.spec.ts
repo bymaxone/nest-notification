@@ -10,12 +10,13 @@
 
 import { types } from 'node:util'
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { bundledForSuite, inBothProcesses } from '../__tests__/real-process.fixture'
 import { NotificationException } from '../errors/notification-exception'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 import { own } from '../utils/realm-root'
 import { OtpService } from './otp.service'
 import { makeAudit, makeOptions, ref } from './__tests__/otp-service.fixtures'
+import * as scenarios from './__tests__/unhandled.scenarios'
 
 const WRONG = '000000x'
 const PROTO = Promise.prototype
@@ -567,6 +568,8 @@ describe('a host promise that carries its own constructor or then', () => {
 
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process, scenario by scenario.
+// Each scenario also runs here first, with the same outcome asserted: it restores the built-ins it
+// replaces, and nothing it starts is left pending into the next test.
 describe('the host calls above, in a process that reports unhandled rejections', () => {
   const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
 
@@ -587,17 +590,19 @@ describe('the host calls above, in a process that reports unhandled rejections',
       'generateAuditForgery',
       ['delivery']
     ]
-  ])('should refuse and leave no rejection unhandled: %s', (_label, name, args) => {
-    expect(runScenario(lib(), name, args)).toStrictEqual({
-      outcome: 'rejected notification.invalid_scope_identifier',
-      unhandled: []
+  ])('should refuse and leave no rejection unhandled: %s', async (_label, name, args) => {
+    const refused = 'rejected notification.invalid_scope_identifier'
+
+    expect(await inBothProcesses(scenarios, lib(), name, args)).toStrictEqual({
+      inProcess: refused,
+      child: { outcome: refused, unhandled: [] }
     })
   })
 
-  it('should absorb the rejection of a pinned promise that it silences while species throws', () => {
-    expect(runScenario(lib(), 'silencePinnedSpeciesThrows')).toStrictEqual({
-      outcome: 'silenced',
-      unhandled: []
+  it('should absorb the rejection of a pinned promise that it silences while species throws', async () => {
+    expect(await inBothProcesses(scenarios, lib(), 'silencePinnedSpeciesThrows')).toStrictEqual({
+      inProcess: 'silenced',
+      child: { outcome: 'silenced', unhandled: [] }
     })
   })
 })
