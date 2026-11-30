@@ -40,6 +40,10 @@ const HOLDERS: ReadonlyArray<readonly [string, object]> = [
   ['Hash.prototype', HASH_PROTOTYPE],
   ['Hmac.prototype', HMAC_PROTOTYPE],
   ['Buffer', Buffer],
+  ['ArrayBuffer', ArrayBuffer],
+  ['WeakMap.prototype', WeakMap.prototype],
+  ['WeakSet.prototype', WeakSet.prototype],
+  ['TextDecoder.prototype', TextDecoder.prototype],
   ['Symbol', Symbol],
   ['Function.prototype', Function.prototype]
 ]
@@ -62,7 +66,16 @@ const EXPECTED: readonly string[] = [
     'Set',
     'Map',
     'Symbol',
-    'Promise'
+    'Promise',
+    'Buffer',
+    'Error',
+    'TypeError',
+    'ArrayBuffer',
+    'Uint8Array',
+    'WeakMap',
+    'WeakSet',
+    'TextDecoder',
+    'parseInt'
   ]),
   ...named('Object', [
     'assign',
@@ -206,6 +219,10 @@ const EXPECTED: readonly string[] = [
   ...named('Hash.prototype', ['update', 'digest']),
   ...named('Hmac.prototype', ['update', 'digest']),
   ...named('Buffer', ['byteLength', 'from']),
+  ...named('ArrayBuffer', ['isView']),
+  ...named('WeakMap.prototype', ['get', 'has', 'set']),
+  ...named('WeakSet.prototype', ['add', 'delete', 'has']),
+  ...named('TextDecoder.prototype', ['decode']),
   ...named('Symbol', ['for']),
   ...named('Function.prototype', ['apply', 'bind', 'call', 'toString'])
 ]

@@ -90,9 +90,17 @@ runs can end the process inside Node or Nodemailer; Node's
 during a send with something that is not a function, which throws inside Nodemailer where it
 formats an error, is the same act and is outside this threat model.
 
-Known limits: the first `import()` of an optional peer is awaited unpinned; `Date.now`
-(OTP expiry, the readiness TTL) is read live; and a throwing `setTimeout` or `addEventListener`
-planted by same-process code can end a send in an unhandled rejection.
+Known limits: the first `import()` of an optional peer is awaited unpinned; a throwing
+`setTimeout` or `addEventListener` planted by same-process code can end a send in an unhandled
+rejection; and the realm-root check compares a fixed list of built-ins, so two kinds of change
+pass it:
+
+- **A global outside that list.** `Date.now` (OTP expiry, the cooldown, the readiness TTL) is read
+  live on purpose, so fake timers keep working. The `./testing` contract and the `./react` hooks
+  run no check and read `Promise` live.
+- **A host getter between a check and the next read.** The check runs before a step, not on
+  every read inside it, so an accessor of the host that answers differently the second time it is
+  read, or a built-in replaced and restored inside one synchronous call, is not seen.
 
 ## Out of scope
 

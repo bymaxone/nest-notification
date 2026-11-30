@@ -11,6 +11,22 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.5.16] - 2026-11-29
+
+### Fixed
+
+- **The realm-root check now covers the globals the library constructs or tests against by name.** `Buffer`,
+  `Error`, `TypeError`, `ArrayBuffer`, `Uint8Array`, `WeakMap`, `WeakSet`, `TextDecoder` and `parseInt`, the
+  methods it calls on them (`ArrayBuffer.isView`, `WeakMap` and `WeakSet` methods, `TextDecoder#decode`), and the
+  `Symbol.hasInstance` an `instanceof Error`, `ArrayBuffer` or `Uint8Array` reads, were read live, so one replaced
+  after the import decided a send unchecked. A replacement made after the import is now refused
+  (`INVALID_SCOPE_IDENTIFIER`), as a replaced member of the baseline already was. A shim installed before the import
+  is taken as the baseline and keeps working.
+  While `Object.prototype` owns a `get` or `set` key, the check refuses without reading the members the global object
+  holds, since V8 aborts the process then on reading the descriptor of a global a `vm` sandbox provides.
+- **SECURITY.md:** the known limits now name the globals still read live and the host getters that can change
+  between a check and the read that follows it.
+
 ## [1.5.15] - 2026-11-29
 
 ### Fixed
@@ -2321,7 +2337,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.15...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.16...HEAD
+[1.5.16]: https://github.com/bymaxone/nest-notification/compare/v1.5.15...v1.5.16
 [1.5.15]: https://github.com/bymaxone/nest-notification/compare/v1.5.14...v1.5.15
 [1.5.14]: https://github.com/bymaxone/nest-notification/compare/v1.5.13...v1.5.14
 [1.5.13]: https://github.com/bymaxone/nest-notification/compare/v1.5.11...v1.5.13
