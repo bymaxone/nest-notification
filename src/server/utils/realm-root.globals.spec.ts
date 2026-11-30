@@ -172,6 +172,24 @@ describe('an instanceof the library makes, answered by a planted Symbol.hasInsta
 
     expect(JSON.stringify(response)).toContain('holds 1 key(s)')
   })
+
+  it('should load and count nothing when a chain ends at null before the import', () => {
+    const original = prototypeOf(Error) as object
+    let forged: number | string = 'not loaded'
+    setPrototype(Error, null)
+    try {
+      jest.isolateModules(() => {
+        const loaded = require('./realm-instance-of') as typeof import('./realm-instance-of')
+        forged = loaded.forgedInstanceChecks()
+      })
+    } catch (error) {
+      forged = String(error)
+    } finally {
+      setPrototype(Error, original)
+    }
+
+    expect(forged).toBe(0)
+  })
 })
 
 describe('the realm once every global is restored', () => {
