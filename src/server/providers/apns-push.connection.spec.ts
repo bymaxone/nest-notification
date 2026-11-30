@@ -243,4 +243,51 @@ describe('ApnsPushProvider, what a connection is taken to be', () => {
     /* Assert */
     expect(server.requests.map((r) => r.connection)).toEqual([0, 0, 0, 1, 1])
   }, 5_000)
+
+  it('answers a request whose stream failed with an error as unknown, read from how it closed', async () => {
+    /* Arrange: the second request is held by the server, so its stream stays open on the client */
+    const server = await fake()
+    const held = holding()
+    server.steps.push({ status: 200 }, held.step)
+    let requests: jest.SpiedFunction<ClientHttp2Session['request']> | undefined
+    const connect = (authority: string): ClientHttp2Session => {
+      const session = server.connect(authority)
+      requests = jest.spyOn(session, 'request')
+      return session
+    }
+    const sending = providerOn(server, { connect }).send({ ...base, tokens: [TOKEN, OTHER] })
+    await held.arrived
+    const stream = requests?.mock.results[1]?.value
+    expect(stream?.listenerCount('error')).toBe(1)
+    /* Act */
+    stream?.destroy(new Error('stream failed'))
+    const result = await sending
+    /* Assert */
+    expect(result.results[1]).toEqual({
+      token: OTHER,
+      reason: 'provider_unavailable',
+      retryable: false
+    })
+  }, 5_000)
+
+  it('answers the request of a session that failed with an error as unknown, read from its stream', async () => {
+    /* Arrange: the second request is held by the server, so its session stays open */
+    const server = await fake()
+    const held = holding()
+    server.steps.push({ status: 200 }, held.step)
+    const { sessions, connect } = recording(server)
+    const sending = providerOn(server, { connect }).send({ ...base, tokens: [TOKEN, OTHER] })
+    await held.arrived
+    const session = sessions[0]
+    expect(session?.listenerCount('error')).toBe(1)
+    /* Act */
+    session?.destroy(new Error('session failed'))
+    const result = await sending
+    /* Assert */
+    expect(result.results[1]).toEqual({
+      token: OTHER,
+      reason: 'provider_unavailable',
+      retryable: false
+    })
+  }, 5_000)
 })
