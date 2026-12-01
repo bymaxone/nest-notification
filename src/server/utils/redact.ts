@@ -269,7 +269,8 @@ export function collectEchoedExcerpts(
     let index = 0
     while (index + MIN_ECHO_LENGTH <= field.length) {
       // `index` is inside the field, so the position has a measured length.
-      const longest = reach.at(offset + index) as number
+      const position = offset + index
+      const longest = reach.at(position) as number
       if (longest < MIN_ECHO_LENGTH) {
         index += 1
         continue

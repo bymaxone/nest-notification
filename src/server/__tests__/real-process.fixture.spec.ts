@@ -91,6 +91,16 @@ describe('a scenario batch, when a scenario leaves a held global changed', () =>
   })
 })
 
+describe('a scenario batch, when a scenario leaves a held module object changed', () => {
+  const batch = scenariosForSuite(GUARD_SCENARIOS, [{ name: 'changeUtilTypes' }])
+
+  it('should fail that scenario with the member it changed', () => {
+    expect(batch.outcome('changeUtilTypes').outcome).toBe(
+      'left the realm changed: util.types.isPromise'
+    )
+  })
+})
+
 describe('a scenario batch, when a scenario leaves a rejection unhandled', () => {
   const batch = scenariosForSuite(GUARD_SCENARIOS, [
     { name: 'leaveRejection' },

@@ -53,7 +53,8 @@ export function ownRecipients<T extends string | string[] | undefined>(value: T)
   if (value === undefined) {
     return undefined as OwnRecipients<T>
   }
-  return (typeof value === 'string' ? ownAddress(value) : value.map(ownAddress)) as OwnRecipients<T>
+  const own = typeof value === 'string' ? ownAddress(value) : value.map(ownAddress)
+  return own as OwnRecipients<T>
 }
 
 /**
@@ -68,9 +69,9 @@ export function ownRecipients<T extends string | string[] | undefined>(value: T)
 export function ownBody<T extends string | undefined>(
   content: T
 ): T extends undefined ? undefined : SmtpBodyPart {
-  return (
+  const part =
     content === undefined || content === ''
       ? undefined
       : withOwnKeys(nullProto({ content }), BODY_KEYS)
-  ) as T extends undefined ? undefined : SmtpBodyPart
+  return part as T extends undefined ? undefined : SmtpBodyPart
 }

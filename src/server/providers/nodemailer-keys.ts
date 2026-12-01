@@ -63,9 +63,10 @@ export function ownTlsKeys<T>(tls: T): T {
     tls === undefined || (typeof tls === 'object' && tls !== null && !Array.isArray(tls))
   // A value that reads as `undefined` is not set: it must not replace a default Node validates.
   const set = Object.entries(tls ?? {}).filter(([, value]) => value !== undefined)
-  return (
-    isOptions ? withOwnKeys({ ...TLS_DEFAULTS, ...Object.fromEntries(set) }, TLS_KEYS) : tls
-  ) as T
+  const chosen = isOptions
+    ? withOwnKeys({ ...TLS_DEFAULTS, ...Object.fromEntries(set) }, TLS_KEYS)
+    : tls
+  return chosen as T
 }
 
 /**

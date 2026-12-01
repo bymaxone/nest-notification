@@ -8,7 +8,7 @@
  * would be checked as one and delivered as the other, so the fields are copied before anything runs.
  */
 
-import { copyByName, refuseInput } from '../utils/bounded-list'
+import { copyFields, refuseInput } from '../utils/bounded-list'
 import { assertDeliverVia } from '../utils/otp-input'
 import type {
   OtpConsumeInput,
@@ -40,9 +40,9 @@ export type UnlistedGenerateKey = Exclude<keyof OtpGenerateInput, (typeof GENERA
  * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` for a `deliverVia` that is not known.
  */
 export function readGenerateInput(input: OtpGenerateInput): OtpGenerateInput {
-  const copy = copyByName(input, GENERATE_KEYS)
+  const copy = copyFields(input, GENERATE_KEYS)
   assertDeliverVia('OtpService', copy.deliverVia)
-  return copy as unknown as OtpGenerateInput
+  return copy
 }
 
 /** Every field of {@link OtpVerifyInput}, read by name. */
@@ -67,11 +67,11 @@ export type UnlistedVerifyKey = Exclude<keyof OtpVerifyInput, (typeof VERIFY_KEY
  *   reach the digest or the comparison, where a platform error quotes what it was given.
  */
 export function readVerifyInput(input: OtpVerifyInput): OtpVerifyInput {
-  const copy = copyByName(input, VERIFY_KEYS)
+  const copy = copyFields(input, VERIFY_KEYS)
   if (typeof copy.code !== 'string') {
     throw refuseInput('OtpService', 'code', 'expected a string')
   }
-  return copy as unknown as OtpVerifyInput
+  return copy
 }
 
 /** Every field of {@link OtpConsumeInput} and of {@link OtpStatusInput}, read by name. */
@@ -94,5 +94,6 @@ export type UnlistedRefKey =
  * @returns A plain copy that the rest of the call uses.
  */
 export function readRefInput<T extends OtpConsumeInput | OtpStatusInput>(input: T): T {
-  return copyByName(input, REF_KEYS) as unknown as T
+  const source: OtpConsumeInput | OtpStatusInput = input
+  return copyFields(source, REF_KEYS) as T
 }

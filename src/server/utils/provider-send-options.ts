@@ -8,7 +8,7 @@
  */
 
 import type { EmailSendOptions } from '../interfaces/email-provider.interface'
-import { copyByName } from './bounded-list'
+import { copyByName, copyFields } from './bounded-list'
 import { ATTACHMENT_KEYS, TAG_KEYS } from './email-send-input'
 
 // Taken when the module loads: a host that replaces `Object.assign` later does not run in the copy.
@@ -45,7 +45,7 @@ export type UnlistedSendOptionKey = Exclude<
  * @returns A copy with no prototype, each field read once.
  */
 export function readSendOptions(options: EmailSendOptions): EmailSendOptions {
-  const copy = copyByName(options, SEND_OPTION_KEYS) as unknown as EmailSendOptions
+  const copy = copyFields(options, SEND_OPTION_KEYS)
   // The entries are the caller's objects too: each is copied by name, so a field it leaves out
   // (`cid`, `contentDisposition`, a tag's `value`) is absent and not a key planted on the realm root.
   // A `null` list means no entries.

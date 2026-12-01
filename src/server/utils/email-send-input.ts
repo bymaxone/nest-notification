@@ -47,10 +47,13 @@ export type UnlistedEntryKey =
   | Exclude<keyof EmailAttachment, (typeof ATTACHMENT_KEYS)[number]>
 
 /** The prototype getter of a typed array's byte length, which an own property cannot shadow. */
-const byteLengthOf = Object.getOwnPropertyDescriptor(
-  Object.getPrototypeOf(Uint8Array.prototype) as object,
+const TYPED_ARRAY_PROTOTYPE = Object.getPrototypeOf(Uint8Array.prototype) as object
+// Every engine the package supports defines it, as an accessor of %TypedArray%.prototype.
+const BYTE_LENGTH = Object.getOwnPropertyDescriptor(
+  TYPED_ARRAY_PROTOTYPE,
   'byteLength'
-)?.get as (this: Uint8Array) => number
+) as PropertyDescriptor
+const byteLengthOf = BYTE_LENGTH.get as (this: Uint8Array) => number
 
 /**
  * The size of an attachment's content in bytes: the UTF-8 length of a string, and for bytes the
@@ -125,7 +128,8 @@ function recipients(label: string, value: unknown): string | string[] {
  */
 export function readSendInput<T extends object>(input: T, keys: readonly (keyof T & string)[]): T {
   // Each named field is read once, by property access, and the copy is what the send goes on with.
-  const read = copyByName(input, keys)
+  const source: object = input
+  const read = copyByName(source, keys)
   const publish = read.publishProviderText
   if (publish !== undefined && typeof publish !== 'boolean') {
     throw refuseInput(OWNER, 'publishProviderText', 'expected a boolean')

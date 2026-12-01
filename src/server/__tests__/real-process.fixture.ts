@@ -128,6 +128,7 @@ const scenarioKey = (name: string, args: readonly unknown[] = []): string =>
  */
 const BATCH = `
 const { EventEmitter } = require('node:events')
+const { types } = require('node:util')
 const ownKeys = Reflect.ownKeys
 const describe = Object.getOwnPropertyDescriptor
 const same = Object.is
@@ -142,7 +143,7 @@ const HELD = [
   ['Array.prototype', Array.prototype], ['Map.prototype', Map.prototype], ['Promise', Promise],
   ['Promise.prototype', Promise.prototype], ['Reflect', Reflect], ['Date', Date],
   ['performance', performance], ['AbortSignal.prototype', AbortSignal.prototype],
-  ['EventEmitter.prototype', EventEmitter.prototype]
+  ['EventEmitter.prototype', EventEmitter.prototype], ['util.types', types]
 ]
 const GLOBALS = ['Promise', 'Object', 'Array', 'Map', 'setTimeout', 'clearTimeout', 'setImmediate', 'queueMicrotask']
 const snapshot = () => [

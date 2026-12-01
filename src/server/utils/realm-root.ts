@@ -109,7 +109,7 @@ const LOADED: ReadonlyArray<unknown[] | undefined> = KEYS.map((name) => fieldsOf
  * at load, means the realm was polluted before the library was loaded, so no later comparison can tell.
  */
 const EXPECTED_NAME: ReadonlyMap<string, string> = new Map(
-  KEYS.map((name) => [name, name === 'constructor' ? 'Object' : name] as const)
+  KEYS.map((name): readonly [string, string] => [name, name === 'constructor' ? 'Object' : name])
 )
 
 /**
@@ -153,9 +153,8 @@ const POLLUTED_AT_LOAD = KEYS.filter((_name, index) => wrongAtLoad(index)).lengt
  * The prototype every async function's promise has: the engine's %Promise.prototype%, which an `await`
  * reads, wherever a polyfill put the global `Promise`.
  */
-const NATIVE_PROMISE_PROTOTYPE = Object.getPrototypeOf(
-  (async (): Promise<void> => undefined)()
-) as {
+const ASYNC_RESULT = (async (): Promise<void> => undefined)()
+const NATIVE_PROMISE_PROTOTYPE = Object.getPrototypeOf(ASYNC_RESULT) as {
   then: typeof Promise.prototype.then
 }
 

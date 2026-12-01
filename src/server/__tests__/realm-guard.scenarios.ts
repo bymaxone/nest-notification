@@ -5,6 +5,8 @@
  * @layer test
  */
 
+import { types } from 'node:util'
+
 /**
  * Changes one field of an own property's descriptor and keeps the value, so the child still works.
  *
@@ -47,6 +49,16 @@ export async function changeHeldPrototype(): Promise<string> {
 export async function changeHeldGlobal(): Promise<string> {
   flipEnumerable(globalThis, 'setTimeout')
   return Promise.resolve('changed setTimeout')
+}
+
+/**
+ * Leaves `isPromise` of node:util's `types` with another descriptor, the object a scenario replaces it on.
+ *
+ * @returns A note that it ran.
+ */
+export async function changeUtilTypes(): Promise<string> {
+  flipEnumerable(types, 'isPromise')
+  return Promise.resolve('changed types.isPromise')
 }
 
 /**

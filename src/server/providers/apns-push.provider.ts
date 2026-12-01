@@ -260,9 +260,10 @@ export class ApnsPushProvider implements IPushProvider, OnModuleDestroy {
     }
     // A token given twice is sent once and answered in each place it appeared.
     return accepted({
-      results: push.tokens.map(
-        (token) => ((batch.deliveries.get(token) ?? refused.get(token)) as Delivery).outcome
-      )
+      results: push.tokens.map((token) => {
+        const delivery = batch.deliveries.get(token) ?? refused.get(token)
+        return (delivery as Delivery).outcome
+      })
     })
   }
 
