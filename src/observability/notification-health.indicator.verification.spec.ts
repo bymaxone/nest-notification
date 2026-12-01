@@ -6,7 +6,7 @@
  * @layer observability
  */
 
-import { bundledForSuite, inBothProcesses } from '../server/__tests__/real-process.fixture'
+import { inBothProcesses, scenariosForSuite } from '../server/__tests__/real-process.fixture'
 
 import { NotificationHealthIndicator } from './notification-health.indicator'
 import * as scenarios from './__tests__/unhandled.scenarios'
@@ -135,21 +135,28 @@ describe('NotificationHealthIndicator when the realm changes while the verificat
 // Each scenario also runs here first, with the same outcome asserted; it puts back what it
 // replaces, and waits out what it leaves to a timer.
 describe('NotificationHealthIndicator against a failed verification, in a process that reports unhandled rejections', () => {
-  const lib = bundledForSuite('src/observability/__tests__/unhandled.scenarios.ts')
-
-  it.each([
+  const FAILED_VERIFICATIONS: ReadonlyArray<readonly [string, string, readonly string[]]> = [
     ['a then that never listens', 'thenNeverListens', []],
     ['an own constructor that is a number', 'speciesUnreadable', ['number']],
     ['an own constructor that is null', 'speciesUnreadable', ['null']],
     ['an own constructor getter that throws', 'speciesUnreadable', ['getter']],
     ['a subclass whose species getter throws', 'speciesUnreadable', ['subclass']],
     ['the realm changed while it runs', 'realmChangedDuringVerify', []]
-  ])('should report down and leave nothing unhandled with %s', async (_label, name, args) => {
-    expect(await inBothProcesses(scenarios, lib(), name, args)).toStrictEqual({
-      inProcess: 'down',
-      child: { outcome: 'down', unhandled: [] }
-    })
-  })
+  ]
+  const batch = scenariosForSuite(
+    'src/observability/__tests__/unhandled.scenarios.ts',
+    FAILED_VERIFICATIONS.map(([, name, args]) => ({ name, args }))
+  )
+
+  it.each(FAILED_VERIFICATIONS)(
+    'should report down and leave nothing unhandled with %s',
+    async (_label, name, args) => {
+      expect(await inBothProcesses(scenarios, batch, name, args)).toStrictEqual({
+        inProcess: 'down',
+        child: { outcome: 'down', unhandled: [] }
+      })
+    }
+  )
 })
 
 describe('NotificationHealthIndicator against a verification that is not a promise', () => {

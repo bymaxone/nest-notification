@@ -30,16 +30,16 @@ Refine the `DefaultTemplateRenderer` (robust i18n fallback chain, nested paths, 
 
 ## Task index
 
-| ID | Task | Status | Priority | Size | Depends on |
-|---|---|---|---|---|---|
-| 3.1 | `DefaultTemplateRenderer` refinement (fallback chain, nested paths, missing-var modes, html-only escape) | ✅ | P0 | M | 1.6 |
-| 3.2 | Template adapter docs (Handlebars / React Email / MJML) in `docs/templates/` | ✅ | P2 | S | — |
-| 3.3 | Cooldown helpers (`toRetryAfterHeader`, `cooldownExpiresAt`, `formatCooldown`) | ✅ | P1 | S | — |
-| 3.4 | `OtpService` cooldown details (`retryAfter`, `expiresAt` on `OTP_COOLDOWN_ACTIVE`) | ✅ | P1 | S | 2.5, 3.3 |
-| 3.5 | Barrel exports (cooldown helpers + renderer types) | ✅ | P1 | S | 3.1, 3.3 |
-| 3.6 | `CANONICAL_EMAIL_TEMPLATES` naming convention | ✅ | P1 | S | — |
-| 3.7 | Tests for Phase 3 (renderer extensions + cooldown helpers) | ✅ | P0 | M | 3.1, 3.3, 3.4 |
-| 3.8 | Phase 3 validation + close | ✅ | P0 | S | 3.7 |
+| ID  | Task                                                                                                     | Status | Priority | Size | Depends on    |
+| --- | -------------------------------------------------------------------------------------------------------- | ------ | -------- | ---- | ------------- |
+| 3.1 | `DefaultTemplateRenderer` refinement (fallback chain, nested paths, missing-var modes, html-only escape) | ✅     | P0       | M    | 1.6           |
+| 3.2 | Template adapter docs (Handlebars / React Email / MJML) in `docs/templates/`                             | ✅     | P2       | S    | —             |
+| 3.3 | Cooldown helpers (`toRetryAfterHeader`, `cooldownExpiresAt`, `formatCooldown`)                           | ✅     | P1       | S    | —             |
+| 3.4 | `OtpService` cooldown details (`retryAfter`, `expiresAt` on `OTP_COOLDOWN_ACTIVE`)                       | ✅     | P1       | S    | 2.5, 3.3      |
+| 3.5 | Barrel exports (cooldown helpers + renderer types)                                                       | ✅     | P1       | S    | 3.1, 3.3      |
+| 3.6 | `CANONICAL_EMAIL_TEMPLATES` naming convention                                                            | ✅     | P1       | S    | —             |
+| 3.7 | Tests for Phase 3 (renderer extensions + cooldown helpers)                                               | ✅     | P0       | M    | 3.1, 3.3, 3.4 |
+| 3.8 | Phase 3 validation + close                                                                               | ✅     | P0       | S    | 3.7           |
 
 ---
 
@@ -71,7 +71,7 @@ Upgrade the minimal renderer: configurable `fallbackLocales`, `onMissingVar` (`e
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. The default renderer is a
@@ -104,7 +104,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `1/8`. 4. Update Phase 3 row in the plan.
 5. Append `- 3.1 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -130,7 +130,7 @@ Add reference adapter examples (Handlebars, React Email, MJML) under `docs/templ
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. Templates are the consumer's
@@ -158,7 +158,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `2/8`. 4. Update Phase 3 row.
 5. Append `- 3.2 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -184,7 +184,7 @@ Implement pure helpers: `toRetryAfterHeader(remainingSeconds)`, `cooldownExpires
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. These helpers let consumers
@@ -211,7 +211,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `3/8`. 4. Update Phase 3 row.
 5. Append `- 3.3 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -238,7 +238,7 @@ Enrich the `OTP_COOLDOWN_ACTIVE` exception with `details.retryAfter` (string) an
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -267,7 +267,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `4/8`. 4. Update Phase 3 row.
 5. Append `- 3.4 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -293,7 +293,7 @@ Export the cooldown helpers and the refined renderer types from `src/server/inde
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -318,7 +318,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `5/8`. 4. Update Phase 3 row.
 5. Append `- 3.5 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -344,7 +344,7 @@ Document the canonical template names (no HTML shipped) — the typical consumer
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. Template names are a typed
@@ -373,7 +373,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `6/8`. 4. Update Phase 3 row.
 5. Append `- 3.6 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -399,7 +399,7 @@ Completion Protocol:
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS test engineer working on the nest-notification project. Use /bymax-quality:tdd
 or `tester`.
 
@@ -426,7 +426,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `7/8`. 4. Update Phase 3 row.
 5. Append `- 3.7 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -453,7 +453,7 @@ Run gates + a renderer/cooldown smoke; close the phase with `/bymax-quality:code
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -478,7 +478,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `8/8`. 4. Mark the Phase 3 row ✅ in
 the plan. 5. Append `- 3.8 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 

@@ -90,89 +90,192 @@ export function runNode(lib: Bundle, script: string, flags: readonly string[] = 
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
-/**
- * Bundles `entry` once for the enclosing `describe` block and deletes the bundle after it.
- *
- * @param entry - A path relative to the repository root.
- * @returns A function that gives the bundle while the block's tests run.
- * @throws Error When called outside the block's tests, before the bundle exists.
- */
-export function bundledForSuite(entry: string): () => Bundle {
-  let lib: Bundle | undefined
-  beforeAll(() => {
-    lib = bundle(entry)
-  })
-  afterAll(() => {
-    lib?.remove()
-  })
-  return () => {
-    if (lib === undefined) {
-      throw new Error(`${entry} is bundled only while the tests of its block run`)
-    }
-    return lib
-  }
+/** A scenario a batch runs: an export of the bundle, the JSON values it is called with, and its settle time. */
+export interface ScenarioCall {
+  readonly name: string
+  readonly args?: readonly unknown[]
+  /**
+   * How long to wait after the scenario settles, so a rejection it left to a timer can still end
+   * unhandled before its report. 50 ms when left out.
+   */
+  readonly settleMs?: number
 }
 
-/** What a scenario run by {@link runScenario} ended with. */
+/** What a scenario run by {@link runScenarios} ended with. */
 export interface ScenarioOutcome {
-  /** What the scenario resolved with, `threw <message>` when it rejected, or why nothing was reported. */
+  /**
+   * What the scenario resolved with, `threw <message>` when it rejected, `left the realm changed: <keys>`
+   * when a built-in it touched was not put back, or why nothing was reported.
+   */
   readonly outcome: string
-  /** The reason of every rejection that reached the process's own `unhandledRejection` event, as text. */
+  /** The reason of every rejection that reached the process's own `unhandledRejection` event while it ran, as text. */
   readonly unhandled: readonly string[]
 }
 
-/** Marks the line of the child's output that carries its report; the library may log lines of its own. */
+/** Marks a line of the child's output that carries a report; the library may log lines of its own. */
 const REPORT = 'scenario-report:'
 
+/** Names a scenario by its export and its arguments, the way a batch's outcomes are looked up. */
+const scenarioKey = (name: string, args: readonly unknown[] = []): string =>
+  JSON.stringify([name, args])
+
 /**
- * Calls an exported scenario of the bundle in a fresh node whose own `process` listens for
- * `unhandledRejection`, which a test worker cannot do: its `process` is a copy the runner made, and a
- * rejection never reaches a listener added to it. The listener only records: nothing is absorbed.
- *
- * @param lib - A bundle whose exports are async functions resolving with a string.
- * @param name - The export to call.
- * @param args - JSON values passed to it.
- * @param settleMs - How long to wait after the scenario settles, so a rejection it left to a timer can
- *   still end unhandled before the report.
- * @returns The scenario's outcome and the unhandled rejections.
+ * The child's script. It reads `calls` and calls each scenario in turn, after the previous one and its
+ * settle time are over, so a rejection is counted for the scenario that was running. The built-ins a
+ * scenario plants on are held to a snapshot taken before the first one: a scenario that leaves one
+ * changed is reported as such, or breaks the child before its report, and either way its test fails, so
+ * no scenario runs in a realm another one left behind and passes on it.
  */
-export function runScenario(
-  lib: Bundle,
-  name: string,
-  args: readonly unknown[] = [],
-  settleMs = 50
-): ScenarioOutcome {
-  const script = `
-const unhandled = []
+const BATCH = `
+const { EventEmitter } = require('node:events')
+const ownKeys = Reflect.ownKeys
+const describe = Object.getOwnPropertyDescriptor
+const same = Object.is
+const timeout = setTimeout
+const write = process.stdout.write.bind(process.stdout)
+const stringify = JSON.stringify
+// Every own key of these objects is held. Of the global object, only the members a scenario replaces:
+// node adds keys of its own to it as it runs, such as a lazy fetch dispatcher, and \`node -e\` replaces
+// its \`module\` binding.
+const HELD = [
+  ['Object', Object], ['Object.prototype', Object.prototype], ['Function.prototype', Function.prototype],
+  ['Array.prototype', Array.prototype], ['Map.prototype', Map.prototype], ['Promise', Promise],
+  ['Promise.prototype', Promise.prototype], ['Reflect', Reflect], ['Date', Date],
+  ['performance', performance], ['AbortSignal.prototype', AbortSignal.prototype],
+  ['EventEmitter.prototype', EventEmitter.prototype]
+]
+const GLOBALS = ['Promise', 'Object', 'Array', 'Map', 'setTimeout', 'clearTimeout', 'setImmediate', 'queueMicrotask']
+const snapshot = () => [
+  ...HELD.map(([label, object]) => [label, object, ownKeys(object).map((key) => [key, describe(object, key)]), true]),
+  ['globalThis', globalThis, GLOBALS.map((key) => [key, describe(globalThis, key)]), false]
+]
+const BEFORE = snapshot()
+const drift = () => {
+  const changed = []
+  for (let at = 0; at < BEFORE.length; at += 1) {
+    const [label, object, before, whole] = BEFORE[at]
+    if (whole && ownKeys(object).length !== before.length) changed[changed.length] = label + ' keys'
+    for (let index = 0; index < before.length; index += 1) {
+      const [key, was] = before[index]
+      const now = describe(object, key)
+      const fields = ['value', 'get', 'set', 'writable', 'enumerable', 'configurable']
+      if (now === undefined || fields.some((field) => !same(was[field], now[field]))) {
+        changed[changed.length] = label + '.' + String(key)
+      }
+    }
+  }
+  return changed.join(', ')
+}
 const text = (reason) => {
   try { return reason instanceof Error ? reason.message : String(reason) } catch { return 'unprintable' }
 }
-process.on('unhandledRejection', (reason) => { unhandled.push(text(reason)) })
-const report = (outcome) => setTimeout(() => {
-  process.stdout.write('\\n${REPORT}' + JSON.stringify({ outcome, unhandled }) + '\\n')
-  process.exit(0)
-}, ${String(settleMs)})
-// An await, not a call of \`then\`: a scenario that leaves the realm changed still gets its report.
-;(async () => {
-  try {
-    report(await lib[${JSON.stringify(name)}](...${JSON.stringify(args)}))
-  } catch (error) {
-    report('threw ' + text(error))
+let unhandled = []
+process.on('unhandledRejection', (reason) => { unhandled[unhandled.length] = text(reason) })
+const next = (index) => {
+  if (index === calls.length) {
+    process.exit(0)
   }
-})()
+  const call = calls[index]
+  // An await, not a call of \`then\`: a scenario that leaves the realm changed still gets its report.
+  ;(async () => {
+    let outcome
+    try {
+      outcome = await lib[call.name](...call.args)
+    } catch (error) {
+      outcome = 'threw ' + text(error)
+    }
+    timeout(() => {
+      const changed = drift()
+      const report = { index, outcome: changed === '' ? outcome : 'left the realm changed: ' + changed, unhandled }
+      unhandled = []
+      write('\\n${REPORT}' + stringify(report) + '\\n')
+      next(index + 1)
+    }, call.settleMs)
+  })()
+}
+next(0)
 `
-  const result = runNode(lib, script)
-  const line = result.stdout.split('\n').find((candidate) => candidate.startsWith(REPORT))
-  if (line === undefined) {
-    return {
-      outcome: `no report, status ${String(result.status)}: ${result.stderr.trim()}`,
-      unhandled: []
+
+/**
+ * Calls exported scenarios of the bundle, one after another, in one fresh node whose own `process`
+ * listens for `unhandledRejection`, which a test worker cannot do: its `process` is a copy the runner
+ * made, and a rejection never reaches a listener added to it. The listener only records: nothing is
+ * absorbed.
+ *
+ * @param lib - A bundle whose exports are async functions resolving with a string.
+ * @param calls - The scenarios, in the order they run.
+ * @returns The outcome of each call, by its name and arguments.
+ */
+export function runScenarios(
+  lib: Bundle,
+  calls: readonly ScenarioCall[]
+): Map<string, ScenarioOutcome> {
+  const plain = calls.map((call) => ({
+    name: call.name,
+    args: call.args ?? [],
+    settleMs: call.settleMs ?? 50
+  }))
+  const result = runNode(lib, `const calls = ${JSON.stringify(plain)}\n${BATCH}`)
+  const reports = new Map<number, ScenarioOutcome>()
+  for (const line of result.stdout.split('\n')) {
+    if (line.startsWith(REPORT)) {
+      const { index, ...outcome } = JSON.parse(line.slice(REPORT.length)) as ScenarioOutcome & {
+        index: number
+      }
+      reports.set(index, outcome)
     }
   }
-  return JSON.parse(line.slice(REPORT.length)) as ScenarioOutcome
+  return new Map(
+    plain.map((call, index) => [
+      scenarioKey(call.name, call.args),
+      reports.get(index) ?? {
+        outcome: `no report, status ${String(result.status)}: ${result.stderr.trim()}`,
+        unhandled: []
+      }
+    ])
+  )
 }
 
-/** What a scenario ended with in the test's own process, and in a child by {@link runScenario}. */
+/** The outcomes of a suite's scenarios, run in one child for the enclosing `describe` block. */
+export interface ScenarioBatch {
+  /**
+   * What a scenario of the batch ended with.
+   *
+   * @throws Error When the scenario with these arguments is not in the batch, or the batch has not run.
+   */
+  outcome(name: string, args?: readonly unknown[]): ScenarioOutcome
+}
+
+/**
+ * Bundles `entry` and runs every scenario in `calls` in one child process before the block's tests,
+ * then deletes the bundle. Each test reads and asserts the outcome of its own scenario.
+ *
+ * @param entry - A path relative to the repository root.
+ * @param calls - Every scenario a test of the block reads.
+ * @returns The batch.
+ */
+export function scenariosForSuite(entry: string, calls: readonly ScenarioCall[]): ScenarioBatch {
+  let outcomes: Map<string, ScenarioOutcome> | undefined
+  beforeAll(() => {
+    const lib = bundle(entry)
+    try {
+      outcomes = runScenarios(lib, calls)
+    } finally {
+      lib.remove()
+    }
+  }, 30_000)
+  return {
+    outcome(name: string, args?: readonly unknown[]): ScenarioOutcome {
+      const found = outcomes?.get(scenarioKey(name, args))
+      if (found === undefined) {
+        throw new Error(`${scenarioKey(name, args)} is not a scenario of the batch of ${entry}`)
+      }
+      return found
+    }
+  }
+}
+
+/** What a scenario ended with in the test's own process, and in the child of its batch. */
 export interface BothOutcomes {
   /** What the scenario resolved with in this process, or `threw <message>`. */
   readonly inProcess: string
@@ -181,21 +284,21 @@ export interface BothOutcomes {
 }
 
 /**
- * Runs a scenario in this process and then in a child that reports unhandled rejections. The
- * in-process run is the one a mutation tool's per-test coverage records, since that coverage never
- * follows a child; the child is the only one that sees a rejection end unhandled. Both runs are
- * asserted, so neither exists only for coverage.
+ * Runs a scenario in this process and reads its outcome in the batch's child, which reports unhandled
+ * rejections. The in-process run is the one a mutation tool's per-test coverage records, since that
+ * coverage never follows a child; the child is the only one that sees a rejection end unhandled. Both
+ * runs are asserted, so neither exists only for coverage.
  *
  * @param local - The scenario module itself, as this process imports it.
- * @param lib - The bundle of the same module.
+ * @param batch - The batch that ran the same scenario in a child.
  * @param name - The export to call.
  * @param args - JSON values passed to it.
- * @param settleMs - How long to wait after each run settles; see {@link runScenario}.
+ * @param settleMs - How long to wait after the in-process run settles; see {@link ScenarioCall}.
  * @returns Both outcomes.
  */
 export async function inBothProcesses(
   local: object,
-  lib: Bundle,
+  batch: ScenarioBatch,
   name: string,
   args: readonly unknown[] = [],
   settleMs = 50
@@ -209,5 +312,5 @@ export async function inBothProcesses(
   }
   // Work the run left to a timer settles inside this test, not inside the next one.
   await new Promise((resolve) => setTimeout(resolve, settleMs))
-  return { inProcess, child: runScenario(lib, name, args, settleMs) }
+  return { inProcess, child: batch.outcome(name, args) }
 }

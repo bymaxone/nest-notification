@@ -5,14 +5,12 @@
 
 import { NotificationException } from '../errors/notification-exception'
 import type { PushSendOptions } from '../interfaces/push-provider.interface'
-import { ApnsPushProvider } from './apns-push.provider'
 import {
   OTHER,
   THIRD,
   TOKEN,
   base,
   cleanup,
-  credentials,
   failureOf,
   fake,
   providerOn,

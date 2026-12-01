@@ -29,13 +29,13 @@ Implement the `./react` subpath: `useOtpInput` (N single-digit inputs with auto-
 
 ## Task index
 
-| ID | Task | Status | Priority | Size | Depends on |
-|---|---|---|---|---|---|
-| 5.1 | `useOtpInput` hook | ✅ | P0 | M | 1.1 |
-| 5.2 | `useOtpCountdown` hook | ✅ | P0 | S | 1.1 |
-| 5.3 | `./react` barrel export | ✅ | P1 | S | 5.1, 5.2 |
-| 5.4 | Tests — RTL (`renderHook`/`act`/fake timers) | ✅ | P0 | M | 5.1, 5.2, 5.3 |
-| 5.5 | Phase 5 validation | ✅ | P0 | S | 5.4 |
+| ID  | Task                                         | Status | Priority | Size | Depends on    |
+| --- | -------------------------------------------- | ------ | -------- | ---- | ------------- |
+| 5.1 | `useOtpInput` hook                           | ✅     | P0       | M    | 1.1           |
+| 5.2 | `useOtpCountdown` hook                       | ✅     | P0       | S    | 1.1           |
+| 5.3 | `./react` barrel export                      | ✅     | P1       | S    | 5.1, 5.2      |
+| 5.4 | Tests — RTL (`renderHook`/`act`/fake timers) | ✅     | P0       | M    | 5.1, 5.2, 5.3 |
+| 5.5 | Phase 5 validation                           | ✅     | P0       | S    | 5.4           |
 
 ---
 
@@ -65,7 +65,7 @@ Manage N single-digit inputs: validation per `type`, auto-focus next, Backspace 
 
 #### Agent prompt
 
-````
+```
 You are a senior React 19 engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. The `./react` subpath is
@@ -99,7 +99,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `1/5`. 4. Update Phase 5 row in the plan.
 5. Append `- 5.1 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -126,7 +126,7 @@ Reactive countdown to `expiresAt` with `onExpired`, configurable tick, and `MM:S
 
 #### Agent prompt
 
-````
+```
 You are a senior React 19 engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -156,7 +156,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `2/5`. 4. Update Phase 5 row.
 5. Append `- 5.2 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -182,7 +182,7 @@ Export the hooks + their types from `src/react/index.ts`.
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -208,7 +208,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `3/5`. 4. Update Phase 5 row.
 5. Append `- 5.3 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -235,7 +235,7 @@ Completion Protocol:
 
 #### Agent prompt
 
-````
+```
 You are a senior React test engineer working on the nest-notification project. Use /bymax-quality:tdd
 or `tester`.
 
@@ -261,7 +261,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `4/5`. 4. Update Phase 5 row.
 5. Append `- 5.4 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -288,7 +288,7 @@ Run gates and confirm the `./react` bundle budget; close the phase.
 
 #### Agent prompt
 
-````
+```
 You are a senior React engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -313,7 +313,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `5/5`. 4. Mark the Phase 5 row ✅ in
 the plan. 5. Append `- 5.5 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 

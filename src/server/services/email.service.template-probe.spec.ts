@@ -4,7 +4,6 @@
  * `sendTemplate` uses, so the answer given at startup is the answer a send would get.
  * @layer application
  */
-import type { NotificationException } from '../errors/notification-exception'
 
 import {
   makeAudit,

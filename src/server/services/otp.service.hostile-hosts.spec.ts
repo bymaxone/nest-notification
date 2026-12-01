@@ -7,7 +7,7 @@
  * @layer application
  */
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { scenariosForSuite } from '../__tests__/real-process.fixture'
 import { NotificationException } from '../errors/notification-exception'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 import { own } from '../utils/realm-root'
@@ -199,22 +199,26 @@ describe('OtpService.verify against a span that returns its own rejected promise
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process.
 describe('OtpService.verify against a span, in a process that reports unhandled rejections', () => {
-  const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
+  const SPAN_SHAPES: ReadonlyArray<readonly [string, string]> = [
+    ['then', 'resolved'],
+    ['constructor', 'rejected notification.invalid_scope_identifier']
+  ]
+  const batch = scenariosForSuite('src/server/services/__tests__/unhandled.scenarios.ts', [
+    { name: 'verifySpanSettlesLate' },
+    ...SPAN_SHAPES.map(([shape]) => ({ name: 'verifySpanOwnRejected', args: [shape] }))
+  ])
 
   it('should leave no rejection unhandled when the span settles after the operation', () => {
-    expect(runScenario(lib(), 'verifySpanSettlesLate')).toStrictEqual({
+    expect(batch.outcome('verifySpanSettlesLate')).toStrictEqual({
       outcome: 'rejected notification.otp_storage_unavailable',
       unhandled: []
     })
   })
 
-  it.each([
-    ['then', 'resolved'],
-    ['constructor', 'rejected notification.invalid_scope_identifier']
-  ])(
+  it.each(SPAN_SHAPES)(
     'should leave no rejection unhandled when the span promise carries its own %s',
     (shape, outcome) => {
-      expect(runScenario(lib(), 'verifySpanOwnRejected', [shape])).toStrictEqual({
+      expect(batch.outcome('verifySpanOwnRejected', [shape])).toStrictEqual({
         outcome,
         unhandled: []
       })

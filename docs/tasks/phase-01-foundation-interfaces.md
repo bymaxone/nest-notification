@@ -22,7 +22,7 @@ The flagship decision baked in here is the **dissolution of the Prisma coupling*
 4. **DI tokens are `Symbol`s**; explicit `@Inject(TOKEN)`. Only configured channels are registered (opt-in).
 5. **Security primitives are correct**: codes via `crypto.randomInt` built digit-by-digit (no `10**length` overflow); `safeCompare` length-guards before `crypto.timingSafeEqual`; Redis identifiers hashed `sha256(tenantId:recipient)`.
 6. **100% line/branch coverage** on every implemented file before the phase closes; mutation focus on the crypto utils.
-7. **CI is complete and green from the very first PR.** The four workflows (`ci` · `codeql` · `scorecard` · `release`) are created in Task 1.1 and every PR/branch gate is **incremental-safe** — it must pass at *every* phase, not depend on later-phase resources: jest configs set `passWithNoTests: true`; coverage is enforced only on implemented files (`collectCoverageFrom`); the build-output integrity check tolerates the still-empty `react` subpath; size budgets pass on small/empty bundles; `check:no-prisma` runs on `src/`. **Mutation is a pre-release gate only — never on per-PR CI.** Heavy/last-phase steps (`--provenance` publish, dogfood smoke, CHANGELOG extraction) live in the tag-driven `release` workflow, which does not run during phases.
+7. **CI is complete and green from the very first PR.** The four workflows (`ci` · `codeql` · `scorecard` · `release`) are created in Task 1.1 and every PR/branch gate is **incremental-safe** — it must pass at _every_ phase, not depend on later-phase resources: jest configs set `passWithNoTests: true`; coverage is enforced only on implemented files (`collectCoverageFrom`); the build-output integrity check tolerates the still-empty `react` subpath; size budgets pass on small/empty bundles; `check:no-prisma` runs on `src/`. **Mutation is a pre-release gate only — never on per-PR CI.** Heavy/last-phase steps (`--provenance` publish, dogfood smoke, CHANGELOG extraction) live in the tag-driven `release` workflow, which does not run during phases.
 
 ---
 
@@ -37,19 +37,19 @@ The flagship decision baked in here is the **dissolution of the Prisma coupling*
 
 ## Task index
 
-| ID | Task | Status | Priority | Size | Depends on |
-|---|---|---|---|---|---|
-| 1.1 | Project scaffold **+ complete CI** (package.json, tsconfig×, tsup 3 entries, jest×, stryker, eslint, check-size, check:no-prisma, **ci/codeql/scorecard/release workflows — incremental-safe**) | ✅ | P0 | L | — |
-| 1.2 | Shared types + constants (`src/shared`) | ✅ | P0 | S | 1.1 |
-| 1.3 | Main interfaces (`IEmailProvider`, `IOtpStorage` + atomic methods, renderer, log, SMS/Push sketches, module options, `NotificationRequest`) | ✅ | P0 | M | 1.1, 1.2 |
-| 1.4 | Injection tokens + error catalog (incl. `OTP_EMAIL_DELIVERY_NOT_CONFIGURED`) + `NotificationException` + default-options constants | ✅ | P0 | M | 1.2, 1.3 |
-| 1.5 | Options validation + resolution (`ResolvedNotificationOptions` + `resolveForPurpose`, `maxAttachmentBytes`, `maskRecipient`) | ✅ | P0 | M | 1.3, 1.4 |
-| 1.6 | No-op providers + minimal `DefaultTemplateRenderer` (escape html body only) | ✅ | P0 | S | 1.3 |
-| 1.7 | Crypto utils — `hash`, `code-generator` (digit-by-digit), `safeCompare` (length-guard) | ✅ | P0 | M | 1.4 |
-| 1.8 | Dynamic module — synchronous `forRoot()` with conditional registration | ✅ | P0 | M | 1.5, 1.6 |
-| 1.9 | Server barrel exports | ✅ | P1 | S | 1.3–1.8 |
-| 1.10 | Tests for Phase 1 (100% coverage) | ✅ | P0 | L | 1.3–1.9 |
-| 1.11 | Phase 1 validation (gates + error-codes sync + smoke) | ✅ | P0 | S | 1.10 |
+| ID   | Task                                                                                                                                                                                            | Status | Priority | Size | Depends on |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------- | ---- | ---------- |
+| 1.1  | Project scaffold **+ complete CI** (package.json, tsconfig×, tsup 3 entries, jest×, stryker, eslint, check-size, check:no-prisma, **ci/codeql/scorecard/release workflows — incremental-safe**) | ✅     | P0       | L    | —          |
+| 1.2  | Shared types + constants (`src/shared`)                                                                                                                                                         | ✅     | P0       | S    | 1.1        |
+| 1.3  | Main interfaces (`IEmailProvider`, `IOtpStorage` + atomic methods, renderer, log, SMS/Push sketches, module options, `NotificationRequest`)                                                     | ✅     | P0       | M    | 1.1, 1.2   |
+| 1.4  | Injection tokens + error catalog (incl. `OTP_EMAIL_DELIVERY_NOT_CONFIGURED`) + `NotificationException` + default-options constants                                                              | ✅     | P0       | M    | 1.2, 1.3   |
+| 1.5  | Options validation + resolution (`ResolvedNotificationOptions` + `resolveForPurpose`, `maxAttachmentBytes`, `maskRecipient`)                                                                    | ✅     | P0       | M    | 1.3, 1.4   |
+| 1.6  | No-op providers + minimal `DefaultTemplateRenderer` (escape html body only)                                                                                                                     | ✅     | P0       | S    | 1.3        |
+| 1.7  | Crypto utils — `hash`, `code-generator` (digit-by-digit), `safeCompare` (length-guard)                                                                                                          | ✅     | P0       | M    | 1.4        |
+| 1.8  | Dynamic module — synchronous `forRoot()` with conditional registration                                                                                                                          | ✅     | P0       | M    | 1.5, 1.6   |
+| 1.9  | Server barrel exports                                                                                                                                                                           | ✅     | P1       | S    | 1.3–1.8    |
+| 1.10 | Tests for Phase 1 (100% coverage)                                                                                                                                                               | ✅     | P0       | L    | 1.3–1.9    |
+| 1.11 | Phase 1 validation (gates + error-codes sync + smoke)                                                                                                                                           | ✅     | P0       | S    | 1.10       |
 
 ---
 
@@ -88,7 +88,7 @@ Create the full repo scaffold **and the complete CI** in one foundation task, so
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/TypeScript library engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — a public, MIT, multi-tenant, multi-channel notification
@@ -155,7 +155,7 @@ Completion Protocol:
 1. Set status ✅ (block + index). 2. Tick acceptance criteria. 3. Update the index row + progress `1/11`.
 4. Update the Phase 1 row in `docs/development_plan.md`. 5. Append to the completion log:
 `- 1.1 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -187,7 +187,7 @@ Define the zero-dependency public types and constants importable from the fronte
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. The `./shared` subpath is a
@@ -225,7 +225,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `2/11`. 4. Update Phase 1 row in
 the plan. 5. Append `- 1.2 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -257,7 +257,7 @@ Declare every interface the consumer can implement or reference: `IEmailProvider
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript/NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. All persistence and delivery
@@ -304,7 +304,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `3/11`. 4. Update Phase 1 row.
 5. Append `- 1.3 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -336,7 +336,7 @@ Define the 7 `Symbol` injection tokens, the `NOTIFICATION_ERROR_DEFINITIONS` cat
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. Error responses follow the
@@ -376,7 +376,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `4/11`. 4. Update Phase 1 row.
 5. Append `- 1.4 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -403,7 +403,7 @@ Implement `validate-options.ts` (clear messages; rejects `sms`/`push` in v0.1) a
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. Options are validated with
@@ -439,7 +439,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `5/11`. 4. Update Phase 1 row.
 5. Append `- 1.5 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -467,7 +467,7 @@ Implement `NoOpEmailProvider` (logs `to`+`subject` only, never the body), `NoOpN
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. The default renderer must not
@@ -503,7 +503,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `6/11`. 4. Update Phase 1 row.
 5. Append `- 1.6 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -531,7 +531,7 @@ Implement the security-critical utilities: `hashTenantRecipient` (sha256), `gene
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/TypeScript security engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. These utils are the security
@@ -569,7 +569,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `7/11`. 4. Update Phase 1 row.
 5. Append `- 1.7 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -599,7 +599,7 @@ Implement `BymaxNotificationModule.forRoot()` with conditional provider registra
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib using the dynamic-module
@@ -636,7 +636,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `8/11`. 4. Update Phase 1 row.
 5. Append `- 1.8 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -663,7 +663,7 @@ Expose the public server API in `src/server/index.ts`: module, 7 tokens, `NOTIFI
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. Only documented symbols are
@@ -697,7 +697,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `9/11`. 4. Update Phase 1 row.
 5. Append `- 1.9 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -724,7 +724,7 @@ Write unit tests reaching **100% coverage** on every implemented file: validate/
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS test engineer working on the nest-notification project. Use /bymax-quality:tdd
 or the `tester` skill.
 
@@ -758,7 +758,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `10/11`. 4. Update Phase 1 row.
 5. Append `- 1.10 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -786,7 +786,7 @@ Run all gates, the error-codes sync gate (server vs shared), and a smoke test th
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -814,7 +814,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `11/11`. 4. Mark the Phase 1 row ✅
 in `docs/development_plan.md`. 5. Append `- 1.11 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 

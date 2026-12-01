@@ -7,7 +7,7 @@
  * @layer observability
  */
 
-import { bundledForSuite, inBothProcesses } from '../server/__tests__/real-process.fixture'
+import { inBothProcesses, scenariosForSuite } from '../server/__tests__/real-process.fixture'
 
 import { NotificationHealthIndicator } from './notification-health.indicator'
 import * as scenarios from './__tests__/unhandled.scenarios'
@@ -211,15 +211,16 @@ describe('NotificationHealthIndicator when a frozen promise cannot be given a ha
 // Each scenario also runs here first, with the same outcome asserted; it puts back what it
 // replaces, and waits out what it leaves to a timer.
 describe('NotificationHealthIndicator with a frozen verification, in a process that reports unhandled rejections', () => {
-  const lib = bundledForSuite('src/observability/__tests__/unhandled.scenarios.ts')
-
-  it.each(['frozenRejectsLater', 'frozenWithoutHandler'])(
-    'should report down and leave the rejection handled in %s',
-    async (name) => {
-      expect(await inBothProcesses(scenarios, lib(), name, [], 150)).toStrictEqual({
-        inProcess: 'down',
-        child: { outcome: 'down', unhandled: [] }
-      })
-    }
+  const FROZEN = ['frozenRejectsLater', 'frozenWithoutHandler']
+  const batch = scenariosForSuite(
+    'src/observability/__tests__/unhandled.scenarios.ts',
+    FROZEN.map((name) => ({ name, settleMs: 150 }))
   )
+
+  it.each(FROZEN)('should report down and leave the rejection handled in %s', async (name) => {
+    expect(await inBothProcesses(scenarios, batch, name, [], 150)).toStrictEqual({
+      inProcess: 'down',
+      child: { outcome: 'down', unhandled: [] }
+    })
+  })
 })

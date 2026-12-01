@@ -7,7 +7,7 @@
 
 import { Logger } from '@nestjs/common'
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { scenariosForSuite } from '../__tests__/real-process.fixture'
 
 import { ResendEmailProvider } from './resend-email.provider'
 
@@ -131,10 +131,12 @@ describe('ResendEmailProvider.send when the SDK call leaves the realm changed', 
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process.
 describe('ResendEmailProvider.send when removing the abort listener throws (child process)', () => {
-  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+  const batch = scenariosForSuite('src/server/providers/__tests__/unhandled.scenarios.ts', [
+    { name: 'resendDetachThrows' }
+  ])
 
   it('should leave no rejection unhandled', () => {
-    expect(runScenario(lib(), 'resendDetachThrows')).toStrictEqual({
+    expect(batch.outcome('resendDetachThrows')).toStrictEqual({
       outcome: 'failed',
       unhandled: []
     })

@@ -6,7 +6,6 @@ import { hostileToString } from './__tests__/redact-fixtures'
 
 import {
   REDACTED_VALUE,
-  attachCauseIfAbsent,
   coerceRedacted,
   collectEchoedExcerpts,
   readRedactedMessage,

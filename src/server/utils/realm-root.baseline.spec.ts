@@ -44,7 +44,9 @@ const EXEMPT: Readonly<Record<string, string>> = {
   'Date.now':
     'The clock. A host that fakes it in a test (jest or sinon fake timers replace Date after the import) must still send; OTP expiry, the cooldown and the health TTL read the live clock and do not guard it: a clock replaced by same-process code is a known limit (SECURITY.md, threat model).',
   'Promise.resolve':
-    'Only in the React hook that defers a UI update by a microtask (src/react): no verdict, recipient, scope or code decision depends on it, and the hook never runs on the server.'
+    'Only in the React hook that defers a UI update by a microtask (src/react): no verdict, recipient, scope or code decision depends on it, and the hook never runs on the server.',
+  'Promise.all':
+    'Only in the executable contract of a consumer storage (src/testing), which runs concurrent calls against that storage in a spec; it reaches no production bundle and decides no verdict of the library.'
 }
 
 const PROTOTYPES: ReadonlyArray<readonly [string, object]> = [
@@ -80,7 +82,14 @@ interface Calls {
  * which the sandbox of a mutation run has no history for.
  */
 function sources(): string[] {
-  return ['src/server', 'src/react', 'src/shared'].flatMap((folder) =>
+  return [
+    'src/server',
+    'src/react',
+    'src/shared',
+    'src/observability',
+    'src/push',
+    'src/testing'
+  ].flatMap((folder) =>
     readdirSync(folder, { recursive: true, encoding: 'utf8' })
       .map((file) => join(folder, file))
       .filter((file) => file.endsWith('.ts') && !/\.spec\.ts$|__tests__|\.d\.ts$/u.test(file))

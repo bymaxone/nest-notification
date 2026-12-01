@@ -88,19 +88,19 @@ type _ForRootArg = Expect<
 // OTP verification — the discriminated unions consumers switch on
 // ---------------------------------------------------------------------------
 
-declare const otp: OtpService
+declare const _otp: OtpService
 
 // `verify` never resolves a bare boolean: the failure reason is part of the contract
 // so a consumer can distinguish "wrong code" (with attempts left) from "locked out".
-type _Verify = Expect<Equal<ReturnType<typeof otp.verify>, Promise<OtpVerifyResult>>>
+type _Verify = Expect<Equal<ReturnType<typeof _otp.verify>, Promise<OtpVerifyResult>>>
 // `generate` never returns the plaintext code — only when it expires and when the
 // caller may ask again.
-type _Generate = Expect<Equal<ReturnType<typeof otp.generate>, Promise<OtpGenerateResult>>>
+type _Generate = Expect<Equal<ReturnType<typeof _otp.generate>, Promise<OtpGenerateResult>>>
 type _GenerateShape = Expect<
   Equal<OtpGenerateResult, { expiresAt: number; cooldownSeconds: number }>
 >
 // `consume` is fire-and-forget: it resolves `void` and throws on failure.
-type _Consume = Expect<Equal<ReturnType<typeof otp.consume>, Promise<void>>>
+type _Consume = Expect<Equal<ReturnType<typeof _otp.consume>, Promise<void>>>
 
 // Narrowing on `valid` must expose `remainingAttempts` only in the invalid-code
 // branch — that is the only outcome where a countdown is meaningful.
@@ -147,20 +147,20 @@ type _StorageGet = Expect<
 // Provider contracts — implemented by the consumer, so every member is checked
 // ---------------------------------------------------------------------------
 
-declare const emailProvider: IEmailProvider
-declare const renderer: IEmailTemplateRenderer
-declare const logRepository: INotificationLogRepository
-declare const email: EmailService
+declare const _emailProvider: IEmailProvider
+declare const _renderer: IEmailTemplateRenderer
+declare const _logRepository: INotificationLogRepository
+declare const _email: EmailService
 
 // The adapter surface is closed: adding a member here is a breaking change for
 // every consumer-written provider, so the member set is asserted exactly. Each
 // carries a `name` because it is what the audit trail and startup logs identify.
-type _ProviderKeys = Expect<Equal<keyof typeof emailProvider, 'send' | 'isConfigured' | 'name'>>
-type _RendererKeys = Expect<Equal<keyof typeof renderer, 'render' | 'hasTemplate' | 'name'>>
-type _LogKeys = Expect<Equal<keyof typeof logRepository, 'create' | 'name'>>
+type _ProviderKeys = Expect<Equal<keyof typeof _emailProvider, 'send' | 'isConfigured' | 'name'>>
+type _RendererKeys = Expect<Equal<keyof typeof _renderer, 'render' | 'hasTemplate' | 'name'>>
+type _LogKeys = Expect<Equal<keyof typeof _logRepository, 'create' | 'name'>>
 // The startup readiness check is synchronous — it runs during module init, before
 // anything can be awaited on the request path.
-type _IsConfigured = Expect<Equal<ReturnType<typeof emailProvider.isConfigured>, boolean>>
+type _IsConfigured = Expect<Equal<ReturnType<typeof _emailProvider.isConfigured>, boolean>>
 
 // The bundled SMTP adapter satisfies the same closed contract a consumer implements.
 const _smtpIsAProvider: IEmailProvider = new SmtpEmailProvider({ host: 'localhost', port: 1025 })
@@ -183,16 +183,16 @@ const _smtpAcceptsEnvCredentials: SmtpEmailProviderOptions = {
   credentials: { user: envValue, pass: envValue }
 }
 // The audit sink receives entries, never raw OTP material.
-type _LogCreate = Expect<Equal<Parameters<typeof logRepository.create>[0], NotificationLogEntry>>
+type _LogCreate = Expect<Equal<Parameters<typeof _logRepository.create>[0], NotificationLogEntry>>
 type _LogEntryHasNoCode = Expect<
   Equal<'code' extends keyof NotificationLogEntry ? true : false, false>
 >
 // `EmailService.send` resolves only the provider's `messageId`: delivery failures
 // surface as a thrown `NotificationException`, never as a status field the caller
 // might forget to read.
-type _EmailSend = Expect<Equal<ReturnType<typeof email.send>, Promise<{ messageId: string }>>>
+type _EmailSend = Expect<Equal<ReturnType<typeof _email.send>, Promise<{ messageId: string }>>>
 type _EmailSendTemplate = Expect<
-  Equal<ReturnType<typeof email.sendTemplate>, Promise<{ messageId: string }>>
+  Equal<ReturnType<typeof _email.sendTemplate>, Promise<{ messageId: string }>>
 >
 
 // ---------------------------------------------------------------------------
@@ -227,15 +227,15 @@ type _OtpPurpose = Expect<Equal<string extends OtpPurpose ? true : false, true>>
 // React subpath — state/UX only, no transport
 // ---------------------------------------------------------------------------
 
-declare const inputState: UseOtpInputState
-declare const countdownState: UseOtpCountdownState
+declare const _inputState: UseOtpInputState
+declare const _countdownState: UseOtpCountdownState
 
 // The hooks expose handlers and state, never a verify/submit call — talking to the
 // backend is the consumer app's job.
 type _NoVerify = Expect<Equal<'verify' extends keyof UseOtpInputState ? true : false, false>>
-type _Values = Expect<Equal<typeof inputState.values, string[]>>
-type _Reset = Expect<Equal<typeof inputState.reset, () => void>>
-type _Remaining = Expect<Equal<typeof countdownState.remainingSeconds, number>>
+type _Values = Expect<Equal<typeof _inputState.values, string[]>>
+type _Reset = Expect<Equal<typeof _inputState.reset, () => void>>
+type _Remaining = Expect<Equal<typeof _countdownState.remainingSeconds, number>>
 
 // ---------------------------------------------------------------------------
 // Testing subpath — an executable contract for consumer-supplied storages
@@ -245,11 +245,11 @@ declare const consumerStorage: IOtpStorage
 
 // The factory may be sync or async, and the result is a plain array the
 // consumer feeds to whatever runner they use — no test framework in the type.
-const contractCases = otpStorageContract(() => consumerStorage)
-const asyncContractCases = otpStorageContract(async () => consumerStorage)
+const _contractCases = otpStorageContract(() => consumerStorage)
+const _asyncContractCases = otpStorageContract(async () => consumerStorage)
 
-type _ContractCases = Expect<Equal<typeof contractCases, OtpStorageContractCase[]>>
-type _AsyncContractCases = Expect<Equal<typeof asyncContractCases, OtpStorageContractCase[]>>
+type _ContractCases = Expect<Equal<typeof _contractCases, OtpStorageContractCase[]>>
+type _AsyncContractCases = Expect<Equal<typeof _asyncContractCases, OtpStorageContractCase[]>>
 type _CaseRun = Expect<Equal<OtpStorageContractCase['run'], () => Promise<void>>>
 type _CaseName = Expect<Equal<OtpStorageContractCase['name'], string>>
 
@@ -276,12 +276,12 @@ type _RegisterReturns = Expect<
 // Push channel — the per-token contract a host acts on
 // ---------------------------------------------------------------------------
 
-declare const pushProvider: IPushProvider
-declare const push: PushService
+declare const _pushProvider: IPushProvider
+declare const _push: PushService
 
 // The provider surface is closed, and `fetchReceipts` is the only optional member.
 type _PushProviderKeys = Expect<
-  Equal<keyof typeof pushProvider, 'name' | 'isConfigured' | 'send' | 'fetchReceipts'>
+  Equal<keyof typeof _pushProvider, 'name' | 'isConfigured' | 'send' | 'fetchReceipts'>
 >
 // The reason a token was not served is a closed set: a host's `switch` over it is exhaustive.
 type _PushReasons = Expect<
@@ -298,7 +298,7 @@ type _PushReasons = Expect<
 >
 // One result per token carries a closed reason, never provider text.
 type _PushResultReason = Expect<Equal<PushTokenResult['reason'], PushFailureReason | undefined>>
-type _PushSendResolves = Expect<Equal<Awaited<ReturnType<typeof push.send>>, PushSendResult>>
+type _PushSendResolves = Expect<Equal<Awaited<ReturnType<typeof _push.send>>, PushSendResult>>
 
 // The FCM subpath: an `IPushProvider` whose options are the six documented keys.
 declare const fcmOptions: FcmPushProviderOptions

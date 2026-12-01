@@ -1,39 +1,21 @@
-import { resolveOptions } from '../config/resolved-options'
-import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import { NotificationException } from '../errors/notification-exception'
-import type {
-  AuditOptions,
-  OtpChannelOptions
-} from '../interfaces/notification-module-options.interface'
 import type {
   INotificationLogRepository,
   NotificationLogEntry
 } from '../interfaces/notification-log-repository.interface'
-import type {
-  EmailSendOptions,
-  EmailSendResult,
-  IEmailProvider
-} from '../interfaces/email-provider.interface'
-import type {
-  IEmailTemplateRenderer,
-  RenderedEmail
-} from '../interfaces/email-template-renderer.interface'
 import type { IOtpStorage } from '../interfaces/otp-storage.interface'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 import { toRetryAfterHeader } from '../utils/cooldown-helpers'
 
-import { EmailService } from './email.service'
 import { OtpService } from './otp.service'
 
 import {
   freezeClockAwayFromCodes,
-  dummyRepo,
   emailSendTemplate,
   emailServiceStub,
   makeAudit,
   makeOptions,
-  ref,
-  serializeErrorChain
+  ref
 } from './__tests__/otp-service.fixtures'
 
 describe('OtpService.generate', () => {

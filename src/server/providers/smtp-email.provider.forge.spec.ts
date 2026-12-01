@@ -7,7 +7,7 @@
 
 import { EventEmitter } from 'node:events'
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { scenariosForSuite } from '../__tests__/real-process.fixture'
 
 import { baseOptions } from './__tests__/smtp-email-provider.fixtures'
 import { SmtpEmailProvider } from './smtp-email.provider'
@@ -164,10 +164,12 @@ describe('SmtpEmailProvider when the host leaves the realm changed', () => {
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process.
 describe('SmtpEmailProvider.send when clearing the timer throws (child process)', () => {
-  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+  const batch = scenariosForSuite('src/server/providers/__tests__/unhandled.scenarios.ts', [
+    { name: 'smtpClearTimeoutThrows' }
+  ])
 
   it('should leave no rejection unhandled', () => {
-    expect(runScenario(lib(), 'smtpClearTimeoutThrows')).toStrictEqual({
+    expect(batch.outcome('smtpClearTimeoutThrows')).toStrictEqual({
       outcome: 'failed',
       unhandled: []
     })

@@ -31,16 +31,16 @@ Consolidate multi-tenancy (tenant-isolation regression tests, the `tenantIdResol
 
 ## Task index
 
-| ID | Task | Status | Priority | Size | Depends on |
-|---|---|---|---|---|---|
-| 4.1 | Tenant-isolation E2E suite | ✅ | P0 | M | 2.3, 2.5 |
-| 4.2 | `NotificationAuditInterceptor` (opt-in, anti-spoofing) | ✅ | P1 | M | 2.6 |
-| 4.3 | Complete `forRootAsync()` | ✅ | P0 | M | 1.8, 2.7 |
-| 4.4 | Prisma fragment + `PrismaNotificationLogRepository` example | ✅ | P2 | S | 1.3 |
-| 4.5 | Multi-tenant security section in README (draft) | ✅ | P2 | S | — |
-| 4.6 | Tests — interceptor + audit-log E2E (never-log-code gate) | ✅ | P0 | M | 4.1, 4.2, 4.3 |
-| 4.7 | Barrel export (interceptor) | ✅ | P1 | S | 4.2 |
-| 4.8 | Phase 4 validation + smoke | ✅ | P0 | S | 4.6 |
+| ID  | Task                                                        | Status | Priority | Size | Depends on    |
+| --- | ----------------------------------------------------------- | ------ | -------- | ---- | ------------- |
+| 4.1 | Tenant-isolation E2E suite                                  | ✅     | P0       | M    | 2.3, 2.5      |
+| 4.2 | `NotificationAuditInterceptor` (opt-in, anti-spoofing)      | ✅     | P1       | M    | 2.6           |
+| 4.3 | Complete `forRootAsync()`                                   | ✅     | P0       | M    | 1.8, 2.7      |
+| 4.4 | Prisma fragment + `PrismaNotificationLogRepository` example | ✅     | P2       | S    | 1.3           |
+| 4.5 | Multi-tenant security section in README (draft)             | ✅     | P2       | S    | —             |
+| 4.6 | Tests — interceptor + audit-log E2E (never-log-code gate)   | ✅     | P0       | M    | 4.1, 4.2, 4.3 |
+| 4.7 | Barrel export (interceptor)                                 | ✅     | P1       | S    | 4.2           |
+| 4.8 | Phase 4 validation + smoke                                  | ✅     | P0       | S    | 4.6           |
 
 ---
 
@@ -69,7 +69,7 @@ A regression suite proving cross-tenant isolation for both `InMemoryOtpStorage` 
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS test engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. Multi-tenancy via
@@ -100,7 +100,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `1/8`. 4. Update Phase 4 row in the plan.
 5. Append `- 4.1 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -128,7 +128,7 @@ An opt-in interceptor that records audit entries for `NotificationService.dispat
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. The audit interceptor is
@@ -161,7 +161,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `2/8`. 4. Update Phase 4 row.
 5. Append `- 4.2 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -188,7 +188,7 @@ Finish `forRootAsync()`: resolve options via `useFactory`, then wire all channel
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -218,7 +218,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `3/8`. 4. Update Phase 4 row.
 5. Append `- 4.3 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -244,7 +244,7 @@ Distribute the `NotificationLog` Prisma fragment and a `PrismaNotificationLogRep
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/database engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. Persistence is the consumer's;
@@ -271,7 +271,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `4/8`. 4. Update Phase 4 row.
 5. Append `- 4.4 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -296,7 +296,7 @@ Draft the README "Multi-tenant Security" section (finalized in the Release phase
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer/technical writer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -319,7 +319,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `5/8`. 4. Update Phase 4 row.
 5. Append `- 4.5 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -346,7 +346,7 @@ Completion Protocol:
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS test engineer working on the nest-notification project. Use /bymax-quality:tdd
 or `tester`.
 
@@ -374,7 +374,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `6/8`. 4. Update Phase 4 row.
 5. Append `- 4.6 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -399,7 +399,7 @@ Export `NotificationAuditInterceptor` from `src/server/index.ts`.
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -424,7 +424,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `7/8`. 4. Update Phase 4 row.
 5. Append `- 4.7 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -451,7 +451,7 @@ Run gates (incl. e2e) and a `forRootAsync` fixture smoke with audit + tenantIdRe
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -476,7 +476,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `8/8`. 4. Mark the Phase 4 row ✅ in
 the plan. 5. Append `- 4.8 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 

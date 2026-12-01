@@ -12,7 +12,7 @@ import { Logger } from '@nestjs/common'
 
 import type { EmailSendOptions } from '../interfaces/email-provider.interface'
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { scenariosForSuite } from '../__tests__/real-process.fixture'
 
 import { ResendEmailProvider } from './resend-email.provider'
 import { loggedAll } from '../__tests__/logged'
@@ -389,10 +389,12 @@ describe('ResendEmailProvider failure codes', () => {
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process.
 describe('ResendEmailProvider.send when the SDK rejects after the bound (child process)', () => {
-  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+  const batch = scenariosForSuite('src/server/providers/__tests__/unhandled.scenarios.ts', [
+    { name: 'resendLateRejection' }
+  ])
 
   it('should leave the late rejection handled', () => {
-    expect(runScenario(lib(), 'resendLateRejection')).toStrictEqual({
+    expect(batch.outcome('resendLateRejection')).toStrictEqual({
       outcome: 'failed',
       unhandled: []
     })

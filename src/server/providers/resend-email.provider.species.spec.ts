@@ -6,7 +6,7 @@
 
 import { Logger } from '@nestjs/common'
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { scenariosForSuite } from '../__tests__/real-process.fixture'
 
 import { ResendEmailProvider } from './resend-email.provider'
 
@@ -56,10 +56,12 @@ describe('ResendEmailProvider.send when the species getter throws during the sen
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process.
 describe('ResendEmailProvider.send when the species getter throws during the send (child process)', () => {
-  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+  const batch = scenariosForSuite('src/server/providers/__tests__/unhandled.scenarios.ts', [
+    { name: 'resendSpeciesThrows' }
+  ])
 
   it('should leave no rejection unhandled', () => {
-    expect(runScenario(lib(), 'resendSpeciesThrows')).toStrictEqual({
+    expect(batch.outcome('resendSpeciesThrows')).toStrictEqual({
       outcome: 'failed',
       unhandled: []
     })
