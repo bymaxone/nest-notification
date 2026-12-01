@@ -1,6 +1,6 @@
 /**
  * @fileoverview Scenarios of the health indicator whose verification ends in a rejection it will not
- * await, run by `runScenario` of `real-process.fixture` in a child process whose own `process` reports
+ * await, run by `scenariosForSuite` of `real-process.fixture` in a child process whose own `process` reports
  * what ends unhandled. Each resolves with the status the check reported; none uses the test runner.
  * @layer test
  */

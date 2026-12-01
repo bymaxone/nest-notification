@@ -116,7 +116,8 @@ updates:
       # `agents-sync.yml` is the one Bymax reusable a caller pins to a commit: it is handed the sync
       # App's private key (see "agents-sync" in the README of bymaxone/.github). This group moves
       # that SHA in a pull request of its own, so a new major arrives as a change to review like any
-      # other. The other Bymax reusables stay on `@v1`, which Dependabot leaves alone.
+      # other. The other Bymax reusables follow the `@v1` tag; Dependabot proposes a new major tag in
+      # a pull request of its own.
       bymax-agents-sync:
         patterns:
           - 'bymaxone/.github/.github/workflows/agents-sync.yml'

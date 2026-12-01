@@ -91,8 +91,9 @@ jobs:
       - name: Harden runner
         # Egress is blocked outside the hosts this job was measured to reach: the checkout, the npm
         # registry and the Node.js downloads, the artifact upload, and the pages the README links to,
-        # which `pnpm check:published` opens. A new link in the README, or a step that needs another
-        # host, adds it here, or the release fails.
+        # which `pnpm check:published` (the last gate of `prepublishOnly`) opens to check the links
+        # of the tree being packed. A new link in the README, or a step that needs another host,
+        # adds it here, or the release fails by design.
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block

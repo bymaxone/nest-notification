@@ -190,10 +190,8 @@ jobs:
         with:
           # The action runs the scanner image tagged by this input, which defaults to `latest`.
           version: 3.100.1
-          # The default reports verified secrets only. `unknown` adds the ones whose verification
-          # could not finish (a network error, a rate limit), which are as live as any other until
-          # shown otherwise.
-          extra_args: --results=verified,unknown
+          # No `--results`: the action adds no filter of its own, and the scanner's default reports
+          # verified, unverified and unknown findings. Any narrower list would let a secret through.
 
   security:
     # Dependency review needs the dependency graph (public repos, or private + GHAS).

@@ -46,7 +46,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
   'Promise.resolve':
     'Only in the React hook that defers a UI update by a microtask (src/react): no verdict, recipient, scope or code decision depends on it, and the hook never runs on the server.',
   'Promise.all':
-    'Only in the executable contract of a consumer storage (src/testing), which runs concurrent calls against that storage in a spec; it reaches no production bundle and decides no verdict of the library.'
+    'Only in the executable contract of a consumer storage (src/testing), which runs concurrent calls against that storage in the consumer spec. It ships only as the `./testing` subpath, which no runtime entry imports (src/testing/runtime-entries.spec.ts), and decides no verdict of the library.'
 }
 
 const PROTOTYPES: ReadonlyArray<readonly [string, object]> = [
