@@ -146,7 +146,7 @@ describe('OtpService.verify with a built-in that plants a forgery on its first c
     }
   )
 
-  // What these rows guarded: no timer runs on the verify path, so none can plant a forgery there.
+  // No timer runs on the verify path, so none can plant a forgery there.
   it.each(TIMERS.map((slot) => [slot.label, slot] as const))(
     'should refuse a wrong code without calling %s',
     async (_label, slot) => {
