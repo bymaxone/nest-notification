@@ -2,8 +2,8 @@
  * @fileoverview Specifies the startup warning for an OTP channel whose default email template
  * cannot be found: when it fires, when it stays silent, that it names the hosts it does not
  * apply to, and that the check can never break or delay boot. A renderer that rejects with a revoked
- * proxy is run in a child process, through `__tests__/unhandled.scenarios.ts`: a throw while the line
- * is written would end unhandled, which a test worker's `process` never sees.
+ * proxy is run through `__tests__/unhandled.scenarios.ts`, in this process and in a child process: a
+ * throw while the line is written would end unhandled, which a test worker's `process` never sees.
  * @layer application
  */
 import { Logger } from '@nestjs/common'
@@ -14,11 +14,12 @@ import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import type { IEmailProvider } from '../interfaces/email-provider.interface'
 import type { IEmailTemplateRenderer } from '../interfaces/email-template-renderer.interface'
 import { BIDI_OVERRIDE, hasRawControl } from '../providers/__tests__/has-raw-control'
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { bundledForSuite, inBothProcesses } from '../__tests__/real-process.fixture'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 
 import { makeAudit, makeProvider, makeRenderer } from './__tests__/email-service.fixtures'
 import { dummyRepo } from './__tests__/otp-service.fixtures'
+import * as scenarios from './__tests__/unhandled.scenarios'
 import { EmailService } from './email.service'
 import { OtpService } from './otp.service'
 import { loggedAll, loggedErr, loggedEvent, loggedText } from '../__tests__/logged'
@@ -329,10 +330,10 @@ describe('OtpService startup warning for an unresolved default template', () => 
 describe('OtpService startup warning, in a process that reports unhandled rejections', () => {
   const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
 
-  it('should warn, with nothing unhandled, when hasTemplate rejects with a revoked proxy', () => {
-    expect(runScenario(lib(), 'templateCheckRevokedProxy')).toStrictEqual({
-      outcome: 'unprintable error',
-      unhandled: []
+  it('should warn, with nothing unhandled, when hasTemplate rejects with a revoked proxy', async () => {
+    expect(await inBothProcesses(scenarios, lib(), 'templateCheckRevokedProxy')).toStrictEqual({
+      inProcess: 'unprintable error',
+      child: { outcome: 'unprintable error', unhandled: [] }
     })
   })
 })
