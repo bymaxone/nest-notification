@@ -117,3 +117,8 @@ overrides:
   'glob@13': '^14.0.2'
   'minimatch@9': '^11.0.1'
   'minimatch@10': '^11.0.1'
+  # GHSA-ghv9-86vm-4v8m (command injection on Windows), fixed in 7.1.0. Every dependent asks for
+  # ^7.0.x, so a resolver that cannot use 7.1.x, such as one under a release-age window, falls back to
+  # 7.0.6 without an error. With this floor it fails instead. Remove it once every dependent's own
+  # range excludes versions below 7.1.0.
+  'cross-spawn': '^7.1.0'
