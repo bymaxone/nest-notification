@@ -223,8 +223,8 @@ describe('otpStorageContract', () => {
         // the half of the TTL obligation the first assertion cannot see.
         caseName: 'applies the TTL',
         message: /consumeAttempt served an expired entry/,
-        break: (inner) => ({
-          consumeAttempt: async (t, r, p) => ({
+        break: () => ({
+          consumeAttempt: async () => ({
             status: 'ok',
             entry: { code: '111111', expiresAt: Date.now(), attempts: 1, maxAttempts: 3 }
           })

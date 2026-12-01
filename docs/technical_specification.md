@@ -438,7 +438,6 @@ omitted below for readability.
 ├── jest.stryker.config.ts
 ├── stryker.config.json
 ├── pnpm-workspace.yaml                         # pnpm configuration, including the overrides
-├── osv-scanner.toml
 ├── AGENTS.md
 ├── CLAUDE.md
 ├── CHANGELOG.md

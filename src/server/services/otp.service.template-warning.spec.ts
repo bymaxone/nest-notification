@@ -14,7 +14,7 @@ import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import type { IEmailProvider } from '../interfaces/email-provider.interface'
 import type { IEmailTemplateRenderer } from '../interfaces/email-template-renderer.interface'
 import { BIDI_OVERRIDE, hasRawControl } from '../providers/__tests__/has-raw-control'
-import { bundledForSuite, inBothProcesses } from '../__tests__/real-process.fixture'
+import { inBothProcesses, scenariosForSuite } from '../__tests__/real-process.fixture'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 
 import { makeAudit, makeProvider, makeRenderer } from './__tests__/email-service.fixtures'
@@ -328,10 +328,12 @@ describe('OtpService startup warning for an unresolved default template', () => 
 // A type test on a revoked proxy throws, and the line is written from a detached promise: a throw
 // there would end as an unhandled rejection, which only a real process reports.
 describe('OtpService startup warning, in a process that reports unhandled rejections', () => {
-  const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
+  const batch = scenariosForSuite('src/server/services/__tests__/unhandled.scenarios.ts', [
+    { name: 'templateCheckRevokedProxy' }
+  ])
 
   it('should warn, with nothing unhandled, when hasTemplate rejects with a revoked proxy', async () => {
-    expect(await inBothProcesses(scenarios, lib(), 'templateCheckRevokedProxy')).toStrictEqual({
+    expect(await inBothProcesses(scenarios, batch, 'templateCheckRevokedProxy')).toStrictEqual({
       inProcess: 'unprintable error',
       child: { outcome: 'unprintable error', unhandled: [] }
     })

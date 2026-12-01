@@ -72,6 +72,10 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# gh 2.91.0 and later sends sampled telemetry to cafe.github.com; this is its documented opt-out.
+env:
+  GH_TELEMETRY: 'false'
+
 jobs:
   build:
     name: Build, verify and pack
@@ -85,11 +89,27 @@ jobs:
       version: ${{ steps.pack.outputs.version }}
     steps:
       - name: Harden runner
-        # Egress is audited, not blocked: the report lists every host the job reached, which is how a
-        # new outbound call from a dependency shows up.
+        # Egress is blocked outside the hosts this job was measured to reach: the checkout, the npm
+        # registry and the Node.js downloads, the artifact upload, and the pages the README links to,
+        # which `pnpm check:published` (the last gate of `prepublishOnly`) opens to check the links
+        # of the tree being packed. A new link in the README, or a step that needs another host,
+        # adds it here, or the release fails by design.
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            registry.npmjs.org:443
+            nodejs.org:443
+            *.githubapp.com:443
+            *.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
+            resend.com:443
+            scorecard.dev:443
+            stryker-mutator.io:443
+            www.npmjs.com:443
+            www.rfc-editor.org:443
+            www.typescriptlang.org:443
 
       - name: Require a version tag
         run: |

@@ -62,7 +62,6 @@ async function build(
     send: async (options) => {
       // The code is random, so it is written as a label: what is compared is the shape.
       seen.push(JSON.parse(JSON.stringify(options).replace(/\d{6}/gu, 'CODE')) as EmailSendOptions)
-      const echoed = options.redactValues?.[0]
       if (echoFailure) {
         throw new Error(`relay said: ${options.redactValues?.[0] ?? 'no value'}`)
       }

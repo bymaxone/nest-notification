@@ -27,7 +27,7 @@ jobs:
   ci:
     uses: bymaxone/.github/.github/workflows/node-lib-ci.yml@v1
     with:
-      run-format-check: false # no format:check script; prettier runs via lint/pre-commit
+      run-format-check: true
       run-build: false # build + integrity + size verified in the `verify` job below
       unit-command: pnpm test:cov:all # aggregated unit + e2e coverage (in-process, 100% gate)
       run-mutation: true
@@ -190,6 +190,8 @@ jobs:
         with:
           # The action runs the scanner image tagged by this input, which defaults to `latest`.
           version: 3.100.1
+          # No `--results`: the action adds no filter of its own, and the scanner's default reports
+          # verified, unverified and unknown findings. Any narrower list would let a secret through.
 
   security:
     # Dependency review needs the dependency graph (public repos, or private + GHAS).
@@ -197,7 +199,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.repository.visibility == 'public'
     uses: bymaxone/.github/.github/workflows/security.yml@v1
     with:
-      fail-on-severity: high
+      fail-on-severity: low
 
   # Single check the org ruleset can require, in every repo, under one name.
   #

@@ -1,6 +1,6 @@
 /**
  * @fileoverview Scenarios of the email adapters that end with a promise the caller never awaits, run
- * by `runScenario` of `real-process.fixture` in a child process whose own `process` reports what ends
+ * by `scenariosForSuite` of `real-process.fixture` in a child process whose own `process` reports what ends
  * unhandled. Each resolves with how the send ended; none uses the test runner.
  * @layer test
  */

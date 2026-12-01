@@ -10,7 +10,7 @@
 
 import { types } from 'node:util'
 
-import { bundledForSuite, inBothProcesses } from '../__tests__/real-process.fixture'
+import { inBothProcesses, scenariosForSuite } from '../__tests__/real-process.fixture'
 import { NotificationException } from '../errors/notification-exception'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 import { own } from '../utils/realm-root'
@@ -571,9 +571,7 @@ describe('a host promise that carries its own constructor or then', () => {
 // Each scenario also runs here first, with the same outcome asserted: it restores the built-ins it
 // replaces, and nothing it starts is left pending into the next test.
 describe('the host calls above, in a process that reports unhandled rejections', () => {
-  const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
-
-  it.each([
+  const REFUSED_HOST_CALLS: ReadonlyArray<readonly [string, string, readonly string[]]> = [
     ['verify, when species throws on a refused store call', 'verifySpeciesThrows', []],
     ['verify, when isPromise is replaced on a refused store call', 'verifyIsPromiseReplaced', []],
     ['generate, when a throwing species rides a refused store call', 'generateSpeciesThrows', []],
@@ -590,17 +588,26 @@ describe('the host calls above, in a process that reports unhandled rejections',
       'generateAuditForgery',
       ['delivery']
     ]
-  ])('should refuse and leave no rejection unhandled: %s', async (_label, name, args) => {
-    const refused = 'rejected notification.invalid_scope_identifier'
+  ]
+  const batch = scenariosForSuite('src/server/services/__tests__/unhandled.scenarios.ts', [
+    ...REFUSED_HOST_CALLS.map(([, name, args]) => ({ name, args })),
+    { name: 'silencePinnedSpeciesThrows' }
+  ])
 
-    expect(await inBothProcesses(scenarios, lib(), name, args)).toStrictEqual({
-      inProcess: refused,
-      child: { outcome: refused, unhandled: [] }
-    })
-  })
+  it.each(REFUSED_HOST_CALLS)(
+    'should refuse and leave no rejection unhandled: %s',
+    async (_label, name, args) => {
+      const refused = 'rejected notification.invalid_scope_identifier'
+
+      expect(await inBothProcesses(scenarios, batch, name, args)).toStrictEqual({
+        inProcess: refused,
+        child: { outcome: refused, unhandled: [] }
+      })
+    }
+  )
 
   it('should absorb the rejection of a pinned promise that it silences while species throws', async () => {
-    expect(await inBothProcesses(scenarios, lib(), 'silencePinnedSpeciesThrows')).toStrictEqual({
+    expect(await inBothProcesses(scenarios, batch, 'silencePinnedSpeciesThrows')).toStrictEqual({
       inProcess: 'silenced',
       child: { outcome: 'silenced', unhandled: [] }
     })

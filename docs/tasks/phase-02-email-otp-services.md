@@ -38,18 +38,18 @@ OTP email delivery is delegated to `EmailService` (which owns the renderer/escap
 
 ## Task index
 
-| ID | Task | Status | Priority | Size | Depends on |
-|---|---|---|---|---|---|
-| 2.1 | `ResendEmailProvider` — lazy-loaded reference adapter | ✅ | P0 | M | 1.3 |
-| 2.2 | `InMemoryOtpStorage` — atomic dev/test storage | ✅ | P0 | M | 1.3 |
-| 2.3 | `RedisOtpStorage` — Lua `consumeAttempt` + NX cooldown (production) | ✅ | P0 | L | 1.3, 1.7 |
-| 2.4 | `EmailService` — send + sendTemplate + attachment guard + audit (mask) | ✅ | P0 | M | 1.4, 1.5 |
-| 2.5 | `OtpService` — generate/verify/consume/resend/getStatus (atomic) | ✅ | P0 | L | 2.3, 2.4 |
-| 2.6 | `NotificationService` — channel-agnostic dispatch (discriminated) | ✅ | P0 | M | 2.4, 2.5 |
-| 2.7 | Module wiring — register services conditionally | ✅ | P0 | S | 2.4, 2.5, 2.6 |
-| 2.8 | Phase 2 barrel exports | ✅ | P1 | S | 2.1–2.7 |
-| 2.9 | Tests for Phase 2 (100% + atomic concurrency regressions) | ✅ | P0 | L | 2.1–2.8 |
-| 2.10 | Phase 2 validation + smoke | ✅ | P0 | S | 2.9 |
+| ID   | Task                                                                   | Status | Priority | Size | Depends on    |
+| ---- | ---------------------------------------------------------------------- | ------ | -------- | ---- | ------------- |
+| 2.1  | `ResendEmailProvider` — lazy-loaded reference adapter                  | ✅     | P0       | M    | 1.3           |
+| 2.2  | `InMemoryOtpStorage` — atomic dev/test storage                         | ✅     | P0       | M    | 1.3           |
+| 2.3  | `RedisOtpStorage` — Lua `consumeAttempt` + NX cooldown (production)    | ✅     | P0       | L    | 1.3, 1.7      |
+| 2.4  | `EmailService` — send + sendTemplate + attachment guard + audit (mask) | ✅     | P0       | M    | 1.4, 1.5      |
+| 2.5  | `OtpService` — generate/verify/consume/resend/getStatus (atomic)       | ✅     | P0       | L    | 2.3, 2.4      |
+| 2.6  | `NotificationService` — channel-agnostic dispatch (discriminated)      | ✅     | P0       | M    | 2.4, 2.5      |
+| 2.7  | Module wiring — register services conditionally                        | ✅     | P0       | S    | 2.4, 2.5, 2.6 |
+| 2.8  | Phase 2 barrel exports                                                 | ✅     | P1       | S    | 2.1–2.7       |
+| 2.9  | Tests for Phase 2 (100% + atomic concurrency regressions)              | ✅     | P0       | L    | 2.1–2.8       |
+| 2.10 | Phase 2 validation + smoke                                             | ✅     | P0       | S    | 2.9           |
 
 ---
 
@@ -80,7 +80,7 @@ Implement the Resend adapter for `IEmailProvider`, lazy-loading the `resend` SDK
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. Providers are reference adapters
@@ -114,7 +114,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `1/10`. 4. Update Phase 2 row in the
 plan. 5. Append `- 2.1 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -143,7 +143,7 @@ Implement `IOtpStorage` over two `Map`s — atomic by construction (no `await` b
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. `InMemoryOtpStorage` is the
@@ -176,7 +176,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `2/10`. 4. Update Phase 2 row.
 5. Append `- 2.2 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -205,7 +205,7 @@ Implement `IOtpStorage` over Redis with sha256 key hashing and the atomic primit
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS/Redis engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. `RedisOtpStorage` is the
@@ -241,7 +241,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `3/10`. 4. Update Phase 2 row.
 5. Append `- 2.3 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -270,7 +270,7 @@ Implement `send()` (raw body) and `sendTemplate()` (delegates to the renderer), 
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. `EmailService` wraps
@@ -306,7 +306,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `4/10`. 4. Update Phase 2 row.
 5. Append `- 2.4 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -335,7 +335,7 @@ Implement `generate`/`verify`/`consume`/`resend`/`getStatus` per the atomic flow
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS security engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. `OtpService` is the security
@@ -370,7 +370,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `5/10`. 4. Update Phase 2 row.
 5. Append `- 2.5 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -399,7 +399,7 @@ Implement the orchestrator: `dispatch(input)` with a channel-discriminated `Disp
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib. `NotificationService` is a
@@ -431,7 +431,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `6/10`. 4. Update Phase 2 row.
 5. Append `- 2.6 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -457,7 +457,7 @@ Update `forRoot()` to register `EmailService` (if email), `OtpService` (if otp),
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -488,7 +488,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `7/10`. 4. Update Phase 2 row.
 5. Append `- 2.7 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -514,7 +514,7 @@ Add to `src/server/index.ts`: services + dispatch types, reference providers (`R
 
 #### Agent prompt
 
-````
+```
 You are a senior TypeScript engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -544,7 +544,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `8/10`. 4. Update Phase 2 row.
 5. Append `- 2.8 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -572,7 +572,7 @@ Completion Protocol:
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS test engineer working on the nest-notification project. Use /bymax-quality:tdd
 or `tester`.
 
@@ -592,7 +592,7 @@ Write Phase 2 tests to 100% coverage with the atomic regressions.
 
 DELIVERABLES
 - email.service.spec (defaults, attachment guard, audit mask, swallow/propagate, template fallback),
-  otp.service.spec (all atomic cases above), notification.service.spec (dispatch routing), 
+  otp.service.spec (all atomic cases above), notification.service.spec (dispatch routing),
   resend-email.provider.spec (lazy SDK mocked), in-memory-otp.storage.spec, redis-otp.storage.spec
   (ioredis-mock; KEEPTTL/NX/eval; no-PII; interleaved consumeAttempt).
 
@@ -605,7 +605,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `9/10`. 4. Update Phase 2 row.
 5. Append `- 2.9 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 
@@ -632,7 +632,7 @@ Run gates and a fixture smoke test exercising `email.send` + `otp.generate(deliv
 
 #### Agent prompt
 
-````
+```
 You are a senior NestJS engineer working on the nest-notification project.
 
 PROJECT: @bymax-one/nest-notification — public NestJS notification lib.
@@ -660,7 +660,7 @@ Verification:
 Completion Protocol:
 1. Status ✅ (block + index). 2. Tick AC. 3. Index row + progress `10/10`. 4. Mark the Phase 2 row ✅
 in `docs/development_plan.md`. 5. Append `- 2.10 ✅ <YYYY-MM-DD> — <summary>`.
-````
+```
 
 ---
 

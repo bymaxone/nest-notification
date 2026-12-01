@@ -10,7 +10,7 @@ import { Logger } from '@nestjs/common'
 
 import { isUnavailableError } from '../utils/availability'
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { scenariosForSuite } from '../__tests__/real-process.fixture'
 
 import { baseOptions } from './__tests__/smtp-email-provider.fixtures'
 import { SmtpEmailProvider } from './smtp-email.provider'
@@ -273,10 +273,12 @@ describe('SmtpEmailProvider send timeout', () => {
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process.
 describe('SmtpEmailProvider.send when the transport rejects after the bound (child process)', () => {
-  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+  const batch = scenariosForSuite('src/server/providers/__tests__/unhandled.scenarios.ts', [
+    { name: 'smtpLateRejection' }
+  ])
 
   it('should leave the late rejection handled', () => {
-    expect(runScenario(lib(), 'smtpLateRejection')).toStrictEqual({
+    expect(batch.outcome('smtpLateRejection')).toStrictEqual({
       outcome: 'failed',
       unhandled: []
     })

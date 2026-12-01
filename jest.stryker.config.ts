@@ -30,11 +30,12 @@ const config: Config = {
     // with it; it imports nothing from `src` at run time, so it kills no mutant, and `pnpm test`
     // and CI still run it.
     '<rootDir>/readme-exports\\.spec\\.ts$',
-    // These two import no module that is mutated, only the fixture under `__tests__`, which the
+    // These three import no module that is mutated, only the fixture under `__tests__`, which the
     // mutate list excludes, so the related-test lookup never selects them and they kill no mutant;
     // `pnpm test` and `pnpm test:cov` still run them.
     '<rootDir>/server/utils/realm-root\\.process\\.spec\\.ts$',
     '<rootDir>/server/__tests__/real-process\\.fixture\\.spec\\.ts$',
+    '<rootDir>/testing/runtime-entries\\.spec\\.ts$',
     // Reads every production file as text and parses it to hold each await to the pinned-await and
     // sealed-return rules; it imports no module from `src`, so the related-test lookup never selects
     // it and it kills no mutant. Under Stryker the sandbox source is instrumented, so the text it

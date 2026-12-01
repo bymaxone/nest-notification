@@ -280,7 +280,7 @@ describe('OtpService.verify when the refusal comes with a store that answers wit
     const service = new OtpService(makeOptions(), storage, makeAudit())
     await service.generate({ ...ref, deliverVia: 'manual' })
     const original = storage.consumeAttempt.bind(storage)
-    storage.consumeAttempt = ((...args: Parameters<typeof original>) => {
+    storage.consumeAttempt = ((..._args: Parameters<typeof original>) => {
       Object.defineProperty(Object.prototype, 'then', { configurable: true, get: () => undefined })
       return { status: 'not_found' } as never
     }) as typeof original

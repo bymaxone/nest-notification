@@ -9,7 +9,7 @@
  * @layer application
  */
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { scenariosForSuite } from '../__tests__/real-process.fixture'
 import { silence } from '../utils/realm-root'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 import { OtpService } from './otp.service'
@@ -204,12 +204,16 @@ describe('a promise the library started and will not await', () => {
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process.
 describe('the cases above, in a process that reports unhandled rejections', () => {
-  const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
+  const batch = scenariosForSuite('src/server/services/__tests__/unhandled.scenarios.ts', [
+    ...SLOTS.map((slot) => ({ name: 'verifyWithHookedBuiltin', args: [slot.label] })),
+    { name: 'silenceConstructorThrows' },
+    { name: 'verifyConstructorThrows' }
+  ])
 
   it.each(SLOTS.map((slot) => [slot.label, slot] as const))(
     'should leave no rejection unhandled when %s is hooked',
     (label, slot) => {
-      expect(runScenario(lib(), 'verifyWithHookedBuiltin', [label])).toStrictEqual({
+      expect(batch.outcome('verifyWithHookedBuiltin', [label])).toStrictEqual({
         outcome: `${slot.outcome}, ${slot.fired ? 'after the hook fired' : 'the hook never fired'}`,
         unhandled: []
       })
@@ -217,14 +221,14 @@ describe('the cases above, in a process that reports unhandled rejections', () =
   )
 
   it('should leave no rejection unhandled when it silences a promise while the constructor throws', () => {
-    expect(runScenario(lib(), 'silenceConstructorThrows')).toStrictEqual({
+    expect(batch.outcome('silenceConstructorThrows')).toStrictEqual({
       outcome: 'silenced',
       unhandled: []
     })
   })
 
   it('should leave no rejection unhandled on a refused store call when the constructor throws', () => {
-    expect(runScenario(lib(), 'verifyConstructorThrows')).toStrictEqual({
+    expect(batch.outcome('verifyConstructorThrows')).toStrictEqual({
       outcome: 'rejected notification.invalid_scope_identifier',
       unhandled: []
     })

@@ -1,6 +1,6 @@
 /**
  * @fileoverview Scenarios of `OtpService` in which a host call or a replaced built-in leaves the
- * library holding a promise it does not await, run by `runScenario` of `real-process.fixture` in a
+ * library holding a promise it does not await, run by `scenariosForSuite` of `real-process.fixture` in a
  * child process whose own `process` reports what ends unhandled. Each resolves with how the call
  * ended; none uses the test runner, so the options are built here rather than by the spec fixtures.
  * @layer test

@@ -20,12 +20,15 @@ const refKeysComplete: [UnlistedRefKey] extends [never] ? true : false = true
 const entryKeysComplete: [UnlistedEntryKey] extends [never] ? true : false = true
 
 describe('the fields of a send the reader copies', () => {
-  it('should leave no field of a send, a template send, a generate, a tag or an attachment unlisted', () => {
+  it('should leave no field unlisted in any input the reader copies', () => {
     expect([
       sendKeysComplete,
       templateKeysComplete,
       generateKeysComplete,
+      dispatchKeysComplete,
+      verifyKeysComplete,
+      refKeysComplete,
       entryKeysComplete
-    ]).toEqual([true, true, true, true])
+    ]).toEqual([true, true, true, true, true, true, true])
   })
 })

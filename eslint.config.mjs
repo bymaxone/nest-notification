@@ -99,7 +99,7 @@ export default [
       // Code quality
       'prefer-const': 'error',
       'no-var': 'error',
-      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-empty': 'error',
       'no-console': ['warn', { allow: ['warn', 'error'] }],
 
       // Security — block dynamic code evaluation
@@ -217,14 +217,24 @@ export default [
         ...globals.node
       }
     },
+    plugins: {
+      '@typescript-eslint': tsPlugin
+    },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/explicit-function-return-type': 'off',
-      '@typescript-eslint/explicit-module-boundary-types': 'off',
-      '@typescript-eslint/no-unused-vars': 'off',
+      // A test holds the same zero-`any` line as the code it tests, and a leftover
+      // variable or console line is as much noise in a spec as in the library.
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_'
+        }
+      ],
+      'no-console': ['error', { allow: ['warn', 'error'] }],
       'no-unused-vars': 'off',
-      'no-undef': 'off',
-      'no-console': 'off'
+      'no-undef': 'off'
     }
   },
 

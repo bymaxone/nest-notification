@@ -5,13 +5,12 @@
  * @layer infrastructure
  */
 
-import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+import { scenariosForSuite } from '../__tests__/real-process.fixture'
 
 import { baseOptions } from './__tests__/smtp-email-provider.fixtures'
 import { SmtpEmailProvider } from './smtp-email.provider'
 
 const mockSendMail = jest.fn()
-const mockVerify = jest.fn()
 const mockCreateTransport = jest.fn()
 
 jest.mock('nodemailer', () => ({ __esModule: true, createTransport: mockCreateTransport }), {
@@ -78,10 +77,12 @@ describe('SmtpEmailProvider.send when the species getter throws during the send'
 // A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
 // added to it: whether one ends unhandled is observed in a child process.
 describe('SmtpEmailProvider.send when the species getter throws during the send (child process)', () => {
-  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+  const batch = scenariosForSuite('src/server/providers/__tests__/unhandled.scenarios.ts', [
+    { name: 'smtpSpeciesThrows' }
+  ])
 
   it('should leave no rejection unhandled', () => {
-    expect(runScenario(lib(), 'smtpSpeciesThrows')).toStrictEqual({
+    expect(batch.outcome('smtpSpeciesThrows')).toStrictEqual({
       outcome: 'failed',
       unhandled: []
     })

@@ -1,7 +1,5 @@
 import { inspect } from 'node:util'
 
-import { Logger } from '@nestjs/common'
-
 import { baseOptions, definedOnly } from './__tests__/smtp-email-provider.fixtures'
 import { SmtpEmailProvider } from './smtp-email.provider'
 

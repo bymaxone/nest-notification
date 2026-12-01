@@ -22,7 +22,7 @@
     "resolveJsonModule": true,
     "outDir": "./dist",
     "rootDir": "./src",
-    "skipLibCheck": true,
+    "skipLibCheck": false,
     "paths": {
       "@bymax-one/nest-notification": ["./src/server/index.ts"],
       "@bymax-one/nest-notification/shared": ["./src/shared/index.ts"],

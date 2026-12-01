@@ -76,7 +76,7 @@ const IMPORT_STATEMENT = /^import\s[\s\S]*?from\s+['"][^'"]+['"]\s*;?\n/gm
  * exports, read from the built declaration file so it cannot drift from `dist/`. */
 function publicImports() {
   const entry = join(ROOT, 'dist', 'server', 'index.d.ts')
-  const program = ts.createProgram({ rootNames: [entry], options: { skipLibCheck: true } })
+  const program = ts.createProgram({ rootNames: [entry], options: {} })
   const checker = program.getTypeChecker()
   const source = program.getSourceFile(entry)
   const moduleSymbol = source && checker.getSymbolAtLocation(source)
@@ -589,8 +589,9 @@ function scaffoldConsumer() {
   )
   // The names a snippet uses without introducing them, typed for real so a call made
   // through one is checked instead of silently resolving to `any`. Copied as a `.ts`
-  // file: the repository's `skipLibCheck` skips declaration files, so an import in a
-  // `.d.ts` prelude that stops resolving would turn its types into `any` unreported.
+  // file: `skipLibCheck` skips declaration files, so if a configuration turned it on,
+  // an import in a `.d.ts` prelude that stops resolving would turn its types into
+  // `any` unreported.
   copyFileSync(join(ROOT, 'scripts', 'readme-prelude.d.ts'), join(GATE_DIR, 'prelude.ts'))
 }
 

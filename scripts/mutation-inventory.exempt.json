@@ -49,7 +49,11 @@
   },
   {
     "file": "src/server/__tests__/real-process.fixture.spec.ts",
-    "reason": "Checks in a plain node child process that the bundler the real-process fixture uses resolves without the test runner. It bundles nothing and imports no module that is mutated, only the fixture under src/**/__tests__, which the mutate list excludes, so the related-test lookup and the per-test coverage never select it and it judges no mutant. `pnpm test` and `pnpm test:cov` still run it."
+    "reason": "Checks in a plain node child process that the bundler the real-process fixture uses resolves without the test runner, and that a scenario batch reports each breach of its rules, using scenarios kept under src/**/__tests__. It imports no module that is mutated, only the fixture under src/**/__tests__, which the mutate list excludes, so the related-test lookup and the per-test coverage never select it and it judges no mutant. `pnpm test` and `pnpm test:cov` still run it."
+  },
+  {
+    "file": "src/testing/runtime-entries.spec.ts",
+    "reason": "Bundles every runtime entry named in package.json exports with esbuild and reads the import graph from the metafile, to hold the ./testing subpath out of them. It imports no module that is mutated, only the fixture under src/**/__tests__, which the mutate list excludes, so the related-test lookup and the per-test coverage never select it and it judges no mutant. `pnpm test` and `pnpm test:cov` still run it."
   },
   {
     "file": "src/server/guard-family.scan.spec.ts",
