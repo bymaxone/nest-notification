@@ -23,6 +23,7 @@ export const BUILD_TOOL_PACKAGE = realpathSync(join(ROOT, 'node_modules/tsup/pac
 
 const esbuild = createRequire(BUILD_TOOL_PACKAGE)('esbuild') as {
   buildSync(options: Record<string, unknown>): unknown
+  stop(): Promise<void>
 }
 
 /** What a child process did. */
@@ -47,16 +48,23 @@ export interface Bundle {
 export function bundle(entry: string): Bundle {
   const directory = mkdtempSync(join(tmpdir(), 'real-process-'))
   const file = join(directory, 'entry.cjs')
-  esbuild.buildSync({
-    entryPoints: [join(ROOT, entry)],
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    packages: 'external',
-    logLevel: 'error',
-    outfile: file,
-    absWorkingDir: ROOT
-  })
+  // buildSync starts a worker thread that hosts esbuild's service process, unref'd and kept for the
+  // module's lifetime. Each test file loads this module in a registry of its own, so a test runner that
+  // keeps its process across files would keep one worker and one service per load: stop() ends both.
+  try {
+    esbuild.buildSync({
+      entryPoints: [join(ROOT, entry)],
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      packages: 'external',
+      logLevel: 'error',
+      outfile: file,
+      absWorkingDir: ROOT
+    })
+  } finally {
+    void esbuild.stop()
+  }
   return { file, remove: () => rmSync(directory, { recursive: true, force: true }) }
 }
 
