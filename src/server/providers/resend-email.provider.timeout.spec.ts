@@ -12,6 +12,8 @@ import { Logger } from '@nestjs/common'
 
 import type { EmailSendOptions } from '../interfaces/email-provider.interface'
 
+import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+
 import { ResendEmailProvider } from './resend-email.provider'
 import { loggedAll } from '../__tests__/logged'
 
@@ -186,10 +188,9 @@ describe('ResendEmailProvider timeout', () => {
     }
   )
 
-  // The SDK promise outlives the call that gave up on it: its late outcome must not surface.
-  it('should not raise an unhandled rejection when the SDK settles after the bound', async () => {
-    const unhandled = jest.fn()
-    process.on('unhandledRejection', unhandled)
+  // The SDK promise outlives the call that gave up on it; that its late rejection stays handled is
+  // asserted in a child process, below.
+  it('should fail at the bound when the SDK rejects after it', async () => {
     mockSend.mockImplementation(
       () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('late')), 80))
     )
@@ -197,10 +198,8 @@ describe('ResendEmailProvider timeout', () => {
     await expect(
       new ResendEmailProvider({ apiKey: 'k', timeoutMs: 20 }).send(baseOptions)
     ).rejects.toThrow(/timed out/)
+    // The late rejection lands inside this test, not in the next one.
     await new Promise((resolve) => setTimeout(resolve, 150))
-    process.off('unhandledRejection', unhandled)
-
-    expect(unhandled).not.toHaveBeenCalled()
   })
 
   it('should keep the key and the body out of the timeout failure and its log line', async () => {
@@ -384,5 +383,18 @@ describe('ResendEmailProvider failure codes', () => {
       .catch((thrown: unknown) => thrown)) as Error
 
     expect(Object.prototype.hasOwnProperty.call(caught, 'code')).toBe(false)
+  })
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: whether one ends unhandled is observed in a child process.
+describe('ResendEmailProvider.send when the SDK rejects after the bound (child process)', () => {
+  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+
+  it('should leave the late rejection handled', () => {
+    expect(runScenario(lib(), 'resendLateRejection')).toStrictEqual({
+      outcome: 'failed',
+      unhandled: []
+    })
   })
 })

@@ -1,10 +1,13 @@
 /**
  * @fileoverview A host the verify and generate paths call into (the audit sink, the observer's span,
  * the renderer behind `sendTemplate`) cannot make a wrong code valid, a bounced email sent, or a
- * rejection end unhandled, whatever it replaces while it runs.
+ * rejection end unhandled, whatever it replaces while it runs. A test worker's `process` never sees a
+ * rejection end unhandled, so that part is asserted in a child process, through the scenarios in
+ * `__tests__/unhandled.scenarios.ts`.
  * @layer application
  */
 
+import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
 import { NotificationException } from '../errors/notification-exception'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 import { own } from '../utils/realm-root'
@@ -93,7 +96,7 @@ describe('OtpService.verify against an observer that rewrites what its span is h
 })
 
 describe('OtpService.verify against a span that settles after the operation', () => {
-  it('should leave no rejection unhandled', async () => {
+  it('should report the store failure', async () => {
     const storage = new InMemoryOtpStorage()
     const observer = {
       span: (_name: string, _attributes: object, fn: () => Promise<unknown>) => {
@@ -105,24 +108,15 @@ describe('OtpService.verify against a span that settles after the operation', ()
     storage.consumeAttempt = (async () => {
       throw Object.assign(new Error('ECONNRESET'), { code: 'ECONNRESET' })
     }) as never
-    const unhandled: unknown[] = []
-    const record = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    const saved = process.listeners('unhandledRejection')
-    process.removeAllListeners('unhandledRejection')
-    process.on('unhandledRejection', record)
-    try {
-      await service.verify({ ...ref, code: WRONG }).catch(() => undefined)
-      await new Promise((resolve) => setTimeout(resolve, 60))
-    } finally {
-      process.removeListener('unhandledRejection', record)
-      for (const listener of saved) {
-        process.on('unhandledRejection', listener)
-      }
-    }
 
-    expect(unhandled).toStrictEqual([])
+    const outcome = await service.verify({ ...ref, code: WRONG }).then(
+      () => 'resolved',
+      (error: { code?: string }) => error.code
+    )
+    // The span settles 20 ms later: inside this test, not in the next one.
+    await new Promise((resolve) => setTimeout(resolve, 60))
+
+    expect(outcome).toBe('notification.otp_storage_unavailable')
   })
 })
 
@@ -172,9 +166,12 @@ describe('own() when a promise cannot be pinned', () => {
 })
 
 describe('OtpService.verify against a span that returns its own rejected promise', () => {
-  it.each(['then', 'constructor'] as const)(
-    'should leave no rejection unhandled when the promise carries its own %s',
-    async (shape) => {
+  it.each([
+    ['then', 'resolved'],
+    ['constructor', 'notification.invalid_scope_identifier']
+  ] as const)(
+    'should end the verification on its own outcome when the promise carries its own %s',
+    async (shape, expected) => {
       const observer = {
         span: (_name: string, _attributes: object, fn: () => Promise<unknown>) => {
           void fn()
@@ -188,24 +185,39 @@ describe('OtpService.verify against a span that returns its own rejected promise
         }
       }
       const service = await live({ observer })
-      const unhandled: unknown[] = []
-      const record = (reason: unknown): void => {
-        unhandled.push(reason)
-      }
-      const saved = process.listeners('unhandledRejection')
-      process.removeAllListeners('unhandledRejection')
-      process.on('unhandledRejection', record)
-      try {
-        await service.verify({ ...ref, code: WRONG }).catch(() => undefined)
-        await new Promise((resolve) => setTimeout(resolve, 40))
-      } finally {
-        process.removeListener('unhandledRejection', record)
-        for (const listener of saved) {
-          process.on('unhandledRejection', listener)
-        }
-      }
 
-      expect(unhandled).toStrictEqual([])
+      const outcome = await service.verify({ ...ref, code: WRONG }).then(
+        (result) => (result.valid ? 'VALID' : 'resolved'),
+        (error: { code?: string }) => error.code
+      )
+
+      expect(outcome).toBe(expected)
+    }
+  )
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: whether one ends unhandled is observed in a child process.
+describe('OtpService.verify against a span, in a process that reports unhandled rejections', () => {
+  const lib = bundledForSuite('src/server/services/__tests__/unhandled.scenarios.ts')
+
+  it('should leave no rejection unhandled when the span settles after the operation', () => {
+    expect(runScenario(lib(), 'verifySpanSettlesLate')).toStrictEqual({
+      outcome: 'rejected notification.otp_storage_unavailable',
+      unhandled: []
+    })
+  })
+
+  it.each([
+    ['then', 'resolved'],
+    ['constructor', 'rejected notification.invalid_scope_identifier']
+  ])(
+    'should leave no rejection unhandled when the span promise carries its own %s',
+    (shape, outcome) => {
+      expect(runScenario(lib(), 'verifySpanOwnRejected', [shape])).toStrictEqual({
+        outcome,
+        unhandled: []
+      })
     }
   )
 })

@@ -5,6 +5,8 @@
  * @layer infrastructure
  */
 
+import { bundledForSuite, runScenario } from '../__tests__/real-process.fixture'
+
 import { baseOptions } from './__tests__/smtp-email-provider.fixtures'
 import { SmtpEmailProvider } from './smtp-email.provider'
 
@@ -50,13 +52,8 @@ describe('SmtpEmailProvider.verify when the relay answers with a promise that fo
 })
 
 describe('SmtpEmailProvider.send when the species getter throws during the send', () => {
-  it('should leave no timer armed and no rejection unhandled', async () => {
+  it('should fail the send and leave no timer armed', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
-    const unhandled: unknown[] = []
-    const listener = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    process.on('unhandledRejection', listener)
     mockCreateTransport.mockImplementation(() => ({ sendMail: mockSendMail, close: jest.fn() }))
     mockSendMail.mockImplementation(() => {
       plantSpecies(() => {
@@ -73,9 +70,20 @@ describe('SmtpEmailProvider.send when the species getter throws during the send'
       failed = true
     }
     Object.defineProperty(Promise, Symbol.species, SPECIES)
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    process.off('unhandledRejection', listener)
 
-    expect([failed, unhandled.length, jest.getTimerCount()]).toStrictEqual([true, 0, 0])
+    expect([failed, jest.getTimerCount()]).toStrictEqual([true, 0])
+  })
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: whether one ends unhandled is observed in a child process.
+describe('SmtpEmailProvider.send when the species getter throws during the send (child process)', () => {
+  const lib = bundledForSuite('src/server/providers/__tests__/unhandled.scenarios.ts')
+
+  it('should leave no rejection unhandled', () => {
+    expect(runScenario(lib(), 'smtpSpeciesThrows')).toStrictEqual({
+      outcome: 'failed',
+      unhandled: []
+    })
   })
 })

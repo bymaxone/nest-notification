@@ -1,10 +1,20 @@
 /**
  * @fileoverview The readiness answer follows what the relay did, whatever the host's promise carries,
- * and the module loads when a polyfill replaced the global `Promise` before it.
+ * and the module loads when a polyfill replaced the global `Promise` before it. That a failed
+ * verification's rejection never ends unhandled is asserted in a child process, through
+ * `__tests__/unhandled.scenarios.ts`: a test worker's `process` never sees one end unhandled.
  * @layer observability
  */
 
+import { bundledForSuite, inBothProcesses } from '../server/__tests__/real-process.fixture'
+
 import { NotificationHealthIndicator } from './notification-health.indicator'
+import * as scenarios from './__tests__/unhandled.scenarios'
+
+// The scenarios also run in this process. Here the root package resolves through the test
+// configuration, and the fake that stands in for it in the child would add a module hook to the
+// whole worker, which outlives this file.
+jest.mock('./__tests__/root-package.fake', () => ({}))
 
 function provider(verify: () => unknown): never {
   return {
@@ -33,60 +43,27 @@ describe('NotificationHealthIndicator against a verification promise with its ow
     expect(result.status).toBe('down')
   })
 
-  it('should leave no rejection unhandled when the promise carries a then that never listens', async () => {
-    const unhandled: unknown[] = []
-    const record = (reason: unknown): void => {
-      unhandled.push(reason)
-    }
-    const saved = process.listeners('unhandledRejection')
-    process.removeAllListeners('unhandledRejection')
-    process.on('unhandledRejection', record)
-    try {
-      const indicator = new NotificationHealthIndicator(
-        provider(() => {
-          const failed = Promise.reject(new Error('relay down'))
-          Object.defineProperty(failed, 'constructor', { value: Object })
-          Object.defineProperty(failed, 'then', { value: () => undefined })
-          return failed
-        }),
-        { timeoutMs: 50 }
-      )
-      await indicator.check()
-      await new Promise((resolve) => setTimeout(resolve, 60))
-    } finally {
-      process.removeListener('unhandledRejection', record)
-      for (const listener of saved) {
-        process.on('unhandledRejection', listener)
-      }
-    }
+  it('should report down when the promise carries a then that never listens', async () => {
+    const indicator = new NotificationHealthIndicator(
+      provider(() => {
+        const failed = Promise.reject(new Error('relay down'))
+        Object.defineProperty(failed, 'constructor', { value: Object })
+        Object.defineProperty(failed, 'then', { value: () => undefined })
+        return failed
+      }),
+      { timeoutMs: 50 }
+    )
 
-    expect(unhandled).toStrictEqual([])
+    const result = await indicator.check()
+
+    expect(result.status).toBe('down')
   })
 })
 
-/** Runs one check against a verification that fails, and reports what ended unhandled. */
-async function failedVerification(
-  build: () => Promise<unknown>
-): Promise<{ status: string; unhandled: unknown[] }> {
-  const unhandled: unknown[] = []
-  const record = (reason: unknown): void => {
-    unhandled.push(reason)
-  }
-  const saved = process.listeners('unhandledRejection')
-  process.removeAllListeners('unhandledRejection')
-  process.on('unhandledRejection', record)
-  let status: string
-  try {
-    const indicator = new NotificationHealthIndicator(provider(build), { timeoutMs: 50 })
-    status = (await indicator.check()).status
-    await new Promise((resolve) => setTimeout(resolve, 60))
-  } finally {
-    process.removeListener('unhandledRejection', record)
-    for (const listener of saved) {
-      process.on('unhandledRejection', listener)
-    }
-  }
-  return { status, unhandled }
+/** Runs one check against a verification that fails, and reports its status. */
+async function failedVerification(build: () => Promise<unknown>): Promise<string> {
+  const indicator = new NotificationHealthIndicator(provider(build), { timeoutMs: 50 })
+  return (await indicator.check()).status
 }
 
 describe('NotificationHealthIndicator against a rejected verification the species lookup cannot read', () => {
@@ -133,11 +110,8 @@ describe('NotificationHealthIndicator against a rejected verification the specie
     ]
   ]
 
-  it.each(cases)('should report down and leave nothing unhandled with %s', async (_name, build) => {
-    const { status, unhandled } = await failedVerification(build)
-
-    expect(status).toBe('down')
-    expect(unhandled).toStrictEqual([])
+  it.each(cases)('should report down with %s', async (_name, build) => {
+    expect(await failedVerification(build)).toBe('down')
   })
 })
 
@@ -146,14 +120,35 @@ describe('NotificationHealthIndicator when the realm changes while the verificat
     delete (Object.prototype as Record<string, unknown>).then
   })
 
-  it('should report down and leave the relay rejection handled', async () => {
-    const { status, unhandled } = await failedVerification(() => {
+  it('should report down', async () => {
+    const status = await failedVerification(() => {
       Object.defineProperty(Object.prototype, 'then', { configurable: true, value: undefined })
       return Promise.reject(new Error('relay down'))
     })
 
     expect(status).toBe('down')
-    expect(unhandled).toStrictEqual([])
+  })
+})
+
+// A test worker's `process` is a copy the runner made, and a rejection never reaches a listener
+// added to it: whether the relay's rejection ends unhandled is observed in a child process.
+// Each scenario also runs here first, with the same outcome asserted; it puts back what it
+// replaces, and waits out what it leaves to a timer.
+describe('NotificationHealthIndicator against a failed verification, in a process that reports unhandled rejections', () => {
+  const lib = bundledForSuite('src/observability/__tests__/unhandled.scenarios.ts')
+
+  it.each([
+    ['a then that never listens', 'thenNeverListens', []],
+    ['an own constructor that is a number', 'speciesUnreadable', ['number']],
+    ['an own constructor that is null', 'speciesUnreadable', ['null']],
+    ['an own constructor getter that throws', 'speciesUnreadable', ['getter']],
+    ['a subclass whose species getter throws', 'speciesUnreadable', ['subclass']],
+    ['the realm changed while it runs', 'realmChangedDuringVerify', []]
+  ])('should report down and leave nothing unhandled with %s', async (_label, name, args) => {
+    expect(await inBothProcesses(scenarios, lib(), name, args)).toStrictEqual({
+      inProcess: 'down',
+      child: { outcome: 'down', unhandled: [] }
+    })
   })
 })
 

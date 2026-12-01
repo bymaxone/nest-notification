@@ -163,6 +163,19 @@ describe('GuardedConnection', () => {
     expect(connection.destroyed).toBe(true)
   })
 
+  it('should be destroyed with the error the socket underneath emits, before the socket closes', async () => {
+    const connection = new GuardedConnection(inner)
+    const reported = new Promise<Error>((resolve) => connection.once('error', resolve))
+    const failure = new Error('reset')
+    expect(inner.listenerCount('error')).toBe(1)
+
+    inner.emit('error', failure)
+
+    expect(await reported).toBe(failure)
+    expect(connection.destroyed).toBe(true)
+    expect(inner.destroyed).toBe(true)
+  })
+
   it('should end when the peer closes', async () => {
     const connection = new GuardedConnection(inner)
     const ended = new Promise<void>((resolve) => connection.once('end', resolve))

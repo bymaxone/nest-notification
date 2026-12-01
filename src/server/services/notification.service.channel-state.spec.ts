@@ -51,13 +51,15 @@ describe('NotificationService channel state', () => {
 
   // The accessor and the listing must agree: a channel is returned by getEmail()/getOtp()
   // exactly when getEnabledChannels() names it.
+  // Each row builds its service inside the test: a throw there fails that row, not the file.
   it.each([
-    ['absent', undefined, false],
-    ['configured but unusable', email(false), false],
-    ['usable', email(true), true]
+    ['absent', (): undefined => undefined, false],
+    ['configured but unusable', () => email(false), false],
+    ['usable', () => email(true), true]
   ])(
     'should agree between getEmail() and getEnabledChannels() when email is %s',
-    (_label, service, usable) => {
+    (_label, build, usable) => {
+      const service = build()
       const notification = new NotificationService(service)
 
       expect(notification.getEnabledChannels().includes('email')).toBe(usable)
@@ -71,13 +73,15 @@ describe('NotificationService channel state', () => {
     }
   )
 
+  // Each row builds its service inside the test: a throw there fails that row, not the file.
   it.each([
-    ['absent', undefined, false],
-    ['configured but unusable', otp(false), false],
-    ['usable', otp(true), true]
+    ['absent', (): undefined => undefined, false],
+    ['configured but unusable', () => otp(false), false],
+    ['usable', () => otp(true), true]
   ])(
     'should agree between getOtp() and getEnabledChannels() when otp is %s',
-    (_label, service, usable) => {
+    (_label, build, usable) => {
+      const service = build()
       const notification = new NotificationService(undefined, service)
 
       expect(notification.getEnabledChannels().includes('otp')).toBe(usable)

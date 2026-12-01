@@ -112,6 +112,31 @@ describe('smtpGetSocket', () => {
     connection.destroy()
   })
 
+  it('should answer once with the error the socket emits while it connects, and destroy the socket', async () => {
+    const port = await listen((socket) => socket.end())
+    const connecting = jest.spyOn(net.Socket.prototype, 'connect')
+    const answers: unknown[][] = []
+    const answer: Answer = (...args) => {
+      answers.push(args)
+    }
+    smtpGetSocket({
+      host: '127.0.0.1',
+      port,
+      secure: false,
+      tls: undefined,
+      connectionTimeoutMs: 1000
+    })(undefined, answer)
+    const socket = connecting.mock.results[0]?.value
+    const failure = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
+    expect(socket?.listenerCount('error')).toBe(1)
+
+    socket?.emit('error', failure)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(answers).toStrictEqual([[failure]])
+    expect(socket?.destroyed).toBe(true)
+  })
+
   it('should answer a handshake that never completes with a timeout error that has its code and words', async () => {
     const port = await listen((socket) => socket.resume())
 
