@@ -122,3 +122,8 @@ overrides:
   # 7.0.6 without an error. With this floor it fails instead. Remove it once every dependent's own
   # range excludes versions below 7.1.0.
   'cross-spawn': '^7.1.0'
+  # GHSA-37g9-w4hg-h9qr (high) — memory exhaustion through unbounded automatic pong replies,
+  # fixed in 8.23.0. Reached only through jsdom under jest-environment-jsdom, never the published
+  # package. jsdom asks for ^8.18.0, which admits the fix. Held at exactly 8.23.0 because 8.23.1
+  # is less than seven days old; widen to '^8.23.0' once it is.
+  'ws@8': '8.23.0'
