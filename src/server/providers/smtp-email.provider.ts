@@ -320,7 +320,8 @@ export class SmtpEmailProvider implements IEmailProvider, OnModuleDestroy {
     // Again before the connection, with nothing between it and the call, and outside the wrap.
     assertStandardRealmRoot('SmtpEmailProvider')
     try {
-      await checkedAwait(transport.verify?.() as Promise<unknown>, 'SmtpEmailProvider')
+      const verifying = transport.verify?.()
+      await checkedAwait(verifying as Promise<unknown>, 'SmtpEmailProvider')
     } catch {
       relayRefused()
     }

@@ -91,3 +91,28 @@ export function copyByName(source: object, keys: readonly string[]): Record<stri
   }
   return copy
 }
+
+/**
+ * The named fields of each member of `T`: a union stays a union, so a copy of a discriminated value
+ * still narrows on its discriminant.
+ */
+export type CopiedFields<T, K extends string> = T extends object
+  ? Pick<T, Extract<K, keyof T>>
+  : never
+
+/** A field name of any member of `T`, so a list may name a field only some members of a union have. */
+export type KeyOfMember<T> = T extends object ? keyof T & string : never
+
+/**
+ * {@link copyByName} for a source whose type is known: the copy has the type of the fields it names.
+ *
+ * @param source - The object a caller supplied, of the type the call declares.
+ * @param keys - Fields of that type, by name.
+ * @returns A plain object holding each named field that is not `undefined`.
+ */
+export function copyFields<T extends object, K extends KeyOfMember<T>>(
+  source: T,
+  keys: readonly K[]
+): CopiedFields<T, K> {
+  return copyByName(source, keys) as CopiedFields<T, K>
+}

@@ -22,7 +22,8 @@ const descriptorOf = Object.getOwnPropertyDescriptor
 const hasOwn = Object.hasOwn
 const assignTo = Object.assign
 // The prototype of an async function's promise is what an `await` reads, wherever a polyfill put the global `Promise`.
-const NATIVE_PROTOTYPE = Object.getPrototypeOf((async (): Promise<void> => undefined)()) as {
+const ASYNC_RESULT = (async (): Promise<void> => undefined)()
+const NATIVE_PROTOTYPE = Object.getPrototypeOf(ASYNC_RESULT) as {
   then: typeof Promise.prototype.then
 }
 const isProxy = types.isProxy

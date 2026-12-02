@@ -17,7 +17,7 @@ import { NotificationException } from '../errors/notification-exception'
 import type { OtpVerifyResult } from '../interfaces/otp-storage.interface'
 import type { PushSendResult } from '../interfaces/push-provider.interface'
 import { accepted, isAccepted } from '../utils/accepted-answer'
-import { copyByName, refuseInput } from '../utils/bounded-list'
+import { copyFields, refuseInput } from '../utils/bounded-list'
 import { logEvent } from '../utils/log-event'
 import { readOtpAction } from '../utils/otp-input'
 import { PUSH_KEYS } from '../utils/push-send-input'
@@ -130,10 +130,7 @@ export class NotificationService implements OnModuleInit {
       throw refuseInput('NotificationService', 'input', 'must be an object')
     }
     // The request is read once: the channel that routes is the channel whose payload is used.
-    const { channel, tenantId, payload } = copyByName(
-      input,
-      DISPATCH_KEYS
-    ) as unknown as DispatchInput
+    const { channel, tenantId, payload } = copyFields(input, DISPATCH_KEYS)
     if (channel !== 'email' && channel !== 'push' && channel !== 'otp') {
       throw refuseInput('NotificationService', 'channel', 'expected email, otp or push')
     }
@@ -267,7 +264,7 @@ export class NotificationService implements OnModuleInit {
       throw refuseInput('NotificationService', 'payload', 'must be an object')
     }
     // Each field of the payload is read once, here, and only the copy is used below.
-    const payload = copyByName(raw, DISPATCH_EMAIL_KEYS) as unknown as EmailDispatchPayload
+    const payload = copyFields(raw, DISPATCH_EMAIL_KEYS)
     if (payload.template !== undefined) {
       const input = this.toTemplateInput(tenantId, payload.template, payload)
       return (await pinOnce(email.sendTemplate(input), 'NotificationService')).messageId
@@ -292,7 +289,7 @@ export class NotificationService implements OnModuleInit {
     }
     // Each field is read once, by name, so a getter or a non-enumerable field counts as it does in
     // `PushService.send`; the tenant is the request's, never the payload's.
-    const copy = copyByName(payload, [...PUSH_KEYS, 'userId']) as unknown as PushDispatchPayload
+    const copy = copyFields(payload, [...PUSH_KEYS, 'userId'])
     const result = await pinOnce(push.send({ ...copy, tenantId }), 'NotificationService')
     // A push a provider accepted is not refused after the fact.
     if (isAccepted(result)) {
@@ -323,7 +320,7 @@ export class NotificationService implements OnModuleInit {
       emailTemplate,
       emailData,
       locale
-    } = copyByName(payload, OTP_PAYLOAD_KEYS) as unknown as OtpDispatchPayload
+    } = copyFields(payload, OTP_PAYLOAD_KEYS)
     const run = readOtpAction('NotificationService', action)
     const ref = {
       tenantId,

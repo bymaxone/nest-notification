@@ -158,6 +158,29 @@ describe('PushService and the answer of a host provider', () => {
     expect(outcomes).toStrictEqual(['sent'])
   })
 
+  it('should hand each token the answer the provider gave for it, however many tokens there are', async () => {
+    const TOKEN_C = 'ExponentPushToken[secret-device-token-c]'
+    const { audit } = recorder()
+    const provider = answering({
+      results: [
+        { token: TOKEN_A, messageId: 'a' },
+        { token: TOKEN_B, messageId: 'b' },
+        { token: TOKEN_C, messageId: 'c' }
+      ]
+    })
+
+    const answer = await new PushService(options, provider, audit).send({
+      ...input,
+      tokens: [TOKEN_A, TOKEN_B, TOKEN_C]
+    })
+
+    expect(answer.results).toStrictEqual([
+      { token: TOKEN_A, messageId: 'a' },
+      { token: TOKEN_B, messageId: 'b' },
+      { token: TOKEN_C, messageId: 'c' }
+    ])
+  })
+
   it('should audit and report a send whose every token failed as failed', async () => {
     const { entries, audit } = recorder()
     const { observer, outcomes } = observing()

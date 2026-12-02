@@ -279,11 +279,14 @@ export class PushService {
       usable.length === 0 ? usable : (await own(this.deliver(send, scope, progress), OWNER)).results
     let next = 0
     const answer: PushSendResult = {
-      results: read.tokens.map((token) =>
-        isUsableToken(token)
-          ? (delivered[next++] as PushSendResult['results'][number])
-          : invalidToken(token)
-      )
+      results: read.tokens.map((token) => {
+        if (!isUsableToken(token)) {
+          return invalidToken(token)
+        }
+        const result = delivered.at(next)
+        next += 1
+        return result as PushSendResult['results'][number]
+      })
     }
     progress.stage = allFailed(answer.results) ? 'failed' : 'accepted'
     if (usable.length === 0) {

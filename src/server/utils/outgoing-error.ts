@@ -67,9 +67,10 @@ function libraryText(
   try {
     const { code } = error
     // A code that is not in the catalog is no library error: the destructuring throws and nothing is kept.
-    const { message: own } = Object.values(NOTIFICATION_ERROR_DEFINITIONS).find(
+    const definition = Object.values(NOTIFICATION_ERROR_DEFINITIONS).find(
       (entry) => entry.code === code
-    ) as NotificationErrorDefinition
+    )
+    const { message: own } = definition as NotificationErrorDefinition
     const body = (error.getResponse() as { error: { message: string; details?: unknown } }).error
     return {
       catalog: `${code} ${own}`,
