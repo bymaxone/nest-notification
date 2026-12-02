@@ -7,7 +7,8 @@
 import { VALID_CODE_TYPES } from './default-options'
 
 describe('VALID_CODE_TYPES', () => {
-  // The accepted code types, in order: a dropped, renamed or added one changes what a consumer may configure.
+  // The accepted code types, in order: a dropped, renamed or added one changes what a consumer
+  // may configure.
   it('should be exactly the three code types', () => {
     expect(VALID_CODE_TYPES).toStrictEqual(['numeric', 'alpha', 'alphanumeric'])
   })

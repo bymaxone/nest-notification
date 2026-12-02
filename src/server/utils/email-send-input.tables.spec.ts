@@ -1,6 +1,7 @@
 /**
- * @fileoverview Pins `TAG_KEYS` and `ATTACHMENT_KEYS` by exact value. A mutation run does not change
- * a member of an `as const` list, so only an assertion on the whole value keeps each entry in place.
+ * @fileoverview Pins `TAG_KEYS` and `ATTACHMENT_KEYS` by exact value. A mutation run does not
+ * change a member of an `as const` list, so only an assertion on the whole value keeps each
+ * entry in place.
  * @layer server
  */
 

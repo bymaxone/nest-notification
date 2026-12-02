@@ -13,7 +13,8 @@ import {
 } from './constants'
 
 describe('observability constants tables', () => {
-  // The metric names are the names a dashboard queries; a renamed or dropped one breaks it silently.
+  // The metric names are the names a dashboard queries; a renamed or dropped one breaks it
+  // silently.
   it('should name exactly the three published metrics', () => {
     expect(NOTIFICATION_METRIC_NAMES).toStrictEqual({
       messages: 'bymax_notification_messages_total',

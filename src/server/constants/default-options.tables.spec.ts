@@ -8,10 +8,19 @@
 import {
   DEFAULT_AUDIT_OPTIONS,
   DEFAULT_EMAIL_OPTIONS,
+  DEFAULT_GLOBAL_OPTIONS,
   DEFAULT_OTP_OPTIONS
 } from './default-options.constants'
 
 describe('default option tables', () => {
+  // The global defaults: the Redis namespace and the locale a module falls back to.
+  it('should hold exactly the global defaults', () => {
+    expect(DEFAULT_GLOBAL_OPTIONS).toStrictEqual({
+      redisNamespace: 'notification',
+      defaultLocale: 'en'
+    })
+  })
+
   // Every default the OTP channel falls back to, with no extra key.
   it('should hold exactly the OTP defaults', () => {
     expect(DEFAULT_OTP_OPTIONS).toStrictEqual({

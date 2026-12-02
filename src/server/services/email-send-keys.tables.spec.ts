@@ -1,6 +1,7 @@
 /**
- * @fileoverview Pins `SEND_KEYS` and `TEMPLATE_KEYS` by exact value. A mutation run does not change
- * a member of an `as const` list, so only an assertion on the whole value keeps each entry in place.
+ * @fileoverview Pins `SEND_KEYS` and `TEMPLATE_KEYS` by exact value. A mutation run does not
+ * change a member of an `as const` list, so only an assertion on the whole value keeps each
+ * entry in place.
  * @layer server
  */
 

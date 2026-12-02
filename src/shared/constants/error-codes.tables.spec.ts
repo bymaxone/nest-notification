@@ -8,7 +8,8 @@
 import { NOTIFICATION_ERROR_CODES } from './error-codes'
 
 describe('NOTIFICATION_ERROR_CODES', () => {
-  // The whole table, entry by entry and with no extra key: a removed, renamed or added code fails it.
+  // The whole table, entry by entry and with no extra key: a removed, renamed or added code
+  // fails it.
   it('should be exactly the published codes', () => {
     expect(NOTIFICATION_ERROR_CODES).toStrictEqual({
       EMAIL_PROVIDER_NOT_CONFIGURED: 'notification.email_provider_not_configured',
