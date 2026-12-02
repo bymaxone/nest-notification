@@ -21,7 +21,7 @@ const apply = Reflect.apply
 export const HASH_PROTOTYPE: object = Object.getPrototypeOf(hashOf('sha256'))
 
 /** The prototype of what `createHmac` returns, the holder of its `update` and `digest`. */
-export const HMAC_PROTOTYPE: object = Object.getPrototypeOf(keyedHash('sha256', 'k'))
+export const HMAC_PROTOTYPE: object = Object.getPrototypeOf(keyedHash('sha256', new Uint8Array()))
 
 type Method = (...args: unknown[]) => unknown
 type Digest = (...args: unknown[]) => string
