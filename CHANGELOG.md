@@ -11,6 +11,17 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.5.17] - 2026-12-02
+
+### Changed
+
+- **Internal: logic that sat inside a type assertion moved out of it.** Stryker does not mutate
+  an expression wrapped in an assertion, so that logic was never exercised by a mutant. Copies of a caller's input
+  now go through an internal `copyFields`, typed by the fields they name, instead of a cast of `copyByName`'s result.
+  The public API, the exported types, `code`, `details` and every response are unchanged; the compiled `dist/`
+  differs from 1.5.16 only by that restructuring. The full mutation run on this version scores 100%, with 0
+  survivors and 0 uncovered mutants.
+
 ## [1.5.16] - 2026-12-01
 
 ### Fixed
@@ -2337,7 +2348,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.16...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.17...HEAD
+[1.5.17]: https://github.com/bymaxone/nest-notification/compare/v1.5.16...v1.5.17
 [1.5.16]: https://github.com/bymaxone/nest-notification/compare/v1.5.15...v1.5.16
 [1.5.15]: https://github.com/bymaxone/nest-notification/compare/v1.5.14...v1.5.15
 [1.5.14]: https://github.com/bymaxone/nest-notification/compare/v1.5.13...v1.5.14
