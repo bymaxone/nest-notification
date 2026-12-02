@@ -24,7 +24,7 @@ import { checkConfigured, checkStoreResult } from './store-results'
 const apply = Reflect.apply
 
 /** The operations of an `IOtpStorage` that return a promise, required and optional alike. */
-const OPERATIONS = [
+export const OPERATIONS = [
   'set',
   'get',
   'consumeAttempt',

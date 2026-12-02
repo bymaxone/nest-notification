@@ -45,7 +45,7 @@ export const PUSH_KEYS = [
 export type UnlistedPushKey = Exclude<keyof PushSendOptions, (typeof PUSH_KEYS)[number]>
 
 /** The text fields that are optional, in the order they are checked. */
-const OPTIONAL_TEXT = [
+export const OPTIONAL_TEXT = [
   'imageUrl',
   'sound',
   'channelId',
@@ -189,12 +189,12 @@ function readOptional(owner: string, copy: Record<string, unknown>): Record<stri
   if (copy.data !== undefined) {
     message.data = readData(owner, copy.data)
   }
-  for (const label of ['badge', 'ttlSeconds'] as const) {
+  for (const label of ['badge', 'ttlSeconds']) {
     if (Reflect.get(copy, label) !== undefined) {
       Reflect.set(message, label, readCount(owner, label, Reflect.get(copy, label)))
     }
   }
-  for (const label of ['mutableContent', 'contentAvailable'] as const) {
+  for (const label of ['mutableContent', 'contentAvailable']) {
     if (Reflect.get(copy, label) !== undefined) {
       Reflect.set(message, label, readFlag(owner, label, Reflect.get(copy, label)))
     }

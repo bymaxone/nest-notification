@@ -55,7 +55,7 @@ export interface FcmPushProviderOptions {
   fetch?: FcmFetch
 }
 
-const FCM_OPTION_KEYS = [
+export const FCM_OPTION_KEYS = [
   'projectId',
   'clientEmail',
   'privateKey',

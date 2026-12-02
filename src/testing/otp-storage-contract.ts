@@ -105,11 +105,11 @@ function makeEntry(ttlMs: number, maxAttempts = 3, code: string = ANY_CODE): Otp
 
 /** Removes every key a case may have written, whether or not it threw. */
 async function cleanUp(storage: IOtpStorage, scope: ContractScope): Promise<void> {
-  const keys = [
+  const keys: readonly (readonly [string, string])[] = [
     [scope.tenantA, scope.purpose],
     [scope.tenantA, scope.otherPurpose],
     [scope.tenantB, scope.purpose]
-  ] as const
+  ]
   for (const [tenant, purpose] of keys) {
     await storage.delete(tenant, scope.recipient, purpose)
     await storage.clearCooldown(tenant, scope.recipient, purpose)
@@ -571,7 +571,7 @@ function cooldownKeyBoundaryCase({ scope, withStorage }: ContractContext): OtpSt
 }
 
 /** Every obligation this contract executes, in the order it reports them. */
-const CASE_BUILDERS = [
+export const CASE_BUILDERS = [
   roundTripCase,
   absentCase,
   tenantScopeCase,

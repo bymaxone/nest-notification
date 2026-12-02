@@ -61,7 +61,7 @@ export interface ApnsPushProviderOptions {
   connect?: ApnsConnect
 }
 
-const APNS_OPTION_KEYS = [
+export const APNS_OPTION_KEYS = [
   'teamId',
   'keyId',
   'privateKey',
@@ -73,7 +73,7 @@ const APNS_OPTION_KEYS = [
 ] as const satisfies readonly (keyof ApnsPushProviderOptions)[]
 
 const OWNER = 'ApnsPushProvider'
-const HOSTS = {
+export const HOSTS = {
   production: 'https://api.push.apple.com',
   sandbox: 'https://api.sandbox.push.apple.com'
 } as const

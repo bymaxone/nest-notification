@@ -26,7 +26,7 @@ import {
   isPlainOrClassInstance,
   namesOf,
   nullProto,
-  readName,
+  readTyped,
   readOptionKeys
 } from '../utils/read-options'
 
@@ -34,7 +34,7 @@ import {
 type DefaultTag = NonNullable<EmailChannelOptions['defaultTags']>[number]
 
 /** Every key of the options the module takes. */
-const MODULE_KEYS = [
+export const MODULE_KEYS = [
   'global',
   'email',
   'otp',
@@ -44,22 +44,22 @@ const MODULE_KEYS = [
 ] as const satisfies readonly (keyof BymaxNotificationModuleOptions)[]
 
 /** The group whose omission turns the audit trail off: a `null` is refused, not read as omitted. */
-const MODULE_WEAKER_WHEN_UNSET = [
+export const MODULE_WEAKER_WHEN_UNSET = [
   'audit'
 ] as const satisfies readonly (keyof BymaxNotificationModuleOptions)[]
 
 /** Every key of a default tag. */
-const TAG_KEYS = ['name', 'value'] as const satisfies readonly (keyof DefaultTag)[]
+export const TAG_KEYS = ['name', 'value'] as const satisfies readonly (keyof DefaultTag)[]
 
 /** Every key of the `global` section. */
-const GLOBAL_KEYS = [
+export const GLOBAL_KEYS = [
   'redisNamespace',
   'defaultLocale',
   'tenantIdResolver'
 ] as const satisfies readonly (keyof GlobalOptions)[]
 
 /** Every key of the `email` section. */
-const EMAIL_KEYS = [
+export const EMAIL_KEYS = [
   'provider',
   'defaultFrom',
   'defaultFromName',
@@ -71,13 +71,13 @@ const EMAIL_KEYS = [
 ] as const satisfies readonly (keyof EmailChannelOptions)[]
 
 /** Every key of the `push` section. */
-const PUSH_KEYS = [
+export const PUSH_KEYS = [
   'provider',
   'defaultTtlSeconds'
 ] as const satisfies readonly (keyof PushChannelOptions)[]
 
 /** Every key of the `otp` section. */
-const OTP_KEYS = [
+export const OTP_KEYS = [
   'storage',
   'defaultLength',
   'defaultCodeType',
@@ -91,7 +91,7 @@ const OTP_KEYS = [
 ] as const satisfies readonly (keyof OtpChannelOptions)[]
 
 /** Options whose default is the weaker posture (no key, non-strict, not consumed): a `null` is refused, not defaulted. */
-const WEAKER_WHEN_UNSET = [
+export const WEAKER_WHEN_UNSET = [
   'codeSecret',
   'strictPurposes',
   'consumeOnVerify',
@@ -99,18 +99,18 @@ const WEAKER_WHEN_UNSET = [
 ] as const satisfies readonly (keyof OtpChannelOptions)[]
 
 /** The same for the global section: no tenant resolver means the payload's tenant is trusted. */
-const GLOBAL_WEAKER_WHEN_UNSET = [
+export const GLOBAL_WEAKER_WHEN_UNSET = [
   'tenantIdResolver'
 ] as const satisfies readonly (keyof GlobalOptions)[]
 
 /** The same for the audit section: errors not swallowed, and recipients masked. */
-const AUDIT_WEAKER_WHEN_UNSET = [
+export const AUDIT_WEAKER_WHEN_UNSET = [
   'swallowErrors',
   'maskRecipient'
 ] as const satisfies readonly (keyof AuditOptions)[]
 
 /** Every key of a `perPurpose` entry. */
-const PURPOSE_KEYS = [
+export const PURPOSE_KEYS = [
   'length',
   'codeType',
   'ttlSeconds',
@@ -119,7 +119,7 @@ const PURPOSE_KEYS = [
 ] as const satisfies readonly (keyof OtpPurposeConfig)[]
 
 /** Every key of the `audit` section. */
-const AUDIT_KEYS = [
+export const AUDIT_KEYS = [
   'repository',
   'swallowErrors',
   'maskRecipient'
@@ -139,13 +139,10 @@ function readPerPurpose<T>(perPurpose: T): T {
       '[BymaxNotificationModule] options.otp.perPurpose must be a plain object or a class instance, got a built-in'
     )
   }
-  const entries = namesOf(perPurpose).map(
-    (key) =>
-      [
-        key,
-        readOptionKeys(readName(perPurpose, key) as Partial<OtpPurposeConfig>, PURPOSE_KEYS)
-      ] as const
-  )
+  const entries = namesOf(perPurpose).map((key): readonly [string, Partial<OtpPurposeConfig>] => [
+    key,
+    readOptionKeys(readTyped<Partial<OtpPurposeConfig>>(perPurpose, key), PURPOSE_KEYS)
+  ])
   return nullProto(Object.fromEntries(entries) as object) as T
 }
 

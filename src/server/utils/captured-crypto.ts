@@ -18,17 +18,18 @@ const keyedHash = createHmac
 const apply = Reflect.apply
 
 /** The prototype of what `createHash` returns, the holder of its `update` and `digest`. */
-export const HASH_PROTOTYPE: object = Object.getPrototypeOf(hashOf('sha256')) as object
+export const HASH_PROTOTYPE: object = Object.getPrototypeOf(hashOf('sha256'))
 
 /** The prototype of what `createHmac` returns, the holder of its `update` and `digest`. */
-export const HMAC_PROTOTYPE: object = Object.getPrototypeOf(keyedHash('sha256', 'k')) as object
+export const HMAC_PROTOTYPE: object = Object.getPrototypeOf(keyedHash('sha256', 'k'))
 
 type Method = (...args: unknown[]) => unknown
+type Digest = (...args: unknown[]) => string
 
 const hashUpdate = (HASH_PROTOTYPE as Record<string, Method>).update as Method
-const hashDigest = (HASH_PROTOTYPE as Record<string, Method>).digest as Method
+const hashDigest = (HASH_PROTOTYPE as Record<string, Digest>).digest as Digest
 const hmacUpdate = (HMAC_PROTOTYPE as Record<string, Method>).update as Method
-const hmacDigest = (HMAC_PROTOTYPE as Record<string, Method>).digest as Method
+const hmacDigest = (HMAC_PROTOTYPE as Record<string, Digest>).digest as Digest
 
 /**
  * SHA-256 of one value.
@@ -39,7 +40,8 @@ const hmacDigest = (HMAC_PROTOTYPE as Record<string, Method>).digest as Method
 export function sha256Hex(value: string): string {
   const hash = hashOf('sha256')
   apply(hashUpdate, hash, [value])
-  return apply(hashDigest, hash, ['hex']) as string
+  const hex: string = apply(hashDigest, hash, ['hex'])
+  return hex
 }
 
 /**
@@ -54,5 +56,6 @@ export function hmacSha256Hex(key: Buffer, first: string, second: string): strin
   const hmac = keyedHash('sha256', key)
   apply(hmacUpdate, hmac, [first])
   apply(hmacUpdate, hmac, [second])
-  return apply(hmacDigest, hmac, ['hex']) as string
+  const hex: string = apply(hmacDigest, hmac, ['hex'])
+  return hex
 }

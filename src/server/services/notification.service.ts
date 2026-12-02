@@ -67,8 +67,8 @@ export interface OtpDispatchPayload {
 export type PushDispatchPayload = Omit<PushSendInput, 'tenantId'>
 
 /** The fields of a dispatch request and of an OTP payload, read by name so the root prototype is never asked. */
-const DISPATCH_KEYS = ['channel', 'tenantId', 'payload'] as const
-const OTP_PAYLOAD_KEYS = [
+export const DISPATCH_KEYS = ['channel', 'tenantId', 'payload'] as const
+export const OTP_PAYLOAD_KEYS = [
   'action',
   'recipient',
   'purpose',
@@ -136,15 +136,15 @@ export class NotificationService implements OnModuleInit {
     }
     if (channel === 'email') {
       const messageId = await own(this.dispatchEmail(tenantId, payload), 'NotificationService')
-      return accepted({ channel: 'email' as const, messageId })
+      return accepted({ channel: 'email', messageId })
     }
     if (channel === 'push') {
       const result = await own(this.dispatchPush(tenantId, payload), 'NotificationService')
-      const answer = { channel: 'push' as const, result }
+      const answer: DispatchResult = { channel: 'push', result }
       return isAccepted(result) ? accepted(answer) : answer
     }
     const result = await own(this.dispatchOtp(tenantId, payload), 'NotificationService')
-    const answer = { channel: 'otp' as const, result }
+    const answer: DispatchResult = { channel: 'otp', result }
     return isAccepted(result) ? accepted(answer) : answer
   }
 

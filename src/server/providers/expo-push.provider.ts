@@ -54,7 +54,7 @@ export interface ExpoPushProviderOptions {
   fetch?: ExpoFetch
 }
 
-const EXPO_OPTION_KEYS = [
+export const EXPO_OPTION_KEYS = [
   'accessToken',
   'timeoutMs',
   'fetch'

@@ -57,6 +57,18 @@ export function readName(source: object, key: string | number): unknown {
   return undefined
 }
 
+/**
+ * {@link readName} for a value the caller has already decided the type of: the read is the same,
+ * and `T` is the caller's claim about what the host stored, not a check.
+ *
+ * @param source - The object the host gave.
+ * @param key - The property name or index.
+ * @returns The value as `T`, or `undefined` when there is none below the root.
+ */
+export function readTyped<T>(source: object, key: string | number): T {
+  return readName(source, key) as T
+}
+
 // Taken at load: a replacement made later cannot decide what the copy holds.
 const assignTo = Object.assign
 const createBare = Object.create
@@ -109,7 +121,7 @@ export function readOptionKeys<T>(
     return source
   }
   const entries = keys
-    .map((key) => [key, readName(source, key)] as const)
+    .map((key): readonly [keyof T & string, unknown] => [key, readName(source, key)])
     .filter(([key, value]) => value !== undefined && (value !== null || refuseNull.includes(key)))
   return nullProto(Object.fromEntries(entries) as object) as T
 }

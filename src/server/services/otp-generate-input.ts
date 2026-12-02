@@ -18,7 +18,7 @@ import type {
 } from './otp.service'
 
 /** Every field of {@link OtpGenerateInput}, read by name. */
-const GENERATE_KEYS = [
+export const GENERATE_KEYS = [
   'tenantId',
   'recipient',
   'purpose',
@@ -46,7 +46,7 @@ export function readGenerateInput(input: OtpGenerateInput): OtpGenerateInput {
 }
 
 /** Every field of {@link OtpVerifyInput}, read by name. */
-const VERIFY_KEYS = [
+export const VERIFY_KEYS = [
   'tenantId',
   'recipient',
   'purpose',
@@ -75,7 +75,7 @@ export function readVerifyInput(input: OtpVerifyInput): OtpVerifyInput {
 }
 
 /** Every field of {@link OtpConsumeInput} and of {@link OtpStatusInput}, read by name. */
-const REF_KEYS = [
+export const REF_KEYS = [
   'tenantId',
   'recipient',
   'purpose',

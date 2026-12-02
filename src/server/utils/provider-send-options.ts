@@ -15,7 +15,7 @@ import { ATTACHMENT_KEYS, TAG_KEYS } from './email-send-input'
 const assignTo = Object.assign
 
 /** Every field of {@link EmailSendOptions}, by name. */
-const SEND_OPTION_KEYS = [
+export const SEND_OPTION_KEYS = [
   'to',
   'from',
   'fromName',
