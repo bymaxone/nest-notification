@@ -66,8 +66,9 @@ export interface OtpDispatchPayload {
 /** Push dispatch payload — the tokens and the message; the tenant is the request's. */
 export type PushDispatchPayload = Omit<PushSendInput, 'tenantId'>
 
-/** The fields of a dispatch request and of an OTP payload, read by name so the root prototype is never asked. */
+/** The fields of a dispatch request, read by name so the root prototype is never asked. */
 export const DISPATCH_KEYS = ['channel', 'tenantId', 'payload'] as const
+/** The fields of an OTP payload, read by name so the root prototype is never asked. */
 export const OTP_PAYLOAD_KEYS = [
   'action',
   'recipient',

@@ -55,6 +55,7 @@ export interface FcmPushProviderOptions {
   fetch?: FcmFetch
 }
 
+/** The option names the FCM provider reads, each by name so the root prototype is never asked. */
 export const FCM_OPTION_KEYS = [
   'projectId',
   'clientEmail',

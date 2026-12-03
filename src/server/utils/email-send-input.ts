@@ -19,8 +19,9 @@ const isObject = (entry: unknown): entry is object => typeof entry === 'object' 
 
 type EmailTag = NonNullable<EmailSendOptions['tags']>[number]
 
-/** Every field of a tag and of an attachment, read by name. */
+/** Every field of a tag, read by name. */
 export const TAG_KEYS = ['name', 'value'] as const satisfies readonly (keyof EmailTag)[]
+/** Every field of an attachment, read by name. */
 export const ATTACHMENT_KEYS = [
   'filename',
   'content',
