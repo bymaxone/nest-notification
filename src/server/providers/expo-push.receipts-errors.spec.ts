@@ -12,7 +12,9 @@ function answering(body: unknown): ExpoFetch {
 }
 
 /** Awaits a call that must reject and hands back the error it rejected with. */
-async function failureOf(pending: Promise<unknown>): Promise<Error & { code?: string }> {
+async function failureOf(
+  pending: Promise<unknown>
+): Promise<Error & { code?: string; reason?: string }> {
   try {
     await pending
   } catch (error) {
@@ -35,6 +37,7 @@ describe('ExpoPushProvider.fetchReceipts, an answer with no data map', () => {
       const failure = await failureOf(new ExpoPushProvider({ fetch }).fetchReceipts(['A']))
       /* Assert */
       expect(failure.message).toBe(`ExpoPushProvider: the push was not sent (${reason})`)
+      expect(failure.reason).toBe(reason)
       expect(failure.code).toBe(errorCode)
     }
   )

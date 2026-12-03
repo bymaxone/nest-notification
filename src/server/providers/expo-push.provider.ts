@@ -15,7 +15,7 @@
 
 import { Injectable } from '@nestjs/common'
 
-import type { PushReceiptResult } from '../../shared/types/push.types'
+import type { PushFailureReason, PushReceiptResult } from '../../shared/types/push.types'
 import type {
   IPushProvider,
   PushSendOptions,
@@ -72,11 +72,14 @@ function isHeaderToken(value: unknown): value is string {
 /** An error that names a reason and nothing the service said; `code` lets the 503 mapping see a retryable refusal. */
 class ExpoPushError extends Error {
   readonly code: string | undefined
+  /** The closed reason, so the service can name it in its log line without reading the message. */
+  readonly reason: PushFailureReason
 
   constructor(failure: ExpoFailure) {
     super(`${OWNER}: the push was not sent (${failure.reason})`)
     this.name = 'ExpoPushError'
     this.code = failure.retryable ? 'EUNAVAILABLE' : undefined
+    this.reason = failure.reason
   }
 }
 

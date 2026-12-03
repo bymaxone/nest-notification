@@ -41,6 +41,7 @@ import { readHostName } from '../utils/host-name'
 import { isLibraryError } from '../utils/is-library-error'
 import { reportSend, runInSpan } from '../utils/observe'
 import { rethrowRefusal } from '../utils/provider-refusal'
+import { failsTheSend, logPushFailure, reasonOfError } from '../utils/push-failure-log'
 import { isUsableToken, readIdList, readPush } from '../utils/push-send-input'
 import { assertStandardRealmRoot, checkedAwait, own, ownChecked } from '../utils/realm-root'
 import { assertIdentifies } from '../utils/tenant-scope'
@@ -124,8 +125,10 @@ function isAnswerFor(answer: unknown, tokens: readonly string[]): answer is Push
 /** Push notification service. */
 @Injectable()
 export class PushService {
+  private readonly logger = new Logger(PushService.name)
+
   /** @internal */
-  private readonly auditWarning = new AuditWriteWarning(new Logger(PushService.name), 'push')
+  private readonly auditWarning = new AuditWriteWarning(this.logger, 'push')
 
   /**
    * @param options - The resolved, frozen module options.
@@ -289,6 +292,9 @@ export class PushService {
       })
     }
     progress.stage = allFailed(answer.results) ? 'failed' : 'accepted'
+    if (usable.length > 0) {
+      this.warnAnswered(delivered)
+    }
     if (usable.length === 0) {
       await own(this.audit(this.auditEntry(scope, answer)), OWNER)
       assertStandardRealmRoot(OWNER)
@@ -318,8 +324,44 @@ export class PushService {
       rethrowRefusal(error, OWNER)
       progress.stage = 'failed'
       await own(this.auditFailure(scope), OWNER)
+      this.warnThrown([send.tokens].flat().length, error)
       throw this.failure(error)
     }
+  }
+
+  /** Writes the warning of a send the provider threw for: nothing was sent, so every token failed. */
+  private warnThrown(sent: number, error: unknown): void {
+    logPushFailure(this.logger, {
+      provider: this.providerName(),
+      reasons: [reasonOfError(error)],
+      retryable: isUnavailableProviderError(error),
+      tokens: sent,
+      failed: sent,
+      answered: false
+    })
+  }
+
+  /**
+   * Writes the warning of a send the provider answered when every token failed and not only for a
+   * reason of its own: such an answer is a result, not a throw, so nothing else would name it. One
+   * line for the send, never one per token.
+   */
+  private warnAnswered(results: readonly unknown[]): void {
+    const failed = results.filter((result) =>
+      hasFailed(result as PushSendResult['results'][number])
+    )
+    const reasons = failed.map((result) => Reflect.get(Object(result), 'reason'))
+    if (!failsTheSend(reasons, results.length)) {
+      return
+    }
+    logPushFailure(this.logger, {
+      provider: this.providerName(),
+      reasons,
+      retryable: failed.every((result) => Reflect.get(Object(result), 'retryable') === true),
+      tokens: results.length,
+      failed: failed.length,
+      answered: true
+    })
   }
 
   /** Audits a failed provider call; the provider's own text appears nowhere in the entry. */
