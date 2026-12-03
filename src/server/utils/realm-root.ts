@@ -162,8 +162,8 @@ const NATIVE_PROMISE_PROTOTYPE = Object.getPrototypeOf(ASYNC_RESULT) as {
 const PROMISE_CONSTRUCTOR = intrinsicPromise() as object
 
 /** The members of the intrinsics that hold the next-methods of the iterators of arrays, strings, sets and maps. */
-const ARRAY_ITERATOR: object = Object.getPrototypeOf(Array()[Symbol.iterator]())
-const STRING_ITERATOR: object = Object.getPrototypeOf(String()[Symbol.iterator]())
+const ARRAY_ITERATOR: object = Object.getPrototypeOf(KEYS[Symbol.iterator]())
+const STRING_ITERATOR: object = Object.getPrototypeOf((nth(KEYS, 0) as string)[Symbol.iterator]())
 const SET_ITERATOR: object = Object.getPrototypeOf(new Set()[Symbol.iterator]())
 const MAP_ITERATOR: object = Object.getPrototypeOf(new Map()[Symbol.iterator]())
 
