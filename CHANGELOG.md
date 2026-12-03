@@ -19,12 +19,12 @@ the entries that carry one, is the compatibility contract — read it, not the n
   failed answered the caller `PUSH_SEND_FAILED` with the provider's name and `retryable` and left the operator no
   reason, so an expired credential read as a 502 and nothing else. `PushService` now writes one line per send, for
   every provider (the Expo, FCM and APNs adapters and a provider of your own), in two cases: the provider threw, so
-  nothing was sent, and the provider answered with every token failed for a reason that is not the token's own
-  (`credentials`, `rate_limited`, `provider_unavailable`, `unknown`). A batch that fails only for `token_unregistered`,
-  `token_invalid` or `message_too_big` writes no line: those are results for the host to act on.
+  nothing was sent, and the provider answered with every token failed and at least one for a reason that is not the
+  token's own. A batch that fails only for reasons of a token's own writes no line: those are results for the host to
+  act on.
   The line carries closed values and counts only: `provider`, `reason` (a `PushFailureReason`, or `mixed`),
   `retryable`, `tokens`, `failed` and `answered`. It carries no device token, title, body, data, credential or
-  provider text, and no `err`. The three adapters' thrown errors now also carry a `reason` property with the same
+  provider text, and no `err`. The built-in adapters' thrown errors now also carry a `reason` property with the same
   closed value their message names; no message, `code`, response body or HTTP status changes.
 - **`logEvent` takes optional closed `fields`** (internal), written before `err`, `event` and `message`.
 
