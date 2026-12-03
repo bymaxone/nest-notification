@@ -54,7 +54,8 @@ export interface ExpoPushProviderOptions {
   fetch?: ExpoFetch
 }
 
-const EXPO_OPTION_KEYS = [
+/** The option names the Expo provider reads, each by name so the root prototype is never asked. */
+export const EXPO_OPTION_KEYS = [
   'accessToken',
   'timeoutMs',
   'fetch'

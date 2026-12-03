@@ -54,8 +54,7 @@ function fieldOf(holder: object, name: PropertyKey, field: 'value' | 'get'): unk
  * this module loaded would otherwise become the baseline `promisesIntact` compares with.
  */
 function loadedConstructor(): unknown {
-  const slot = fieldOf(NATIVE_PROTOTYPE, 'constructor', 'value') as
-    { prototype: unknown } | undefined
+  const slot: unknown = fieldOf(NATIVE_PROTOTYPE, 'constructor', 'value')
   if (
     typeof slot !== 'function' ||
     isProxy(slot) ||

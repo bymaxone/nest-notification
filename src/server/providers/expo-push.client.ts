@@ -67,9 +67,8 @@ function parse(text: string): unknown {
 
 /** Builds the failure of an answer that was not a success, or that carries an `errors` list instead of data. */
 export function refused(status: number, body: unknown): ExpoRefusal {
-  const first: unknown = Array.isArray(field(body, 'errors'))
-    ? (field(body, 'errors') as unknown[])[0]
-    : undefined
+  const errors = field(body, 'errors')
+  const first: unknown = Array.isArray(errors) ? errors[0] : undefined
   const code = field(first, 'code')
   const failure = classifyRequestFailure(status, code)
   return code === MIXED_PROJECTS_CODE

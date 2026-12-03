@@ -19,7 +19,7 @@ import type {
   RenderedEmail
 } from '../interfaces/email-template-renderer.interface'
 import { copyByName } from '../utils/bounded-list'
-import { nullProto, readName } from '../utils/read-options'
+import { nullProto, readName, readTyped } from '../utils/read-options'
 
 /** A raw template: subject + html (+ optional text) with `{{var}}` placeholders. */
 export interface TemplateDefinition {
@@ -56,6 +56,11 @@ function copyTemplate(template: unknown): unknown {
     : template
 }
 
+/** The copy as the type the host declared: what it holds is checked where it is used, not here. */
+function claimTemplate(copy: unknown): TemplateDefinition {
+  return copy as TemplateDefinition
+}
+
 /**
  * Default renderer based on `{{var}}` interpolation with html-only escaping.
  *
@@ -90,21 +95,23 @@ export class DefaultTemplateRenderer implements IEmailTemplateRenderer {
   constructor(options: DefaultTemplateRendererOptions = {}) {
     // Every option and every field of a template is read by name, so a key planted on the realm root
     // (a `templates` of its own, a `text` for every template) is not taken for the host's.
-    const templates = readName(options, 'templates') as DefaultTemplateRendererOptions['templates']
+    const templates = readTyped<DefaultTemplateRendererOptions['templates']>(options, 'templates')
     const entries = Object.entries(templates ?? {}).map(
-      ([key, template]) => [key, copyTemplate(template) as TemplateDefinition] as const
+      ([key, template]): readonly [string, TemplateDefinition] => [
+        key,
+        claimTemplate(copyTemplate(template))
+      ]
     )
     for (const [key, template] of entries) {
       this.assertValidTemplate(key, template)
     }
     this.templates = new Map(entries)
     this.fallbackLocales =
-      (readName(options, 'fallbackLocales') as readonly string[] | undefined) ??
+      readTyped<readonly string[] | undefined>(options, 'fallbackLocales') ??
       DEFAULT_FALLBACK_LOCALES
     this.onMissingVar =
-      (readName(options, 'onMissingVar') as MissingVariableMode | undefined) ?? 'empty'
-    this.enableNestedPaths =
-      (readName(options, 'enableNestedPaths') as boolean | undefined) ?? false
+      readTyped<MissingVariableMode | undefined>(options, 'onMissingVar') ?? 'empty'
+    this.enableNestedPaths = readTyped<boolean | undefined>(options, 'enableNestedPaths') ?? false
   }
 
   /**

@@ -65,7 +65,7 @@ export const STANDARD_ROOT_KEYS: ReadonlySet<string> = new Set(
  * `Object.defineProperty` cannot turn the flag back on, and a root that lost it is hardened, which is
  * not a difference this check reports.
  */
-const DESCRIPTOR_FIELDS = ['value', 'get', 'set', 'writable', 'enumerable'] as const
+export const DESCRIPTOR_FIELDS = ['value', 'get', 'set', 'writable', 'enumerable'] as const
 
 /** The position of the flag that freezing the root turns off, in {@link DESCRIPTOR_FIELDS}. */
 const WRITABLE = 3
@@ -162,10 +162,10 @@ const NATIVE_PROMISE_PROTOTYPE = Object.getPrototypeOf(ASYNC_RESULT) as {
 const PROMISE_CONSTRUCTOR = intrinsicPromise() as object
 
 /** The members of the intrinsics that hold the next-methods of the iterators of arrays, strings, sets and maps. */
-const ARRAY_ITERATOR = Object.getPrototypeOf([][Symbol.iterator]()) as object
-const STRING_ITERATOR = Object.getPrototypeOf(''[Symbol.iterator]()) as object
-const SET_ITERATOR = Object.getPrototypeOf(new Set()[Symbol.iterator]()) as object
-const MAP_ITERATOR = Object.getPrototypeOf(new Map()[Symbol.iterator]()) as object
+const ARRAY_ITERATOR: object = Object.getPrototypeOf(KEYS[Symbol.iterator]())
+const STRING_ITERATOR: object = Object.getPrototypeOf((nth(KEYS, 0) as string)[Symbol.iterator]())
+const SET_ITERATOR: object = Object.getPrototypeOf(new Set()[Symbol.iterator]())
+const MAP_ITERATOR: object = Object.getPrototypeOf(new Map()[Symbol.iterator]())
 
 /**
  * The built-ins the options and the send paths call, by the object that holds them and their names.
@@ -385,7 +385,7 @@ export const BASELINE_MEMBERS: ReadonlyArray<readonly [object, PropertyKey]> = B
   ([holder, names]) =>
     names
       .filter((name) => hasOwn(holder, name) && memberOf(holder, name) !== undefined)
-      .map((name) => [holder, name] as const)
+      .map((name): readonly [object, PropertyKey] => [holder, name])
 )
 
 const MEMBER_HOLDERS: readonly object[] = BASELINE_MEMBERS.map(([holder]) => holder)
@@ -560,11 +560,9 @@ const noop = (): void => undefined
  */
 function intrinsicPromise(): unknown {
   // A data property only: an accessor planted before the load is refused, never called.
-  const slot = readField(
-    descriptorOf(NATIVE_PROMISE_PROTOTYPE, 'constructor') as PropertyDescriptor,
-    'value'
-  ) as { prototype: unknown } | undefined
-  if (!isNative(slot) || slot?.prototype !== NATIVE_PROMISE_PROTOTYPE) {
+  const found = descriptorOf(NATIVE_PROMISE_PROTOTYPE, 'constructor')
+  const slot: unknown = readField(found as PropertyDescriptor, 'value')
+  if (!isNative(slot) || (slot as { prototype: unknown }).prototype !== NATIVE_PROMISE_PROTOTYPE) {
     throw new TypeError('Promise.prototype.constructor is not the engine Promise at load')
   }
   return slot

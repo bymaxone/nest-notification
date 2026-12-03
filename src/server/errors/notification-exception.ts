@@ -13,7 +13,7 @@ import { HttpException, HttpStatus } from '@nestjs/common'
 
 import type { NotificationErrorResponse } from '../../shared/types/notification-error.types'
 import { describeError } from '../utils/describe-error'
-import { nullProto, readName } from '../utils/read-options'
+import { nullProto, readName, readTyped } from '../utils/read-options'
 import {
   NOTIFICATION_ERROR_DEFINITION_MAP,
   type NotificationErrorDefinition,
@@ -152,8 +152,8 @@ export class NotificationException extends HttpException {
       typeof optionsOrStatus === 'number' ? { status: optionsOrStatus } : (optionsOrStatus ?? {})
     // Every field is read by name and every object handed on has no prototype: a `status`, a
     // `message` or a `cause` planted on the realm root answers for none of them.
-    const message = readName(options, 'message') as string | undefined
-    const status = readName(options, 'status') as HttpStatus | undefined
+    const message = readTyped<string | undefined>(options, 'message')
+    const status = readTyped<HttpStatus | undefined>(options, 'status')
     const reason = message ?? overrideMessage ?? definition.message
     const body: NotificationErrorResponse = nullProto({
       error: nullProto({

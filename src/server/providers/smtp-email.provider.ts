@@ -206,12 +206,13 @@ export class SmtpEmailProvider implements IEmailProvider, OnModuleDestroy {
     assertStandardRealmRoot('SmtpEmailProvider')
     const own = readSmtpOptions(options)
     assertPort('SmtpEmailProvider', own.port)
-    for (const [name, value] of [
+    const timers: readonly (readonly [string, number | undefined])[] = [
       ['sendTimeoutMs', own.sendTimeoutMs],
       ['connectionTimeout', own.connectionTimeout],
       ['greetingTimeout', own.greetingTimeout],
       ['socketTimeout', own.socketTimeout]
-    ] as const) {
+    ]
+    for (const [name, value] of timers) {
       assertTimerMs('SmtpEmailProvider', name, value)
     }
     this.#pool = readPool(own.pool)
@@ -512,7 +513,7 @@ export class SmtpEmailProvider implements IEmailProvider, OnModuleDestroy {
     if (typeof tls !== 'object' || tls === null) {
       return []
     }
-    const carriers = [readName(tls, 'key'), readName(tls, 'pfx')].flat() as unknown[]
+    const carriers: unknown[] = [readName(tls, 'key'), readName(tls, 'pfx')].flat()
     const found = [
       readName(tls, 'passphrase'),
       ...carriers.map((entry) =>

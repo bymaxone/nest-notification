@@ -93,8 +93,8 @@ export function buildSmtpTransportConfig(
         tls: options.tls,
         connectionTimeoutMs: connectionTimeout
       }),
-      disableFileAccess: true as const,
-      disableUrlAccess: true as const,
+      disableFileAccess: true,
+      disableUrlAccess: true,
       greetingTimeout: options.greetingTimeout ?? DEFAULT_GREETING_TIMEOUT_MS,
       socketTimeout: options.socketTimeout ?? DEFAULT_SOCKET_TIMEOUT_MS,
       ...poolConfig(pool)

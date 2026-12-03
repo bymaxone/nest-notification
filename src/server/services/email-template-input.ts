@@ -3,7 +3,7 @@
  * @layer application
  */
 
-import { nullProto, readName } from '../utils/read-options'
+import { nullProto, readTyped } from '../utils/read-options'
 import type { EmailSendInput, EmailSendTemplateInput } from './email.service'
 
 /** A tag of a message. */
@@ -26,14 +26,14 @@ export function templateSendInput(
 ): EmailSendInput {
   // The renderer's answer is the host's object: its fields are read by name, so one it leaves out is
   // absent and not a key planted on the realm root.
-  const text = readName(rendered, 'text') as string | undefined
+  const text = readTyped<string | undefined>(rendered, 'text')
   // No prototype: the send reads `text`, `cc`, `bcc`, `attachments` and the rest by name off this
   // object, and a field that is not set must be absent, not a key planted on the realm root.
   return nullProto({
     tenantId: input.tenantId,
     to: input.to,
-    subject: readName(rendered, 'subject') as string,
-    html: readName(rendered, 'html') as string,
+    subject: readTyped<string>(rendered, 'subject'),
+    html: readTyped<string>(rendered, 'html'),
     tags,
     ...(text !== undefined ? { text } : {}),
     ...(input.from !== undefined ? { from: input.from } : {}),

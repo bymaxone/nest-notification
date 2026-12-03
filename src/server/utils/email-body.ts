@@ -20,10 +20,11 @@ import { NotificationException } from '../errors/notification-exception'
  * @throws NotificationException `EMAIL_MISSING_BODY` with `details.part` naming the first wrong part.
  */
 export function assertBodyParts(html: unknown, text: unknown): void {
-  for (const [part, value] of [
+  const parts: readonly (readonly [string, unknown])[] = [
     ['html', html],
     ['text', text]
-  ] as const) {
+  ]
+  for (const [part, value] of parts) {
     if (value !== undefined && value !== null && typeof value !== 'string') {
       throw new NotificationException(
         'EMAIL_MISSING_BODY',

@@ -17,7 +17,7 @@ import * as tls from 'node:tls'
 
 import { nullProto } from '../utils/read-options'
 import { assertStandardRealmRoot } from '../utils/realm-root'
-import { GuardedConnection } from './smtp-guarded-connection'
+import { eventTable, GuardedConnection } from './smtp-guarded-connection'
 
 /** What the connection needs, resolved before the transport is built. */
 export interface SmtpSocketPlan {
@@ -64,7 +64,7 @@ function tlsOptions(plan: SmtpSocketPlan): tls.ConnectionOptions {
  * @returns The same socket.
  */
 function seal<T extends net.Socket>(socket: T): T {
-  Object.setPrototypeOf(Reflect.get(socket, '_events') as object, null)
+  Object.setPrototypeOf(eventTable(socket), null)
   return socket
 }
 

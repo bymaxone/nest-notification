@@ -23,6 +23,17 @@ const defer = setImmediate
 type Inner = net.Socket
 
 /**
+ * The table of listeners a stream or socket keeps for its events. Node's emitter creates it with
+ * the stream, so it is there from the first line of a constructor.
+ *
+ * @param holder - A stream or socket that has been constructed.
+ * @returns Its table of listeners.
+ */
+export function eventTable(holder: object): object {
+  return Reflect.get(holder, '_events')
+}
+
+/**
  * A duplex stream over an open socket that refuses to write while `Object.prototype` holds a key
  * that is not standard: the connection is destroyed with the refusal, so the send fails and nothing
  * after it leaves.
@@ -37,7 +48,7 @@ export class GuardedConnection extends Duplex {
     super()
     // No prototype for the table of listeners: Node's emitter reads an event name from it, and a
     // string planted under that name on the realm root would be read and throw on a later tick.
-    Object.setPrototypeOf(Reflect.get(this, '_events') as object, null)
+    Object.setPrototypeOf(eventTable(this), null)
     this.#inner = inner
     inner.on('data', (chunk: Buffer) => {
       if (!this.push(chunk)) {

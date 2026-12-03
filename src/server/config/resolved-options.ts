@@ -150,7 +150,7 @@ function resolveOtp(otp: OtpChannelOptions): ResolvedOtpOptions {
     resendCooldownSeconds: otp.resendCooldownSeconds ?? DEFAULT_OTP_OPTIONS.resendCooldownSeconds
   })
   const entries = Object.entries(otp.perPurpose ?? {}).map(
-    ([purpose, partial]) => [purpose, { ...base, ...partial }] as const
+    ([purpose, partial]): readonly [string, OtpPurposeConfig] => [purpose, { ...base, ...partial }]
   )
   const perPurpose = nullProto(Object.fromEntries(entries))
   const perPurposeMap = new Map<string, OtpPurposeConfig>(entries)

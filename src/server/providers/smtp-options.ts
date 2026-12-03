@@ -13,6 +13,7 @@ import {
   namesOf,
   nullProto,
   readName,
+  readTyped,
   readOptionKeys
 } from '../utils/read-options'
 import {
@@ -54,8 +55,8 @@ function readLimits(
       return undefined
     }
     return [
-      readName(pool, 'maxConnections') as number | undefined,
-      readName(pool, 'maxMessages') as number | undefined
+      readTyped<number | undefined>(pool, 'maxConnections'),
+      readTyped<number | undefined>(pool, 'maxMessages')
     ]
   } catch {
     return undefined
@@ -81,10 +82,11 @@ export function readPool(pool: SmtpPoolOptions | undefined): SmtpPoolOptions | u
     throw new Error('SmtpEmailProvider: pool must be an object')
   }
   const [maxConnections, maxMessages] = limits
-  for (const [name, value] of [
+  const limitsByName: readonly (readonly [string, number | undefined])[] = [
     ['maxConnections', maxConnections],
     ['maxMessages', maxMessages]
-  ] as const) {
+  ]
+  for (const [name, value] of limitsByName) {
     if (value !== undefined && !(Number.isSafeInteger(value) && value >= 1)) {
       throw new Error(
         `SmtpEmailProvider: pool.${name} must be a positive integer of at most ${String(Number.MAX_SAFE_INTEGER)}`

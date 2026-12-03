@@ -19,8 +19,9 @@ const isObject = (entry: unknown): entry is object => typeof entry === 'object' 
 
 type EmailTag = NonNullable<EmailSendOptions['tags']>[number]
 
-/** Every field of a tag and of an attachment, read by name. */
+/** Every field of a tag, read by name. */
 export const TAG_KEYS = ['name', 'value'] as const satisfies readonly (keyof EmailTag)[]
+/** Every field of an attachment, read by name. */
 export const ATTACHMENT_KEYS = [
   'filename',
   'content',
@@ -47,12 +48,10 @@ export type UnlistedEntryKey =
   | Exclude<keyof EmailAttachment, (typeof ATTACHMENT_KEYS)[number]>
 
 /** The prototype getter of a typed array's byte length, which an own property cannot shadow. */
-const TYPED_ARRAY_PROTOTYPE = Object.getPrototypeOf(Uint8Array.prototype) as object
+const TYPED_ARRAY_PROTOTYPE: object = Object.getPrototypeOf(Uint8Array.prototype)
 // Every engine the package supports defines it, as an accessor of %TypedArray%.prototype.
-const BYTE_LENGTH = Object.getOwnPropertyDescriptor(
-  TYPED_ARRAY_PROTOTYPE,
-  'byteLength'
-) as PropertyDescriptor
+const FOUND = Object.getOwnPropertyDescriptor(TYPED_ARRAY_PROTOTYPE, 'byteLength')
+const BYTE_LENGTH = FOUND as PropertyDescriptor
 const byteLengthOf = BYTE_LENGTH.get as (this: Uint8Array) => number
 
 /**

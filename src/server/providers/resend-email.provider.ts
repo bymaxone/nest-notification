@@ -144,7 +144,7 @@ export interface ResendEmailProviderOptions {
  * Every option of {@link ResendEmailProviderOptions}, by name, read by property access so a class
  * that supplies them from the prototype works; the compiler refuses a name that is not an option.
  */
-const RESEND_OPTION_KEYS = [
+export const RESEND_OPTION_KEYS = [
   'apiKey',
   'timeoutMs'
 ] as const satisfies readonly (keyof ResendEmailProviderOptions)[]
