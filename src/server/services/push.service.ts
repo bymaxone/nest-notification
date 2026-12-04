@@ -323,8 +323,8 @@ export class PushService {
     } catch (error) {
       rethrowRefusal(error, OWNER)
       progress.stage = 'failed'
-      await own(this.auditFailure(scope), OWNER)
       this.warnThrown([send.tokens].flat().length, error)
+      await own(this.auditFailure(scope), OWNER)
       throw this.failure(error)
     }
   }

@@ -98,6 +98,20 @@ describe('PushService send failure line', () => {
       ])
     })
 
+    it('should still log when the audit write fails and the host asked to hear of it', async () => {
+      const failing: INotificationLogRepository = {
+        name: 'audit',
+        create: () => Promise.reject(new Error('audit store down'))
+      }
+      const strict = { ...options, audit: { ...options.audit, swallowErrors: false } }
+      const error = Object.assign(new Error('refused'), { reason: 'credentials' })
+
+      await new PushService(strict, throwing(error), failing).send(message).catch(() => undefined)
+
+      expect(mine()).toHaveLength(1)
+      expect(mine()[0]).toMatchObject({ reason: 'credentials', answered: false })
+    })
+
     it('should say a retry can succeed when the provider was unreachable', async () => {
       const error = Object.assign(new Error('down'), {
         reason: 'provider_unavailable',
