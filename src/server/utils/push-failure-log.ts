@@ -25,11 +25,10 @@ const REASONS: ReadonlySet<string> = new Set<PushFailureReason>([
   'unknown'
 ])
 
-/** The reasons that are about one device token: a send that fails only for these says nothing about the provider. */
+/** The reasons that are about one device token (a payload that is too big is about the message, not the token): a send that fails only for these says nothing about the provider. */
 const TOKEN_LEVEL: ReadonlySet<PushFailureReason> = new Set<PushFailureReason>([
   'token_unregistered',
-  'token_invalid',
-  'message_too_big'
+  'token_invalid'
 ])
 
 /** What a failed send tells the operator. */
@@ -44,7 +43,7 @@ export interface PushFailureNotice {
   tokens: number
   /** How many of them failed. */
   failed: number
-  /** `true` when the provider answered per token; `false` when the send threw and nothing was sent. */
+  /** `true` when the provider answered per token; `false` when it threw, or answered in a shape that cannot be matched to the tokens. */
   answered: boolean
 }
 

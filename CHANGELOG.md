@@ -20,7 +20,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
   reason, so an expired credential read as a 502 and nothing else. `PushService` now writes one line per send, for
   every provider (the Expo, FCM and APNs adapters and a provider of your own), in two cases: the provider threw, so
   nothing was sent, and the provider answered with every token failed and at least one for a reason that is not the
-  token's own. A batch that fails only for reasons of a token's own writes no line: those are results for the host to
+  token's own (`token_unregistered` or `token_invalid`; a payload that is too big is about the message, so it does
+  write a line). A batch that fails only for reasons of a token's own writes no line: those are results for the host to
   act on.
   The line carries closed values and counts only: `provider`, `reason` (a `PushFailureReason`, or `mixed`),
   `retryable`, `tokens`, `failed` and `answered`. It carries no device token, title, body, data, credential or

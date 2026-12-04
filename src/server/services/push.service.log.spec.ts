@@ -224,6 +224,12 @@ describe('PushService send failure line', () => {
       expect(mine()).toEqual([])
     })
 
+    it('should write a line when every token failed because the payload is too big', async () => {
+      await send(answering(() => ({ reason: 'message_too_big', retryable: false })))
+
+      expect(mine()[0]).toMatchObject({ reason: 'message_too_big', answered: true })
+    })
+
     it('should write a line for tokens that fail for a mix of token reasons and a provider reason', async () => {
       const reasons: PushFailureReason[] = ['token_unregistered', 'credentials']
       let next = 0
