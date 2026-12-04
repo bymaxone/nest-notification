@@ -292,9 +292,7 @@ export class PushService {
       })
     }
     progress.stage = allFailed(answer.results) ? 'failed' : 'accepted'
-    if (usable.length > 0) {
-      this.warnAnswered(delivered)
-    }
+    this.warnAnswered(delivered)
     if (usable.length === 0) {
       await own(this.audit(this.auditEntry(scope, answer)), OWNER)
       assertStandardRealmRoot(OWNER)

@@ -71,9 +71,7 @@ export function reasonOfError(error: unknown): PushFailureReason {
  */
 export function failsTheSend(reasons: readonly unknown[], tokens: number): boolean {
   return (
-    tokens > 0 &&
-    reasons.length === tokens &&
-    reasons.some((reason) => !TOKEN_LEVEL.has(closedReason(reason)))
+    reasons.length === tokens && reasons.some((reason) => !TOKEN_LEVEL.has(closedReason(reason)))
   )
 }
 
@@ -84,7 +82,7 @@ export function failsTheSend(reasons: readonly unknown[], tokens: number): boole
  * @param notice - What failed.
  */
 export function logPushFailure(logger: Logger, notice: PushFailureNotice): void {
-  const distinct = [...new Set(notice.reasons.map(closedReason))].sort()
+  const distinct = [...new Set(notice.reasons.map(closedReason))]
   const reason = distinct.length === 1 ? (distinct[0] as PushFailureReason) : 'mixed'
   logEvent(
     logger,
