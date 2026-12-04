@@ -329,7 +329,7 @@ export class PushService {
     }
   }
 
-  /** Writes the warning of a send the provider threw for: nothing was sent, so every token failed. */
+  /** Writes the warning of a send that threw or whose answer could not be matched to the tokens: every token is counted as failed. */
   private warnThrown(sent: number, error: unknown): void {
     logPushFailure(this.logger, {
       provider: this.providerName(),

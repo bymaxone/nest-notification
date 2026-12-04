@@ -18,8 +18,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - **A failed push send is logged: `NOTIFICATION_PUSH_SEND_FAILED` (`warn`).** A push send whose provider call
   failed answered the caller `PUSH_SEND_FAILED` with the provider's name and `retryable` and left the operator no
   reason, so an expired credential read as a 502 and nothing else. `PushService` now writes one line per send, for
-  every provider (the Expo, FCM and APNs adapters and a provider of your own), in two cases: the provider threw, so
-  nothing was sent, and the provider answered with every token failed and at least one for a reason that is not the
+  every provider (the Expo, FCM and APNs adapters and a provider of your own), in two cases: the send failed (the provider
+  threw, or its answer could not be matched to the tokens), and the provider answered with every token failed and at least one for a reason that is not the
   token's own (`token_unregistered` or `token_invalid`; a payload that is too big is about the message, so it does
   write a line). A batch that fails only for reasons of a token's own writes no line: those are results for the host to
   act on.
