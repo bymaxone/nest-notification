@@ -30,6 +30,8 @@ export const NOTIFICATION_LOG_EVENTS = {
   RESEND_SEND_FAILED: 'NOTIFICATION_RESEND_SEND_FAILED',
   /** The SMTP send failed. */
   SMTP_SEND_FAILED: 'NOTIFICATION_SMTP_SEND_FAILED',
+  /** A push send failed: the provider refused or could not be reached, or every token was refused. */
+  PUSH_SEND_FAILED: 'NOTIFICATION_PUSH_SEND_FAILED',
   /** The SMTP transport could not be closed. */
   SMTP_CLOSE_FAILED: 'NOTIFICATION_SMTP_CLOSE_FAILED',
   /** The no-op email provider recorded a send, with the recipient masked. */

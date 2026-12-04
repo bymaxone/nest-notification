@@ -158,7 +158,9 @@ export async function sendOne(server: Fake, options: Partial<PushSendOptions> = 
 }
 
 /** The error a promise rejects with; throws when it resolves. */
-export async function failureOf(pending: Promise<unknown>): Promise<Error & { code?: string }> {
+export async function failureOf(
+  pending: Promise<unknown>
+): Promise<Error & { code?: string; reason?: string }> {
   try {
     await pending
   } catch (error) {

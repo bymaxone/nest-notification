@@ -11,6 +11,29 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.5.18] - 2026-12-03
+
+### Added
+
+- **A failed push send is logged: `NOTIFICATION_PUSH_SEND_FAILED` (`warn`).** A push send whose provider call
+  failed answered the caller `PUSH_SEND_FAILED` with the provider's name and `retryable` and left the operator no
+  reason, so an expired credential read as a 502 and nothing else. `PushService` now writes one line per send, for
+  every provider (the Expo, FCM and APNs adapters and a provider of your own), in two cases: the send failed (the provider
+  threw, or its answer could not be matched to the tokens), and the provider answered with every token failed and at least one for a reason that is not the
+  token's own (`token_unregistered` or `token_invalid`; a payload that is too big is about the message, so it does
+  write a line). A batch that fails only for reasons of a token's own writes no line: those are results for the host to
+  act on.
+  The line carries closed values and counts only: `provider`, `reason` (a `PushFailureReason`, or `mixed`),
+  `retryable`, `tokens`, `failed` and `answered`. It carries no device token, title, body, data, credential or
+  provider text, and no `err`. The built-in adapters' thrown errors now also carry a `reason` property with the same
+  closed value their message names; no message, `code`, response body or HTTP status changes.
+- **`logEvent` takes optional closed `fields`** (internal), written before `err`, `event` and `message`.
+
+#### Apply to a derived backend
+
+- Add an alert or a dashboard filter on `event = NOTIFICATION_PUSH_SEND_FAILED`; `reason = credentials` is the
+  expired or revoked credential. Nothing else needs to change.
+
 ## [1.5.17] - 2026-12-02
 
 ### Changed
@@ -2348,7 +2371,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.17...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.18...HEAD
+[1.5.18]: https://github.com/bymaxone/nest-notification/compare/v1.5.17...v1.5.18
 [1.5.17]: https://github.com/bymaxone/nest-notification/compare/v1.5.16...v1.5.17
 [1.5.16]: https://github.com/bymaxone/nest-notification/compare/v1.5.15...v1.5.16
 [1.5.15]: https://github.com/bymaxone/nest-notification/compare/v1.5.14...v1.5.15

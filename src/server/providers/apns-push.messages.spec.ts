@@ -251,6 +251,7 @@ describe('ApnsPushProvider messages', () => {
       /* Assert */
       expect(error.message).toBe(`ApnsPushProvider: the push was not sent (${expected})`)
       expect(error.name).toBe('ApnsPushError')
+      expect(error.reason).toBe(expected)
       expect(error.code).toBe(code)
       expect(server.requests).toHaveLength(1)
     })

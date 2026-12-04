@@ -48,6 +48,49 @@ describe('logEvent', () => {
     expect(Object.keys(warn.mock.calls[0]?.[0] as object)).toEqual(['event', 'message'])
   })
 
+  it('should write the closed fields first, then err, event and message', () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+
+    logEvent(
+      new Logger('Test'),
+      'warn',
+      NOTIFICATION_LOG_EVENTS.PUSH_SEND_FAILED,
+      'the text',
+      new Error('x'),
+      { provider: 'expo', failed: 2, answered: true }
+    )
+
+    expect(Object.keys(warn.mock.calls[0]?.[0] as object)).toEqual([
+      'provider',
+      'failed',
+      'answered',
+      'err',
+      'event',
+      'message'
+    ])
+  })
+
+  it('should not let a field replace the event or the text', () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+
+    logEvent(
+      new Logger('Test'),
+      'warn',
+      NOTIFICATION_LOG_EVENTS.PUSH_SEND_FAILED,
+      'the text',
+      undefined,
+      {
+        event: 'forged',
+        message: 'forged'
+      }
+    )
+
+    expect(warn.mock.calls[0]?.[0]).toEqual({
+      event: 'NOTIFICATION_PUSH_SEND_FAILED',
+      message: 'the text'
+    })
+  })
+
   it('should write the error under err when there is one', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const failure = new Error('relay said no')

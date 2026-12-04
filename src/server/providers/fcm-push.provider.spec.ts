@@ -99,7 +99,9 @@ function providerWith(
 }
 
 /** Awaits a call that must reject and hands back the error it rejected with. */
-async function failureOf(pending: Promise<unknown>): Promise<Error & { code?: string }> {
+async function failureOf(
+  pending: Promise<unknown>
+): Promise<Error & { code?: string; reason?: string }> {
   try {
     await pending
   } catch (error) {
@@ -302,6 +304,7 @@ describe('FcmPushProvider', () => {
       )
       /* Assert */
       expect(error.name).toBe('FcmPushError')
+      expect(error.reason).toBe(reason)
       expect(error.message).toBe(`FcmPushProvider: the push was not sent (${reason})`)
       expect(error.code).toBe(code)
       expect(script.exchanges()).toHaveLength(1)

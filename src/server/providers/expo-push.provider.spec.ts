@@ -39,7 +39,9 @@ function messagesOf(call: Call | undefined): Array<Record<string, unknown>> {
 }
 
 /** Awaits a call that must reject and hands back the error it rejected with. */
-async function failureOf(pending: Promise<unknown>): Promise<Error & { code?: string }> {
+async function failureOf(
+  pending: Promise<unknown>
+): Promise<Error & { code?: string; reason?: string }> {
   try {
     await pending
   } catch (error) {
@@ -298,6 +300,7 @@ describe('ExpoPushProvider', () => {
       expect(failure).toBeInstanceOf(Error)
       expect(failure.message).toBe('ExpoPushProvider: the push was not sent (provider_unavailable)')
       expect(String(failure.stack)).not.toContain(SECRET)
+      expect(failure.reason).toBe('provider_unavailable')
       expect(failure.code).toBe('EUNAVAILABLE')
     })
 

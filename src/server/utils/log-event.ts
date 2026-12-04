@@ -8,6 +8,9 @@ import type { Logger } from '@nestjs/common'
 
 import type { NotificationLogEvent } from '../constants/log-events.constants'
 
+/** The structured fields of a line besides `event` and `message`: closed values and numbers only. */
+export type LogEventFields = Readonly<Record<string, string | number | boolean>>
+
 /** The levels this library writes at. */
 export type LogEventLevel = 'log' | 'warn' | 'debug'
 
@@ -25,15 +28,19 @@ export type LogEventLevel = 'log' | 'warn' | 'debug'
  *   provider or from code the host supplied: that error goes in `err`.
  * @param err - The error behind the line, as an `Error` object for the logger's `err` field, scrubbed
  *   of secrets the way the error the caller receives is.
+ * @param fields - Closed values and numbers the line also carries (a provider name, a reason from a
+ *   closed list, a count). Never text from a provider, a token or a credential. They come first, so
+ *   `event` and `message` stay the last keys.
  */
 export function logEvent(
   logger: Logger,
   level: LogEventLevel,
   event: NotificationLogEvent,
   message: string,
-  err?: Error
+  err?: Error,
+  fields?: LogEventFields
 ): void {
-  const entry = err === undefined ? { event, message } : { err, event, message }
+  const entry = { ...fields, ...(err === undefined ? {} : { err }), event, message }
   try {
     switch (level) {
       case 'log':

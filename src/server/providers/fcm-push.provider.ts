@@ -12,6 +12,7 @@
 
 import { Injectable } from '@nestjs/common'
 
+import type { PushFailureReason } from '../../shared/types/push.types'
 import type {
   IPushProvider,
   PushSendOptions,
@@ -95,11 +96,14 @@ interface Batch {
 /** An error that names a reason and nothing the service said; `code` lets the 503 mapping see a retryable refusal. */
 class FcmPushError extends Error {
   readonly code: string | undefined
+  /** The closed reason, so the service can name it in its log line without reading the message. */
+  readonly reason: PushFailureReason
 
   constructor(failure: PushFailure) {
     super(`${OWNER}: the push was not sent (${failure.reason})`)
     this.name = 'FcmPushError'
     this.code = failure.retryable ? 'EUNAVAILABLE' : undefined
+    this.reason = failure.reason
   }
 }
 

@@ -19,6 +19,7 @@ import { SmtpEmailProvider } from './providers/smtp-email.provider'
 import { makeAudit, makeProvider, makeRenderer } from './services/__tests__/email-service.fixtures'
 import { dummyRepo } from './services/__tests__/otp-service.fixtures'
 import { EmailService } from './services/email.service'
+import { PushService } from './services/push.service'
 import { NotificationService } from './services/notification.service'
 import { OtpService } from './services/otp.service'
 import { loggedAll, loggedEvent, loggedText } from './__tests__/logged'
@@ -72,6 +73,8 @@ interface Row {
   readonly errCarriesSentinel: boolean
   /** The entry has an `err` field, and the address the provider quoted is masked in it. */
   readonly errMasked?: boolean
+  /** The closed fields the entry carries before `err`, `event` and `message`, in order. */
+  readonly fields?: readonly string[]
 }
 
 const ROWS: Record<NotificationLogEvent, Row> = {
@@ -174,6 +177,31 @@ const ROWS: Record<NotificationLogEvent, Row> = {
     errCarriesSentinel: false,
     errMasked: true
   },
+  NOTIFICATION_PUSH_SEND_FAILED: {
+    provoke: async () => {
+      // The provider's error text and the device token both carry the sentinel.
+      const provider = {
+        name: 'expo',
+        isConfigured: () => true,
+        send: () => Promise.reject(new Error(`provider said ${SENTINEL}`))
+      }
+      const options = resolveOptions({
+        push: { provider },
+        audit: { repository: dummyRepo }
+      })
+      const service = new PushService(options, provider, makeAudit())
+      await service
+        .send({
+          tenantId: 'tenant_a',
+          tokens: [`ExponentPushToken[${SENTINEL}]`],
+          title: 'Hello',
+          body: 'World'
+        })
+        .catch(() => undefined)
+    },
+    errCarriesSentinel: false,
+    fields: ['provider', 'reason', 'retryable', 'tokens', 'failed', 'answered']
+  },
   NOTIFICATION_SMTP_CLOSE_FAILED: {
     provoke: async () => {
       mockSendMail.mockResolvedValue({ messageId: '<abc@relay>' })
@@ -231,8 +259,8 @@ describe('log event messages', () => {
           // Every key of the entry is read, so a field added to it cannot hold error text unseen.
           expect(Object.keys(entry.call[0] as object)).toEqual(
             row.errCarriesSentinel || row.errMasked === true
-              ? ['err', 'event', 'message']
-              : ['event', 'message']
+              ? [...(row.fields ?? []), 'err', 'event', 'message']
+              : [...(row.fields ?? []), 'event', 'message']
           )
           expect(loggedAll(entry.call).includes(SENTINEL)).toBe(row.errCarriesSentinel)
         }
