@@ -107,6 +107,7 @@ jobs:
             resend.com:443
             scorecard.dev:443
             stryker-mutator.io:443
+            www.bestpractices.dev:443
             www.npmjs.com:443
             www.rfc-editor.org:443
             www.typescriptlang.org:443
