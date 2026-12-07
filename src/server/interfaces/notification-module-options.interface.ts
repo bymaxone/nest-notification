@@ -51,6 +51,10 @@ export interface GlobalOptions {
    * `NotificationAuditInterceptor` only. It checks no service call and changes no
    * argument: pass each call a `tenantId` your application has authenticated.
    *
+   * The interceptor records nothing for an HTTP handler, so it never calls this with an
+   * HTTP request; where it records, `req` is the first argument of the execution
+   * context (the message data of a microservice handler).
+   *
    * What it returns must identify a tenant: a value that is not a string, is empty or
    * is whitespace-only is refused by the audit interceptor rather than recorded (see
    * `audit.swallowErrors` for what the caller then sees).

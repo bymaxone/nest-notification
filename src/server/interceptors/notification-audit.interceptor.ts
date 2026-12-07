@@ -7,9 +7,11 @@
  * tenant id of the entry is taken from `global.tenantIdResolver(request)` when
  * configured, in place of the `tenantId` of the dispatch payload. It governs the
  * entry only: the write comes after the handler ran, so no call is checked.
+ * The dispatch is looked for among the context arguments, so an HTTP handler (request,
+ * response, `next`) is never recorded; elsewhere `request` is the first argument.
  * A tenant id that is not a string, is empty or is whitespace-only is refused on every
  * path that produces it (the resolver, the payload with no resolver, the payload when
- * there is no HTTP request) instead of being recorded; a dispatch-shaped argument whose
+ * the first argument is absent) instead of being recorded; a dispatch-shaped argument whose
  * payload `tenantId` is not a string is not recognised as a dispatch and is skipped.
  *
  * The entry NEVER carries the dispatched payload (an OTP `verify` payload holds a
@@ -206,10 +208,9 @@ export class NotificationAuditInterceptor implements NestInterceptor {
    * Resolves the trusted tenant id from `tenantIdResolver(request)`.
    *
    * Falls back to the payload-supplied value only when no resolver is configured or
-   * no request is available — the payload reaches the handler from the caller, so
+   * the context has no first argument — the payload reaches the handler from the caller, so
    * that value is asserted rather than authenticated, and an entry built from it
-   * attributes the event to whichever tenant the caller named. Configure a resolver
-   * whenever this interceptor runs on an HTTP boundary.
+   * attributes the event to whichever tenant the caller named.
    *
    * A value that identifies nobody is refused rather than recorded, on BOTH paths:
    * the resolver's answer and the payload fallback. The fallback is the default path
@@ -235,7 +236,7 @@ export class NotificationAuditInterceptor implements NestInterceptor {
     return resolved
   }
 
-  /** Reads the HTTP request from the context, returning `null` outside an HTTP context. */
+  /** Reads the first context argument as the request, `null` when it is absent. */
   private extractRequest(context: ExecutionContext): NotificationRequest | null {
     try {
       return context.switchToHttp().getRequest<NotificationRequest | undefined>() ?? null

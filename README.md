@@ -231,9 +231,7 @@ const redis = new Redis(process.env.REDIS_URL!)
   imports: [
     BymaxNotificationModule.forRoot({
       global: {
-        defaultLocale: 'en',
-        // The tenant of the audit interceptor's entries only; service calls take their own `tenantId`.
-        tenantIdResolver: (req) => String(req.headers['x-tenant-id'] ?? 'default')
+        defaultLocale: 'en'
       },
       email: {
         provider: new ResendEmailProvider({ apiKey: process.env.RESEND_API_KEY! }),
@@ -386,7 +384,7 @@ BymaxNotificationModule.forRoot({
 })
 ```
 
-To capture HTTP-level `sent` / `failed` entries automatically, apply `NotificationAuditInterceptor` with `@UseInterceptors(...)` on a controller or handler, or wire it globally. It records the first handler argument that has a `channel` of `email`, `otp` or `push`, a string `tenantId` and an object `payload`; with no such argument nothing is recorded. It reads no decorator metadata.
+`NotificationAuditInterceptor` records `sent` / `failed` entries for a handler that receives the dispatch object as an argument of its execution context: one with a `channel` of `email`, `otp` or `push`, a string `tenantId` and an object `payload`. Apply it with `@UseInterceptors(...)` on a controller or handler, or wire it globally. It reads no decorator metadata and no request body, so **it records nothing for an HTTP handler**: Nest passes an interceptor the request, the response and `next` there, never what `@Body()` extracts. A microservice message payload is such an argument.
 
 **Control characters are escaped before your repository sees an entry.** An entry carries values a caller chose (a recipient, a user id, an error text, a template name), and a line feed in one of them starts a second record in a log or a store that writes lines. Every string of an entry, and every key and string value of its `metadata`, reaches `create` with the C0 and C1 controls, the Unicode line and paragraph separators and the bidirectional controls written as visible sequences (`\n`, `\r`, `\t`, `\uXXXX`); a backslash is left as it is, so a key that escapes to the text of an earlier key takes a `#2`, `#3` suffix instead of replacing it. Metadata is kept down to 3 levels of nesting below the `metadata` object; a subtree deeper than that arrives as `[depth limit]`, a cycle as `[circular]`, and a value that is not a plain object, an array or a primitive as `[non-plain value]`. The module does this for every writer it wires, and the `BYMAX_NOTIFICATION_LOG_REPOSITORY` token still resolves to your own repository. A host that builds `OtpService`, `EmailService` or `NotificationAuditInterceptor` itself, with `new`, bypasses the wiring and has its own repository's `create` escape the strings of the entry the same way. The length of a value is not bounded here. The failure lines the library logs from text it did not write (the reason an SMTP relay or the Resend API gives, and the error a template renderer throws at startup) carry it with the same escape; the error those providers throw keeps the text as it came, and is yours to escape if you log it.
 
@@ -667,21 +665,9 @@ export class EmailVerificationController {
 
 The opt-in `NotificationAuditInterceptor` takes from `global.tenantIdResolver` the tenant id of the audit entry it writes. The interceptor writes after your handler has run, so the resolver stops no operation and changes no argument of a service call. The entries the services write themselves carry the tenant you passed them.
 
-```typescript
-import { BymaxNotificationModule, type NotificationRequest } from '@bymax-one/nest-notification'
+The interceptor writes no entry for an HTTP handler (see the audit log section above), so it never calls the resolver for an HTTP request. Where it does write, it hands the resolver the first argument of the execution context, which for a microservice handler is the message data and not an HTTP request. `NotificationRequest`, the declared parameter type, has `headers`; check that they are there before reading them.
 
-BymaxNotificationModule.forRoot({
-  global: {
-    // A header your gateway sets after it authenticates the caller, replacing any client value.
-    tenantIdResolver: (req: NotificationRequest) => String(req.headers['x-tenant-id'] ?? 'default')
-  }
-  // …channels
-})
-```
-
-`NotificationRequest` is a minimal, framework-agnostic request shape declared by the library itself, so a public signature never drags in a framework's types. When a resolver is set, the interceptor records its answer for an HTTP request instead of the payload's `tenantId`.
-
-A tenant id that identifies nobody is never recorded. The interceptor refuses a value that is not a string, is empty, or is whitespace-only, on every path that produces the id: what `tenantIdResolver` returns, the payload's `tenantId` when no resolver is configured, and the payload's `tenantId` when a resolver is configured but there is no HTTP request to read it from (a non-HTTP context). Your caller never sees the refusal itself. With `audit.swallowErrors: true` (the default) it is swallowed and no audit entry is written; with `false` it surfaces as `AUDIT_LOG_FAILED`, whose `cause` is a sanitized copy of the refusal. One input is ignored, not refused: an argument whose payload `tenantId` is not a string is not recognised as a dispatch at all, so it produces no audit entry and no error.
+A tenant id that identifies nobody is never recorded. The interceptor refuses a value that is not a string, is empty, or is whitespace-only, on every path that produces the id: what `tenantIdResolver` returns, the payload's `tenantId` when no resolver is configured, and the payload's `tenantId` when a resolver is configured but the execution context's first argument is `null` or `undefined`. Your caller never sees the refusal itself. With `audit.swallowErrors: true` (the default) it is swallowed and no audit entry is written; with `false` it surfaces as `AUDIT_LOG_FAILED`, whose `cause` is a sanitized copy of the refusal. One input is ignored, not refused: an argument whose payload `tenantId` is not a string is not recognised as a dispatch at all, so it produces no audit entry and no error.
 
 A swallowed audit failure is not silent: each channel (`otp`, `email`, `push`, the interceptor) logs one warning, `BYMAX_NOTIFICATION_AUDIT_WRITE_FAILED`, naming the channel and the failure's class or code only: a `notification.` code (such as `notification.invalid_scope_identifier` for a refused tenant id), otherwise the error's name and code, each only when it is a short token such as `Error` or `ECONNREFUSED`. The repository's error message is never printed, since it can quote the entry it rejected, whose recipient and user id are personal data, in any form; the cause is in your repository's own logs. A name or code your repository sets itself is printed when it is a short token, so do not put an identifier of the entry in one. No OTP code is ever written. At most one line is written per channel per minute; the next line says how many failures it stands for. The operation's own result is unchanged.
 
@@ -741,7 +727,7 @@ When integrating `@bymax-one/nest-notification` in production, verify each of th
 
 - Validate the email address in your own controller before calling `generate()`. The library refuses a recipient that is not exactly one mailbox, but it cannot tell whether the mailbox belongs to the caller
 - Every service call receives a `tenantId` your application authenticated — never one from the request body
-- `tenantIdResolver` reads from a **verified** source (JWT claim, subdomain, gateway-signed header) — never the request body
+- No audit trail of HTTP handlers is expected from `NotificationAuditInterceptor`: it records nothing for them
 - `audit.maskRecipient` is configured if audit rows are retained beyond the operational minimum
 - A custom `IOtpStorage` implements `consumeAttempt` and `tryAcquireCooldown` atomically (`getCooldown` and `clearCooldown` are plain reads and deletes, and are required too)
 - `OtpService` keys its state on the recipient with surrounding whitespace trimmed and an email address lower-cased, so `Jane@Acme.com`, `jane@acme.com` and ` jane@acme.com` share one cooldown and one attempt counter; the message is still delivered to the address exactly as you pass it (RFC 5321 §2.4). A recipient that is not an email is only trimmed. Store and compare the same canonical form on your side
@@ -865,9 +851,9 @@ pnpm mutation      # Stryker mutation testing
 
 ### Interceptor
 
-| Member                         | Purpose                                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `NotificationAuditInterceptor` | Records `sent` / `failed` audit entries at the HTTP layer, tenant resolved by `tenantIdResolver` |
+| Member                         | Purpose                                                                                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NotificationAuditInterceptor` | Records `sent` / `failed` audit entries when a handler argument is a dispatch object (a microservice payload; not an HTTP body), tenant from `tenantIdResolver` |
 
 ### Reference adapters
 
