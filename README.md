@@ -639,11 +639,11 @@ The trade-off — opaque keys you cannot read back to a recipient — is intenti
 The library does not check that a caller may act for a tenant. The services use the `tenantId` you pass them. A controller that passes `body.tenantId` to `otp.verify()` lets a user of `tenant_b` send `"tenantId": "tenant_a"` and act on an OTP of `tenant_a`. Pass every call a tenant id your application has authenticated:
 
 ```typescript
-import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common'
+import { Body, Controller, Post, Req } from '@nestjs/common'
 import { OtpService } from '@bymax-one/nest-notification'
 
 @Controller('email-verification')
-@UseGuards(JwtAuthGuard) // your guard: it verifies the token and sets `request.user`
+// Put your authentication guard here: it verifies the token and sets `request.user`.
 export class EmailVerificationController {
   constructor(private readonly otp: OtpService) {}
 
