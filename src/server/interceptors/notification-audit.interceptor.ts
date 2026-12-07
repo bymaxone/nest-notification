@@ -4,9 +4,9 @@
  *
  * Records one audit entry per intercepted dispatch — `verb: 'sent'` on success,
  * `verb: 'failed'` (with the error message) on rejection, then re-throws. The
- * tenant id is taken from `global.tenantIdResolver(request)` when configured,
- * which OVERRIDES any `tenantId` carried in the dispatch payload — closing the
- * tenant-spoofing vector where a caller forges another tenant's id in the body.
+ * tenant id of the entry is taken from `global.tenantIdResolver(request)` when
+ * configured, in place of the `tenantId` of the dispatch payload. It governs the
+ * entry only: the write comes after the handler ran, so no call is checked.
  * A tenant id that is not a string, is empty or is whitespace-only is refused on every
  * path that produces it (the resolver, the payload with no resolver, the payload when
  * there is no HTTP request) instead of being recorded; a dispatch-shaped argument whose

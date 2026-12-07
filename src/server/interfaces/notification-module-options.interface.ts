@@ -47,9 +47,9 @@ export interface GlobalOptions {
   /** Default template locale when the caller does not specify. Default: `'en'`. */
   defaultLocale?: string
   /**
-   * Resolves the tenant id from the request. When provided, the module prefers
-   * this source over a tenant id passed in the body/argument — preventing tenant
-   * spoofing.
+   * Resolves the tenant id from the request, for the audit entry of
+   * `NotificationAuditInterceptor` only. It checks no service call and changes no
+   * argument: pass each call a `tenantId` your application has authenticated.
    *
    * What it returns must identify a tenant: a value that is not a string, is empty or
    * is whitespace-only is refused by the audit interceptor rather than recorded (see

@@ -11,12 +11,27 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.5.19] - 2026-12-07
+
+### Fixed
+
+- **The documentation said `tenantIdResolver` prevents tenant spoofing. It does not.** The resolver
+  chooses the tenant of the `NotificationAuditInterceptor` audit entry and nothing else; the services
+  use the `tenantId` they are passed. The README section and the doc comments in the published
+  declarations now say so. No behaviour changes.
+
 ### Changed
 
 - README: the `fromName` row says how `ResendEmailProvider` builds the sender, `Name <address>` with
   no quoting or escaping.
 - README: `fallbackLocales` does not widen the fallback of `sendTemplate()`, and `attachments` is
   typed as `EmailAttachment[]`.
+
+#### Apply to a derived backend
+
+- Check every call to `OtpService`, `EmailService`, `PushService` and `NotificationService`: its
+  `tenantId` must come from a source your application authenticated, never from the request body or
+  from the assumption that `tenantIdResolver` overrides it.
 
 ## [1.5.18] - 2026-12-03
 
@@ -2378,7 +2393,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.18...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.19...HEAD
+[1.5.19]: https://github.com/bymaxone/nest-notification/compare/v1.5.18...v1.5.19
 [1.5.18]: https://github.com/bymaxone/nest-notification/compare/v1.5.17...v1.5.18
 [1.5.17]: https://github.com/bymaxone/nest-notification/compare/v1.5.16...v1.5.17
 [1.5.16]: https://github.com/bymaxone/nest-notification/compare/v1.5.15...v1.5.16

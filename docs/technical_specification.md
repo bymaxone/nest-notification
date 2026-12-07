@@ -732,8 +732,8 @@ export interface BymaxNotificationModuleOptions {
 
     /**
      * Optional function to resolve the tenantId from a `Request`.
-     * When provided, the module prefers this source over the tenantId
-     * passed in the body/argument — prevents tenant spoofing.
+     * Used by NotificationAuditInterceptor for the tenant of its audit entry
+     * only; it checks no service call and changes no argument.
      *
      * Examples:
      * - By subdomain: (req) => req.hostname?.split('.')[0] ?? 'default'
@@ -2479,7 +2479,7 @@ All methods of `EmailService`, `OtpService` and `NotificationService` **require 
 | **Audit log**   | Indexed `tenantId` column — queries filter by tenant                                                                                                                    |
 | **Templates**   | Templates are **not** isolated by tenant in the lib — if you need per-tenant templates, do this in your `IEmailTemplateRenderer` (use `data.tenantId` if passed)        |
 
-### 7.3 tenantId resolver (anti-spoofing)
+### 7.3 tenantId resolver (audit tenant)
 
 When the lib is exposed via custom HTTP controllers of the consumer, the consumer can pass `req.headers['x-tenant-id']` as tenantId — but this is vulnerable to spoofing.
 

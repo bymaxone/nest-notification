@@ -40,7 +40,7 @@ Everything that touches the outside world — the email transport, the OTP store
 ### Why nest-notification?
 
 - **🔌 Your database, your provider** — The library defines the contracts (`IEmailProvider`, `IOtpStorage`, `IEmailTemplateRenderer`, `INotificationLogRepository`). You supply the implementations. It **never imports `@prisma/client`** or any other ORM — a CI gate fails the build if one appears — so a cross-cutting concern never hard-wires your schema.
-- **🏢 Multi-tenant from the first line** — Every operation is scoped by `tenantId`, store keys are `sha256(sha256(tenantId):sha256(recipient))`, and the audit interceptor resolves the trusted tenant from the request rather than the request body when you configure a resolver.
+- **🏢 Multi-tenant from the first line** — Every operation is scoped by `tenantId`, store keys are `sha256(sha256(tenantId):sha256(recipient))`, and your application passes each call a tenant id it has authenticated: the library checks no caller against a tenant.
 - **🔒 Native crypto only** — Codes come from `crypto.randomInt` and are compared with `crypto.timingSafeEqual`. No `crypto-js`, no `otpauth`, no `uuid`, no `nanoid` — the most security-sensitive path carries no third-party supply-chain risk.
 - **⚛️ Atomic by construction** — The attempt counter and the resend cooldown are mutated **inside the storage** (Redis Lua / `SET NX EX`), never by a service-side read-then-write. A `get` + `update` pair races, and the race is exactly how a max-attempts ceiling gets bypassed under concurrent requests.
 - **🪶 Pay for what you use** — `"dependencies": {}`. NestJS, your email SDK, your Redis client, and React are all peer dependencies, and only the channels you configure are registered in the container.
@@ -68,7 +68,7 @@ Everything that touches the outside world — the email transport, the OTP store
 ### 🏢 Multi-Tenant & Audit
 
 - ✅ **SHA-256 storage keys** — `sha256(sha256(tenantId):sha256(recipient))`: no recipient PII in a key, and the encoding adds no ambiguity of its own, so two pairs never share one by construction
-- ✅ **`tenantIdResolver`** — the audited tenant comes from a trusted source (a JWT claim, a subdomain, a gateway-checked header), not the payload
+- ✅ **`tenantIdResolver`** — the audit interceptor takes the tenant of its entry from your resolver, not from the payload; it checks no service call
 - ✅ **Opt-in audit log** — a fire-and-forget `INotificationLogRepository` plus a `NotificationAuditInterceptor`; audit failures do not break delivery unless `audit.swallowErrors` is `false`
 - ✅ **This library never logs a code** — not to a logger, an audit entry, or an error message it authors, enforced by a regression test. Text a **provider** authors has a documented ceiling: see [Errors](#-errors)
 
@@ -232,7 +232,7 @@ const redis = new Redis(process.env.REDIS_URL!)
     BymaxNotificationModule.forRoot({
       global: {
         defaultLocale: 'en',
-        // Trust the tenant from a gateway-verified header, not the request body.
+        // The tenant of the audit interceptor's entries only; service calls take their own `tenantId`.
         tenantIdResolver: (req) => String(req.headers['x-tenant-id'] ?? 'default')
       },
       email: {
@@ -542,7 +542,7 @@ Configure via `forRoot(options)` or `forRootAsync({ useFactory })`. **At least o
 | -------- | ----------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `global` | `redisNamespace`        | `'notification'` | **Deprecated; removed in v2.0.** Exposed as `ResolvedGlobalOptions.redisNamespace`. `RedisOtpStorage` does not read it: its key prefix is its own `namespace` option, so pass that one. Setting this logs one startup warning.                                    |
 | `global` | `defaultLocale`         | `'en'`           | Template locale fallback.                                                                                                                                                                                                                                         |
-| `global` | `tenantIdResolver`      | —                | `(req) => tenantId`; the audit source of truth.                                                                                                                                                                                                                   |
+| `global` | `tenantIdResolver`      | —                | `(req) => tenantId`; the audit interceptor's tenant only.                                                                                                                                                                                                         |
 | `email`  | `provider`              | — (required)     | Instance or class implementing `IEmailProvider`.                                                                                                                                                                                                                  |
 | `email`  | `defaultFrom`           | — (required)     | Must look like an email address.                                                                                                                                                                                                                                  |
 | `email`  | `templateRenderer`      | default renderer | Any `IEmailTemplateRenderer`.                                                                                                                                                                                                                                     |
@@ -634,36 +634,55 @@ notification:otp:email_verification:7f3d8c91…  (64 hex chars)
 
 The trade-off — opaque keys you cannot read back to a recipient — is intentional: keys are an index, not a data source. The recipient lives only inside the TTL-bound value and, optionally masked, in the audit log.
 
-### `tenantIdResolver` prevents tenant spoofing
+### Tenant ids: your application authenticates them
 
-When you expose notification endpoints over HTTP, a caller could forge another tenant's id in the request body — `POST { "tenantId": "tenant_a", … }` sent from `tenant_b` to verify someone else's OTP. Configure a `tenantIdResolver` that reads the tenant from a **trusted** source: a verified JWT claim, a subdomain, or a gateway-checked header.
+The library does not check that a caller may act for a tenant. `OtpService`, `EmailService`, `PushService` and `NotificationService` use the `tenantId` you pass them. A controller that passes `body.tenantId` to `otp.verify()` lets a user of `tenant_b` send `"tenantId": "tenant_a"` and act on an OTP of `tenant_a`. Pass every call a tenant id your application has authenticated:
+
+```typescript
+@Controller('email-verification')
+@UseGuards(JwtAuthGuard) // your guard: it verifies the token and sets `request.user`
+export class EmailVerificationController {
+  constructor(private readonly otp: OtpService) {}
+
+  @Post('confirm')
+  confirm(
+    @Req() request: { user: { tenantId: string; email: string } },
+    @Body() body: { code: string }
+  ) {
+    // Tenant and recipient come from the verified token, never from the body.
+    return this.otp.verify({
+      tenantId: request.user.tenantId,
+      recipient: request.user.email,
+      purpose: 'email_verification',
+      code: body.code
+    })
+  }
+}
+```
+
+#### `tenantIdResolver` sets the audited tenant only
+
+`global.tenantIdResolver` has one user, the opt-in `NotificationAuditInterceptor`, which takes from it the tenant id of the audit entry it writes. The interceptor writes after your handler has run, so the resolver stops no operation and changes no argument of a service call. The entries the services write themselves carry the tenant you passed them.
 
 ```typescript
 import { BymaxNotificationModule, type NotificationRequest } from '@bymax-one/nest-notification'
 
 BymaxNotificationModule.forRoot({
   global: {
-    // Subdomain-based: `acme.app.com` -> `acme`.
-    tenantIdResolver: (req: NotificationRequest) => req.hostname?.split('.')[0] ?? 'default'
+    // A header your gateway sets after it authenticates the caller, replacing any client value.
+    tenantIdResolver: (req: NotificationRequest) => String(req.headers['x-tenant-id'] ?? 'default')
   }
   // …channels
 })
-
-// Header based (set by a gateway you trust):
-const tenantIdResolver = (req: NotificationRequest): string =>
-  String(req.headers['x-tenant-id'] ?? 'default')
 ```
 
-`NotificationRequest` is a minimal, framework-agnostic request shape declared by the library itself, so a public signature never drags in a framework's types. When a resolver is set, the `NotificationAuditInterceptor` uses it as the **source of truth** for the audited tenant id — any `tenantId` in the payload becomes a suggestion the resolver overrides.
+`NotificationRequest` is a minimal, framework-agnostic request shape declared by the library itself, so a public signature never drags in a framework's types. When a resolver is set, the interceptor records its answer instead of the payload's `tenantId`; in a context with no HTTP request it records the payload's.
 
 A tenant id that identifies nobody is never recorded. The interceptor refuses a value that is not a string, is empty, or is whitespace-only, on every path that produces the id: what `tenantIdResolver` returns, the payload's `tenantId` when no resolver is configured, and the payload's `tenantId` when a resolver is configured but there is no HTTP request to read it from (a non-HTTP context). Your caller never sees the refusal itself. With `audit.swallowErrors: true` (the default) it is swallowed and no audit entry is written; with `false` it surfaces as `AUDIT_LOG_FAILED`, whose `cause` is a sanitized copy of the refusal. One input is ignored, not refused: an argument whose payload `tenantId` is not a string is not recognised as a dispatch at all, so it produces no audit entry and no error.
 
 A swallowed audit failure is not silent: each channel (`otp`, `email`, `push`, the interceptor) logs one warning, `BYMAX_NOTIFICATION_AUDIT_WRITE_FAILED`, naming the channel and the failure's class or code only: a `notification.` code (such as `notification.invalid_scope_identifier` for a refused tenant id), otherwise the error's name and code, each only when it is a short token such as `Error` or `ECONNREFUSED`. The repository's error message is never printed, since it can quote the entry it rejected, whose recipient and user id are personal data, in any form; the cause is in your repository's own logs. A name or code your repository sets itself is printed when it is a short token, so do not put an identifier of the entry in one. No OTP code is ever written. At most one line is written per channel per minute; the next line says how many failures it stands for. The operation's own result is unchanged.
 
 With `audit.swallowErrors: false` the audit write comes after the state change, so `AUDIT_LOG_FAILED` says only that the audit write failed. It does not say what the operation did, and it replaces the result the call would have returned: `generate()` can raise it after the code was stored and delivered (its resend cooldown is then held, unless the email channel's own audit of the send is the one that failed, which releases the stored code and the cooldown), or while recording a blocked cooldown or a failed delivery; `verify()` can raise it after the code was accepted (consumed, or marked validated), or while recording a wrong code, a missing code or an exhausted attempt limit. Never read it as success or as failure of the operation; check the state through your own means.
-
-> [!NOTE]
-> The resolver governs what the audit interceptor trusts. Service methods still take an explicit `tenantId`: resolve the tenant in your controller and pass it down — there is no hidden override of a method argument.
 
 ### The library never writes a code anywhere readable
 
@@ -718,6 +737,7 @@ A per-code counter alone lets a re-issue reset the failure count: guess wrongly 
 When integrating `@bymax-one/nest-notification` in production, verify each of the following:
 
 - Validate the email address in your own controller before calling `generate()`. The library refuses a recipient that is not exactly one mailbox, but it cannot tell whether the mailbox belongs to the caller
+- Every service call receives a `tenantId` your application authenticated — never one from the request body
 - `tenantIdResolver` reads from a **verified** source (JWT claim, subdomain, gateway-signed header) — never the request body
 - `audit.maskRecipient` is configured if audit rows are retained beyond the operational minimum
 - A custom `IOtpStorage` implements `consumeAttempt` and `tryAcquireCooldown` atomically (`getCooldown` and `clearCooldown` are plain reads and deletes, and are required too)
