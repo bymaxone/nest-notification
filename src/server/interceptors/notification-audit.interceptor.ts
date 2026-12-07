@@ -1,5 +1,5 @@
 /**
- * @fileoverview Opt-in audit interceptor for `NotificationService.dispatch` calls.
+ * @fileoverview Opt-in audit interceptor for dispatch-shaped handler arguments.
  * @layer infrastructure
  *
  * Records one audit entry per intercepted dispatch — `verb: 'sent'` on success,
@@ -59,7 +59,8 @@ function toErrorMessage(error: unknown): string {
 }
 
 /**
- * Records an audit entry around each `NotificationService.dispatch` call.
+ * Records an audit entry when an argument of the execution context is a dispatch object,
+ * as a microservice payload is. An HTTP request body is not seen.
  *
  * @example
  * ```ts
