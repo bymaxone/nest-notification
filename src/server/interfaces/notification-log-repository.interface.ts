@@ -29,7 +29,10 @@ export interface NotificationLogEntry {
    * basic `550` cannot — a content rejection from a blocked sender.
    */
   deliveryEnhancedStatus?: string
-  /** Tenant the event belongs to. */
+  /**
+   * Tenant the event belongs to. `''` on an entry of `NotificationAuditInterceptor` that no
+   * `tenantIdResolver` answered for; the caller's value is then in `metadata.claimedTenantId`.
+   */
   tenantId: string
   /** Channel the event occurred on. */
   channel: NotificationChannel

@@ -38,12 +38,14 @@ const PACKAGE = openPackage(ROOT)
 // The .mjs ships unminified with JSDoc, so every line of runtime code and every contract case
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
-// Budgets: server 56_960 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
+// Budgets: server 57_109 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
 // observability 3_490 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
+// Server 57_109 B is 30 B over 57_079 B: the audit interceptor reads the HTTP body, takes its
+// tenant from the resolver alone and redacts a submitted code.
 const BUDGETS = [
-  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 56_960 },
+  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 57_109 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
   { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 4.5 * 1024 },

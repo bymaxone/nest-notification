@@ -14,6 +14,7 @@ import {
   BYMAX_NOTIFICATION_PUSH_PROVIDER
 } from './bymax-notification.constants'
 import { BymaxNotificationModule } from './bymax-notification.module'
+import { rpcContext } from './interceptors/__tests__/execution-context'
 import { NotificationAuditInterceptor } from './interceptors/notification-audit.interceptor'
 import type { IPushProvider } from './interfaces/push-provider.interface'
 import type {
@@ -245,16 +246,11 @@ describe('push audit through the interceptor', () => {
       audit: { swallowErrors: true, maskRecipient: (recipient: string): string => recipient }
     } as never
     const interceptor = new NotificationAuditInterceptor(options, repo)
-    const context = {
-      getArgs: () => [
-        {
-          channel: 'push',
-          tenantId: 'tenant_a',
-          payload: { tokens: [TOKEN, 'ExponentPushToken[b]'], title: 'T', body: 'B' }
-        }
-      ],
-      switchToHttp: () => ({ getRequest: () => undefined })
-    } as never
+    const context = rpcContext({
+      channel: 'push',
+      tenantId: 'tenant_a',
+      payload: { tokens: [TOKEN, 'ExponentPushToken[b]'], title: 'T', body: 'B' }
+    })
 
     await firstValueFrom(interceptor.intercept(context, { handle: () => of({ ok: true }) }))
     await new Promise((resolve) => setImmediate(resolve))
@@ -277,12 +273,11 @@ describe('push audit through the interceptor', () => {
       audit: { swallowErrors: true, maskRecipient: (recipient: string): string => recipient }
     } as never
     const interceptor = new NotificationAuditInterceptor(options, repo)
-    const context = {
-      getArgs: () => [
-        { channel: 'push', tenantId: 't', payload: { tokens: TOKEN, title: 'T', body: 'B' } }
-      ],
-      switchToHttp: () => ({ getRequest: () => undefined })
-    } as never
+    const context = rpcContext({
+      channel: 'push',
+      tenantId: 't',
+      payload: { tokens: TOKEN, title: 'T', body: 'B' }
+    })
 
     await firstValueFrom(interceptor.intercept(context, { handle: () => of(1) }))
     await new Promise((resolve) => setImmediate(resolve))

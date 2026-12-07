@@ -2601,7 +2601,7 @@ Import `DefaultTemplateRenderer`, `formatCooldown`, `toRetryAfterHeader`, `CANON
 
 ## 5. Phase 4 — Multi-tenant + Audit Log
 
-> **Phase objective:** Consolidate multi-tenancy (`tenantIdResolver`, anti-spoofing validation, per-channel isolation) and complete the audit log system (optional `NotificationAuditInterceptor` interceptor, `INotificationLogRepository` integration, Prisma fragment helpers). Add full `forRootAsync()` wiring all providers (Phase 1 left it as a stub).
+> **Phase objective:** Consolidate multi-tenancy (`tenantIdResolver`, per-channel isolation) and complete the audit log system (optional `NotificationAuditInterceptor` interceptor, `INotificationLogRepository` integration, Prisma fragment helpers). Add full `forRootAsync()` wiring all providers (Phase 1 left it as a stub).
 >
 > **Complexity:** MEDIUM. Multi-tenancy via hashing is already implemented in Phases 1-2; here we consolidate with isolation tests and security documentation. Audit log also has a basic integration — here we refine for edge cases (batch failures, selective propagation).
 >
@@ -2776,7 +2776,7 @@ export class NotificationAuditInterceptor implements NestInterceptor {
 - [ ] Interceptor exports the class `NotificationAuditInterceptor`
 - [ ] When `dispatch()` resolves, the interceptor creates an audit entry with `verb: 'sent'` + `providerName: '__interceptor__'`
 - [ ] When `dispatch()` rejects, the interceptor creates an audit entry with `verb: 'failed'` + `errorMessage`, then re-throws
-- [ ] When `global.tenantIdResolver` is set, the interceptor extracts `tenantId` from the request — overriding `payload.tenantId` (anti-spoofing)
+- [ ] When `global.tenantIdResolver` is set, the interceptor extracts `tenantId` from the request — overriding `payload.tenantId` in the audit entry
 - [ ] A failure in the audit interceptor does NOT break the main flow (swallowed by default)
 - [ ] The interceptor recognizes the dispatch input by its shape (`channel`, `tenantId`, `payload`)
 - [ ] Coverage 100%
@@ -2939,7 +2939,7 @@ export class PrismaNotificationLogRepository implements INotificationLogReposito
 
 ### 5.5 Multi-tenant security documentation in README
 
-**Objective:** Add a dedicated section to the README on multi-tenant security — explain the rationale for hashing, the use of `tenantIdResolver`, anti-spoofing.
+**Objective:** Add a dedicated section to the README on multi-tenant security — explain the rationale for hashing, what `tenantIdResolver` covers (the audit entry only).
 
 **README section "Multi-tenant Security" (draft — finalized in the Release phase):**
 
@@ -2983,7 +2983,7 @@ src/server/bymax-notification.module.spec.ts                       # expandir (f
 #### `notification-audit.interceptor.spec.ts` — required cases
 
 - Logs `verb: 'sent'` + `providerName: '__interceptor__'` when `dispatch` resolves
-- Prefers `tenantId` from `tenantIdResolver(req)` over payload's `tenantId` (anti-spoofing gate)
+- Prefers `tenantId` from `tenantIdResolver(req)` over payload's `tenantId` in the audit entry
 - Logs `verb: 'failed'` + `errorMessage` when `dispatch` rejects, then re-throws
 - Swallows audit log errors by default (`swallowErrors: true`)
 - Propagates audit log errors when `swallowErrors: false`

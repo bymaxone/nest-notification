@@ -12,6 +12,7 @@ import type {
 } from '../interfaces/notification-log-repository.interface'
 import type { DispatchInput } from '../services/notification.service'
 
+import { contextOfType, httpContext, rpcContext } from './__tests__/execution-context'
 import { NotificationAuditInterceptor } from './notification-audit.interceptor'
 
 /** Audit repository double recording every entry; `create` is swappable for failure cases. */
@@ -50,20 +51,9 @@ function buildOptions(
   }
 }
 
-/** Mocks an ExecutionContext over the given handler args and optional HTTP request. */
-function buildContext(
-  args: unknown[],
-  options: { request?: unknown; throwOnHttp?: boolean } = {}
-): ExecutionContext {
-  return {
-    getArgs: <T>(): T => args as unknown as T,
-    switchToHttp: () => {
-      if (options.throwOnHttp) {
-        throw new Error('not an http context')
-      }
-      return { getRequest: <T>(): T => options.request as T }
-    }
-  } as unknown as ExecutionContext
+/** An HTTP call when a request is given, else a microservice message. */
+function buildContext(args: unknown[], options: { request?: unknown } = {}): ExecutionContext {
+  return 'request' in options ? httpContext(args[0], options.request) : rpcContext(...args)
 }
 
 /** Wraps an observable as a CallHandler. */
@@ -85,11 +75,14 @@ describe('NotificationAuditInterceptor', () => {
     expect(repo.entries[0]).toMatchObject({
       channel: 'otp',
       verb: 'sent',
-      tenantId: 'payload_tenant',
+      tenantId: '',
       recipient: 'maria@x.com',
       purpose: 'email_verification',
       providerName: '__interceptor__',
-      metadata: { interceptedBy: 'NotificationAuditInterceptor' }
+      metadata: {
+        interceptedBy: 'NotificationAuditInterceptor',
+        claimedTenantId: 'payload_tenant'
+      }
     })
     expect(repo.entries[0]).not.toHaveProperty('errorMessage')
   })
@@ -188,7 +181,7 @@ describe('NotificationAuditInterceptor', () => {
   })
 
   // The tenant resolver is the trusted source — it overrides a spoofed payload tenantId.
-  it('prefers the tenantIdResolver over the payload tenantId (anti-spoofing)', async () => {
+  it('records the resolved tenant in place of the payload tenantId', async () => {
     const repo = new CapturingRepo()
     const interceptor = new NotificationAuditInterceptor(
       buildOptions({
@@ -242,19 +235,6 @@ describe('NotificationAuditInterceptor', () => {
     expect(repo.entries).toHaveLength(0)
   })
 
-  // The fallback is the DEFAULT path — most consumers configure no resolver — so a
-  // blank payload tenant arrives here far more often than through a resolver. Guarding
-  // only the resolver would leave the common case unchecked.
-  it('refuses a blank payload tenant id when no resolver is configured', async () => {
-    const repo = new CapturingRepo()
-    const interceptor = new NotificationAuditInterceptor(buildOptions(), repo)
-    const ctx = buildContext([{ ...otpInput, tenantId: '   ' }])
-
-    await firstValueFrom(interceptor.intercept(ctx, handlerOf(of('ok'))))
-
-    expect(repo.entries).toHaveLength(0)
-  })
-
   // These run with swallowErrors off on purpose: with it on, a wrongly accepted value is
   // also swallowed downstream and leaves no entry, so acceptance and refusal look the same.
   // Here a refusal surfaces as AUDIT_LOG_FAILED and an acceptance records an entry.
@@ -291,67 +271,25 @@ describe('NotificationAuditInterceptor', () => {
       ).rejects.toMatchObject(refused('the resolved tenant id', reason))
       expect(repo.entries).toHaveLength(0)
     })
-
-    it('refuses a blank payload tenant id when no resolver is configured', async () => {
-      const repo = new CapturingRepo()
-      const interceptor = new NotificationAuditInterceptor(
-        buildOptions({ swallowErrors: false }),
-        repo
-      )
-      const ctx = buildContext([{ ...otpInput, tenantId: '   ' }])
-
-      await expect(
-        firstValueFrom(interceptor.intercept(ctx, handlerOf(of('ok'))))
-      ).rejects.toMatchObject(refused('the payload tenant id', 'empty or whitespace-only'))
-      expect(repo.entries).toHaveLength(0)
-    })
-
-    // A resolver is configured but there is no request to read, so the payload tenant id
-    // is the fallback — and it is held to the same rule as every other path.
-    it.each([
-      ['the request is absent', { request: undefined }],
-      ['the context is not HTTP', { throwOnHttp: true }]
-    ])('refuses a blank payload tenant id when %s', async (_label, contextOptions) => {
-      const repo = new CapturingRepo()
-      const interceptor = new NotificationAuditInterceptor(
-        buildOptions({ tenantIdResolver: () => 'never_used', swallowErrors: false }),
-        repo
-      )
-      const ctx = buildContext([{ ...otpInput, tenantId: '   ' }], contextOptions)
-
-      await expect(
-        firstValueFrom(interceptor.intercept(ctx, handlerOf(of('ok'))))
-      ).rejects.toMatchObject(refused('the payload tenant id', 'empty or whitespace-only'))
-      expect(repo.entries).toHaveLength(0)
-    })
   })
 
-  // With a resolver set but no resolvable request, the payload tenantId is the fallback.
-  it('falls back to the payload tenantId when the request is absent', async () => {
+  // Outside HTTP there is no request to hand the resolver, so it is not called.
+  it.each([
+    ['rpc', [otpInput, {}]],
+    ['ws', [{ id: 'socket-1' }, otpInput]],
+    ['graphql', [undefined, otpInput, {}, {}]]
+  ])('files a %s call under no tenant and does not ask the resolver', async (type, args) => {
     const repo = new CapturingRepo()
+    const resolver = jest.fn(() => 'never_used')
     const interceptor = new NotificationAuditInterceptor(
-      buildOptions({ tenantIdResolver: () => 'never_used' }),
+      buildOptions({ tenantIdResolver: resolver }),
       repo
     )
-    const ctx = buildContext([otpInput], { request: undefined })
 
-    await firstValueFrom(interceptor.intercept(ctx, handlerOf(of('ok'))))
+    await firstValueFrom(interceptor.intercept(contextOfType(type, args), handlerOf(of('ok'))))
 
-    expect(repo.entries[0]?.tenantId).toBe('payload_tenant')
-  })
-
-  // A non-HTTP context (switchToHttp throws) also falls back to the payload tenantId.
-  it('falls back to the payload tenantId outside an HTTP context', async () => {
-    const repo = new CapturingRepo()
-    const interceptor = new NotificationAuditInterceptor(
-      buildOptions({ tenantIdResolver: () => 'never_used' }),
-      repo
-    )
-    const ctx = buildContext([otpInput], { throwOnHttp: true })
-
-    await firstValueFrom(interceptor.intercept(ctx, handlerOf(of('ok'))))
-
-    expect(repo.entries[0]?.tenantId).toBe('payload_tenant')
+    expect(repo.entries[0]?.tenantId).toBe('')
+    expect(resolver).not.toHaveBeenCalled()
   })
 
   // Nothing is recorded when no argument matches the dispatch shape.

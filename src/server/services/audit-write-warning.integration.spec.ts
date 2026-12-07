@@ -10,6 +10,7 @@ import type { CallHandler, ExecutionContext } from '@nestjs/common'
 
 import { resolveOptions } from '../config/resolved-options'
 import type { INotificationLogRepository } from '../interfaces/notification-log-repository.interface'
+import { httpContext, rpcContext } from '../interceptors/__tests__/execution-context'
 import { NotificationAuditInterceptor } from '../interceptors/notification-audit.interceptor'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 
@@ -165,11 +166,7 @@ describe('swallowed audit failures leave a trace', () => {
       tenantId: 'acme',
       payload: { recipient: 'maria@x.com', purpose: 'email_verification' }
     }
-    const context = (): ExecutionContext =>
-      ({
-        getArgs: () => [dispatch],
-        switchToHttp: () => ({ getRequest: () => ({ headers: {} }) })
-      }) as unknown as ExecutionContext
+    const context = (): ExecutionContext => rpcContext(dispatch)
     const handler: CallHandler = { handle: () => of('RESULT') }
 
     it('should leave a line when the entry cannot be written', async () => {
@@ -205,7 +202,7 @@ describe('swallowed audit failures leave a trace', () => {
       })
       const interceptor = new NotificationAuditInterceptor(options, makeEmailAudit())
 
-      const value = await firstValueFrom(interceptor.intercept(context(), handler))
+      const value = await firstValueFrom(interceptor.intercept(httpContext(dispatch), handler))
 
       expect(value).toBe('RESULT')
       expect(ours()).toEqual([

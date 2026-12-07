@@ -16,6 +16,7 @@ import type {
   NotificationLogEntry
 } from '../interfaces/notification-log-repository.interface'
 
+import { rpcContext } from './__tests__/execution-context'
 import { NotificationAuditInterceptor } from './notification-audit.interceptor'
 
 class CapturingRepo implements INotificationLogRepository {
@@ -37,10 +38,7 @@ function contextOf(purpose: unknown): ExecutionContext {
     tenantId: 'tenant_a',
     payload: { recipient: 'maria@x.com', purpose }
   }
-  return {
-    getArgs: <T>(): T => [input] as unknown as T,
-    switchToHttp: () => ({ getRequest: <T>(): T => undefined as T })
-  } as unknown as ExecutionContext
+  return rpcContext(input)
 }
 
 const handlerOf = (

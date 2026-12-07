@@ -3,16 +3,16 @@
  * @layer infrastructure
  *
  * Records one audit entry per intercepted dispatch — `verb: 'sent'` on success,
- * `verb: 'failed'` (with the error message) on rejection, then re-throws. The
- * tenant id of the entry is taken from `global.tenantIdResolver(request)` when
- * configured, in place of the `tenantId` of the dispatch payload. It governs the
- * entry only: the write comes after the handler ran, so no call is checked.
- * The dispatch is looked for among the context arguments, so under HTTP (request,
- * response, `next`) the body is not seen; `request` is always the first argument.
- * A tenant id that is not a string, is empty or is whitespace-only is refused on every
- * path that produces it (the resolver, the payload with no resolver, the payload when
- * the first argument is absent) instead of being recorded; a dispatch-shaped argument whose
- * payload `tenantId` is not a string is not recognised as a dispatch and is skipped.
+ * `verb: 'failed'` (with the error message) on rejection, then re-throws.
+ *
+ * Under HTTP the dispatch is the parsed request body; elsewhere (microservice, gateway,
+ * GraphQL) it is the first handler argument shaped like one. The `tenantId` it names comes
+ * from the caller, so it is never the tenant of the entry. That is
+ * `global.tenantIdResolver(request)`, which only an HTTP call has a request for. Without an
+ * answer from it the entry's `tenantId` is `''` and the caller's value is kept as
+ * `metadata.claimedTenantId`, left out when it cannot identify a tenant or is too long. The
+ * write comes after the handler ran, so no call is checked. A value whose `tenantId` is not
+ * a string is not recognised as a dispatch and is skipped.
  *
  * The entry NEVER carries the dispatched payload (an OTP `verify` payload holds a
  * guessed code) — only the channel, the masked recipient, the purpose/template,
@@ -20,8 +20,8 @@
  * swallowed by default (`audit.swallowErrors`) so auditing can never crash the
  * request flow; a consumer that sets `swallowErrors: false` opts into propagation.
  *
- * NOT auto-registered — a consumer opts in explicitly, e.g.
- * `{ provide: APP_INTERCEPTOR, useClass: NotificationAuditInterceptor }`.
+ * NOT auto-registered: a consumer opts in explicitly, on the handlers that dispatch. Wired
+ * globally it records every call of the dispatch shape, whatever the handler did with it.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common'
@@ -50,8 +50,24 @@ import { assertIdentifies, purposeProblem } from '../utils/tenant-scope'
 /** Prefix quoted in guard failures raised by this interceptor. */
 const INTERCEPTOR_NAME = 'NotificationAuditInterceptor'
 
+/** The value when it is text: an HTTP body reaches the interceptor before any pipe. */
+const textOf = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined
+
 /** Marker `providerName` distinguishing interceptor-level entries from service-level ones. */
 const INTERCEPTOR_PROVIDER_NAME = '__interceptor__'
+
+/** The longest claimed tenant id an entry carries, so a caller cannot size the write. */
+const MAX_CLAIMED_TENANT_ID_LENGTH = 128
+
+/** The metadata for a tenant the caller named and nothing vouched for. */
+function claimOf(tenantId: string): { claimedTenantId?: string } {
+  const plain =
+    tenantId.length <= MAX_CLAIMED_TENANT_ID_LENGTH &&
+    tenantId.trim() !== '' &&
+    !/\p{Cc}/u.test(tenantId)
+  return plain ? { claimedTenantId: tenantId } : {}
+}
 
 /** Coerces an unknown thrown value into a safe, message-only string. */
 function toErrorMessage(error: unknown): string {
@@ -59,13 +75,16 @@ function toErrorMessage(error: unknown): string {
 }
 
 /**
- * Records an audit entry when an argument of the execution context is a dispatch object,
- * as a microservice payload is. An HTTP request body is not seen.
+ * Records an audit entry for a call whose HTTP request body, or whose handler argument
+ * outside HTTP, is a dispatch object.
  *
  * @example
  * ```ts
- * // app.module.ts
- * providers: [{ provide: APP_INTERCEPTOR, useClass: NotificationAuditInterceptor }]
+ * @UseInterceptors(NotificationAuditInterceptor)
+ * @Post('notify')
+ * notify(@Body() body: DispatchInput) {
+ *   return this.notifications.dispatch({ ...body, tenantId: this.tenantOfTheCaller() })
+ * }
  * ```
  */
 @Injectable()
@@ -151,7 +170,7 @@ export class NotificationAuditInterceptor implements NestInterceptor {
 
   /**
    * Builds and writes the audit entry for one intercepted dispatch. Does nothing
-   * when no argument matches the dispatch shape. Swallows write failures unless
+   * when the call carries no dispatch object. Swallows write failures unless
    * `audit.swallowErrors` is `false`.
    */
   private async recordMeta(
@@ -164,8 +183,9 @@ export class NotificationAuditInterceptor implements NestInterceptor {
       if (input === null) {
         return
       }
-      const tenantId = await this.resolveTenantId(context, input.tenantId)
-      await this.auditLog.create(this.buildEntry(input, tenantId, verb, errorMessage))
+      const tenantId = await this.resolveTenantId(context)
+      const message = this.withoutSubmittedCode(input, errorMessage)
+      await this.auditLog.create(this.buildEntry(input, tenantId, verb, message))
     } catch (error) {
       if (!this.options.audit.swallowErrors) {
         // The underlying error rides only on `Error.cause` — `details` is serialized
@@ -176,14 +196,17 @@ export class NotificationAuditInterceptor implements NestInterceptor {
     }
   }
 
-  /** Returns the first handler argument shaped like a {@link DispatchInput}, else `null`. */
+  /**
+   * Returns the dispatch of the call, else `null`: under HTTP the parsed request body, which
+   * Nest does not pass among the handler context's arguments, and elsewhere the first of
+   * those arguments shaped like a {@link DispatchInput}.
+   */
   private extractDispatchInput(context: ExecutionContext): DispatchInput | null {
-    for (const arg of context.getArgs<unknown[]>()) {
-      if (this.isDispatchInput(arg)) {
-        return arg
-      }
-    }
-    return null
+    const candidates: unknown[] =
+      context.getType() === 'http'
+        ? [context.switchToHttp().getRequest<{ body?: unknown }>().body]
+        : context.getArgs()
+    return candidates.find((value): value is DispatchInput => this.isDispatchInput(value)) ?? null
   }
 
   /** Narrows an unknown argument to a {@link DispatchInput} by structural shape. */
@@ -206,78 +229,74 @@ export class NotificationAuditInterceptor implements NestInterceptor {
   }
 
   /**
-   * Resolves the trusted tenant id from `tenantIdResolver(request)`.
+   * `tenantIdResolver(request)` for an HTTP call, else `undefined`: there is no request to
+   * hand it, and nothing else vouches for a tenant.
    *
-   * Falls back to the payload-supplied value only when no resolver is configured or
-   * the context has no first argument — the payload reaches the handler from the caller, so
-   * that value is asserted rather than authenticated, and an entry built from it
-   * attributes the event to whichever tenant the caller named.
-   *
-   * A value that identifies nobody is refused rather than recorded, on BOTH paths:
-   * the resolver's answer and the payload fallback. The fallback is the default path
-   * — most consumers configure no resolver — so guarding only the resolver would
-   * leave the common case unchecked, which is where a blank tenant actually arrives.
-   *
-   * @throws Error When either the resolved or the fallback tenant id is not a
-   *   string, or is blank.
+   * @throws NotificationException When the resolver's answer cannot identify a tenant.
    */
-  private async resolveTenantId(context: ExecutionContext, fallback: string): Promise<string> {
+  private async resolveTenantId(context: ExecutionContext): Promise<string | undefined> {
     const resolver = this.options.global.tenantIdResolver
-    if (resolver === undefined) {
-      assertIdentifies(INTERCEPTOR_NAME, 'the payload tenant id', fallback)
-      return fallback
+    if (resolver === undefined || context.getType() !== 'http') {
+      return undefined
     }
-    const request = this.extractRequest(context)
-    if (request === null) {
-      assertIdentifies(INTERCEPTOR_NAME, 'the payload tenant id', fallback)
-      return fallback
-    }
-    const resolved = await resolver(request)
+    const resolved = await resolver(context.switchToHttp().getRequest<NotificationRequest>())
     assertIdentifies(INTERCEPTOR_NAME, 'the resolved tenant id', resolved)
     return resolved
   }
 
-  /** Reads the first context argument as the request, `null` when it is absent. */
-  private extractRequest(context: ExecutionContext): NotificationRequest | null {
-    try {
-      return context.switchToHttp().getRequest<NotificationRequest | undefined>() ?? null
-    } catch {
-      return null
+  /**
+   * Keeps a submitted OTP code out of the entry when a handler's error repeats it. The body is
+   * unvalidated, and a code that is not text has no rendering to search for, so then the whole
+   * message is withheld.
+   */
+  private withoutSubmittedCode(input: DispatchInput, message?: string): string | undefined {
+    const code: unknown = Reflect.get(input.payload, 'code') ?? ''
+    if (typeof code !== 'string') {
+      return message === undefined ? undefined : '[message withheld]'
     }
+    const text = code.trim()
+    return text === '' ? message : message?.replaceAll(text, '[code]')
   }
 
   /** Assembles the audit entry — masked recipient, never the dispatched payload. */
   private buildEntry(
     input: DispatchInput,
-    tenantId: string,
+    tenantId: string | undefined,
     verb: NotificationLogVerb,
     errorMessage: string | undefined
   ): NotificationLogEntry {
     const purpose = this.extractPurpose(input)
     return {
       timestamp: Date.now(),
-      tenantId,
+      tenantId: tenantId ?? '',
       channel: input.channel,
       verb,
       recipient: this.options.audit.maskRecipient(this.extractRecipient(input)),
       providerName: INTERCEPTOR_PROVIDER_NAME,
-      metadata: { interceptedBy: 'NotificationAuditInterceptor' },
+      metadata: {
+        interceptedBy: 'NotificationAuditInterceptor',
+        ...(tenantId === undefined ? claimOf(input.tenantId) : {})
+      },
       ...(purpose !== undefined ? { purpose } : {}),
       ...(errorMessage !== undefined ? { errorMessage } : {})
     }
   }
 
-  /** Extracts the (unmasked) recipient from the dispatch payload. */
+  /**
+   * Extracts the (unmasked) recipient from the dispatch payload. The payload is not validated
+   * yet, so a value that is not a string is recorded as empty.
+   */
   private extractRecipient(input: DispatchInput): string {
     if (input.channel === 'email') {
-      return Array.isArray(input.payload.to) ? (input.payload.to[0] ?? '') : input.payload.to
+      const to: unknown = input.payload.to
+      return textOf(Array.isArray(to) ? to[0] : to) ?? ''
     }
     if (input.channel === 'push') {
       // A device token is a credential for one install: the entry holds a count, never a token.
       const tokens: unknown = input.payload.tokens
       return `devices:${String(Array.isArray(tokens) ? tokens.length : 1)}`
     }
-    return input.payload.recipient
+    return textOf(input.payload.recipient) ?? ''
   }
 
   /**
@@ -291,7 +310,7 @@ export class NotificationAuditInterceptor implements NestInterceptor {
       return undefined
     }
     if (input.channel !== 'otp') {
-      return input.payload.template
+      return textOf(input.payload.template)
     }
     return purposeProblem(input.payload.purpose) === undefined ? input.payload.purpose : undefined
   }

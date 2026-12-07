@@ -9,9 +9,10 @@
  * the trusted tenant from the resolved options, overriding a spoofed payload tenant.
  */
 
-import type { ExecutionContext } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { of } from 'rxjs'
+
+import { httpContext } from '../../src/server/interceptors/__tests__/execution-context'
 
 import {
   BYMAX_NOTIFICATION_OPTIONS,
@@ -105,14 +106,6 @@ class MemoryAuditRepo implements INotificationLogRepository {
   }
 }
 
-/** Mocks an ExecutionContext exposing the dispatch arg + an HTTP request. */
-function buildContext(input: DispatchInput, request: unknown): ExecutionContext {
-  return {
-    getArgs: <T>(): T => [input] as unknown as T,
-    switchToHttp: () => ({ getRequest: <T>(): T => request as T })
-  } as unknown as ExecutionContext
-}
-
 describe('forRootAsync smoke (E2E)', () => {
   let repo: MemoryAuditRepo
   let moduleRef: Awaited<ReturnType<ReturnType<typeof Test.createTestingModule>['compile']>>
@@ -155,7 +148,7 @@ describe('forRootAsync smoke (E2E)', () => {
     expect(generated?.channel).toBe('otp')
   })
 
-  // The interceptor reads the trusted tenant from the resolved options (anti-spoofing).
+  // The interceptor takes the tenant of its entry from the resolved options.
   it('overrides a spoofed payload tenant via the resolved tenantIdResolver', async () => {
     const options = moduleRef.get<ResolvedNotificationOptions>(BYMAX_NOTIFICATION_OPTIONS)
     const interceptor = new NotificationAuditInterceptor(options, repo)
@@ -164,7 +157,7 @@ describe('forRootAsync smoke (E2E)', () => {
       tenantId: 'spoofed_tenant',
       payload: { recipient: 'user@acme.com', purpose: 'login' }
     }
-    const ctx = buildContext(input, { headers: { 'x-tenant-id': 'trusted_tenant' } })
+    const ctx = httpContext(input, { headers: { 'x-tenant-id': 'trusted_tenant' } })
 
     await new Promise<void>((resolve, reject) => {
       interceptor.intercept(ctx, { handle: () => of('ok') }).subscribe({
