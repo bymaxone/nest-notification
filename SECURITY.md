@@ -125,7 +125,7 @@ These are not vulnerabilities in `@bymax-one/nest-notification` itself:
 - Pass every service call a `tenantId` your application authenticated, never one taken
   from the request body.
 - Do not count on `NotificationAuditInterceptor` for an audit trail of HTTP endpoints: it
-  records nothing there.
+  does not see the request body.
 - Set `audit.maskRecipient` to minimize recipient PII before it is persisted.
 - Pin the package to an exact version in production, verify the publish provenance
   (`npm audit signatures`), and subscribe to this repository's security advisories.

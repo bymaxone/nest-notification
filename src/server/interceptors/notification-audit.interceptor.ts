@@ -7,8 +7,8 @@
  * tenant id of the entry is taken from `global.tenantIdResolver(request)` when
  * configured, in place of the `tenantId` of the dispatch payload. It governs the
  * entry only: the write comes after the handler ran, so no call is checked.
- * The dispatch is looked for among the context arguments, so an HTTP handler (request,
- * response, `next`) is never recorded; elsewhere `request` is the first argument.
+ * The dispatch is looked for among the context arguments, so under HTTP (request,
+ * response, `next`) the body is not seen; `request` is always the first argument.
  * A tenant id that is not a string, is empty or is whitespace-only is refused on every
  * path that produces it (the resolver, the payload with no resolver, the payload when
  * the first argument is absent) instead of being recorded; a dispatch-shaped argument whose

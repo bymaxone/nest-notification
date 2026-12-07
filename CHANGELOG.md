@@ -19,8 +19,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
   chooses the tenant of the `NotificationAuditInterceptor` audit entry and nothing else; the services
   use the `tenantId` they are passed. The README section and the doc comments in the published
   declarations now say so. No behaviour changes.
-- **The documentation said `NotificationAuditInterceptor` records HTTP-level entries. It records
-  none for an HTTP handler**: it looks for the dispatch object among the handler context's
+- **The documentation said `NotificationAuditInterceptor` records HTTP-level entries. It does not
+  see an HTTP request body**: it looks for the dispatch object among the handler context's
   arguments, which under HTTP are the request, the response and `next`. Where it does record, such
   as a microservice handler, `tenantIdResolver` receives the message data, not a request.
 - Specification: the known limitation on OTP formats named a call that does not exist.

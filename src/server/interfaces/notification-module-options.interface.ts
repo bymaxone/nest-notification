@@ -26,9 +26,8 @@ type Newable<T> = new (...args: never[]) => T
 
 /**
  * Minimal, framework-agnostic request shape used by `global.tenantIdResolver`.
- * Compatible with both Express and Fastify request objects (both expose
- * `headers`; `hostname` is present on Express and Fastify >= 4). Cast to your
- * framework's request type inside the resolver.
+ * The audit interceptor passes the first argument of the execution context,
+ * which need not have these members: check before reading them.
  */
 export interface NotificationRequest {
   headers: Record<string, string | string[] | undefined>
@@ -51,9 +50,9 @@ export interface GlobalOptions {
    * `NotificationAuditInterceptor` only. It checks no service call and changes no
    * argument: pass each call a `tenantId` your application has authenticated.
    *
-   * The interceptor records nothing for an HTTP handler, so it never calls this with an
-   * HTTP request; where it records, `req` is the first argument of the execution
-   * context (the message data of a microservice handler).
+   * The interceptor does not see an HTTP request body, so an HTTP call reaches this only
+   * if the request object itself has the dispatch shape. `req` is the first argument of
+   * the execution context (the message data of a microservice handler).
    *
    * What it returns must identify a tenant: a value that is not a string, is empty or
    * is whitespace-only is refused by the audit interceptor rather than recorded (see
