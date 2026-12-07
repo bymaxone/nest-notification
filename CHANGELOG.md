@@ -11,10 +11,6 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
-## [1.5.19] - 2026-12-07
-
-Documentation only: `dist/` is the same as in 1.5.18.
-
 ### Changed
 
 - README: the `fromName` row says how `ResendEmailProvider` builds the sender, `Name <address>` with
@@ -2382,8 +2378,7 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.19...HEAD
-[1.5.19]: https://github.com/bymaxone/nest-notification/compare/v1.5.18...v1.5.19
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.5.18...HEAD
 [1.5.18]: https://github.com/bymaxone/nest-notification/compare/v1.5.17...v1.5.18
 [1.5.17]: https://github.com/bymaxone/nest-notification/compare/v1.5.16...v1.5.17
 [1.5.16]: https://github.com/bymaxone/nest-notification/compare/v1.5.15...v1.5.16
