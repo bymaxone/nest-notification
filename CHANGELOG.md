@@ -11,17 +11,53 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Security
+
+- **`NotificationAuditInterceptor` could write a submitted OTP code to `errorMessage`.** Affected:
+  1.0.0 through 1.5.18. Precondition: the interceptor on a non-HTTP handler whose own error quotes
+  the submitted code; the library's errors do not quote it. Upgrading is the remedy: a string code
+  is now written as `[code]`, and a non-null code that is not a string withholds the whole message.
+
 ### Fixed
 
 - **The module stopped a GraphQL application at boot.** `@nestjs/graphql` reads
   `instance.constructor` on every provider, and the resolved options (and, under `forRootAsync`, the
   options your factory returned, as the module holds them) had none. Both now carry a
   non-enumerable `constructor` and keep their null prototype.
+- **`NotificationAuditInterceptor` wrote no entry for HTTP handlers.** It looked for the dispatch
+  among the handler context's arguments, which under HTTP are the request, the response and `next`.
+  It now reads the parsed request body, and `tenantIdResolver` receives the request.
+- **Outside HTTP the interceptor handed `tenantIdResolver` the first handler argument as if it
+  were a request.** The resolver is no longer called there.
+- An HTTP body reaches the interceptor before any pipe: a recipient or `template` that is not a
+  string is not copied into the entry.
+
+### Changed
+
+- **An intercepted entry takes its tenant from `tenantIdResolver` only.** The `tenantId` a body or a
+  message names is no longer the entry's tenant: without a resolver, and outside HTTP, `tenantId` is
+  `''` and the caller's value is `metadata.claimedTenantId` (left out when longer than 128
+  characters, blank, or holding a control character). The in-process `NotificationService.dispatch`
+  is unchanged.
 
 #### Apply to a derived backend
 
-- Nothing to change. A host that kept this module out of GraphQL's `include` only to boot can stop
-  doing so.
+- **Entries now appear for HTTP handlers** that carry the interceptor and receive a dispatch object
+  as their body. Expect the rows and their volume, including `failed` rows for requests a pipe
+  rejects.
+- **Set `global.tenantIdResolver` if you read the audit log per tenant.** Without it HTTP entries
+  have `tenantId: ''`.
+- **A table that refuses an empty tenant** (a `CHECK (tenant_id <> '')`, or a foreign key to the
+  tenants table) rejects the entries with no tenant. By default the failure is swallowed and warned
+  as `BYMAX_NOTIFICATION_AUDIT_WRITE_FAILED`; with `audit.swallowErrors: false` the call fails with
+  `AUDIT_LOG_FAILED`, even where your handler ran. Allow `''`, or map it to `NULL` in your `create`.
+- Apply the interceptor to the handlers that dispatch. Wired globally, it records every body of the
+  dispatch shape that got past your guards, with whatever the caller claimed.
+- A microservice, gateway or GraphQL audit that relied on the entry's `tenantId` now finds the
+  value in `metadata.claimedTenantId`.
+- An HTTP request object that carries `channel`, `tenantId` and `payload` itself, put there by a
+  middleware, is no longer recorded: the body is.
+- A host that kept this module out of GraphQL's `include` only to boot can stop doing so.
 
 ## [1.5.19] - 2026-12-07
 

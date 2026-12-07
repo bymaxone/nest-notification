@@ -13,6 +13,7 @@ import { firstValueFrom, throwError } from 'rxjs'
 
 import { BYMAX_NOTIFICATION_LOG_REPOSITORY } from './bymax-notification.constants'
 import { BymaxNotificationModule } from './bymax-notification.module'
+import { rpcContext } from './interceptors/__tests__/execution-context'
 import { NotificationAuditInterceptor } from './interceptors/notification-audit.interceptor'
 import type {
   BymaxNotificationModuleOptions,
@@ -58,10 +59,7 @@ const MODULES: ReadonlyArray<readonly [string, (audit: Capture) => DynamicModule
 
 function contextOf(payload: Record<string, unknown>): ExecutionContext {
   const input = { channel: 'otp', tenantId: 'tenant_a', payload }
-  return {
-    getArgs: <T>(): T => [input] as unknown as T,
-    switchToHttp: () => ({ getRequest: <T>(): T => undefined as T })
-  } as unknown as ExecutionContext
+  return rpcContext(input)
 }
 
 describe.each(MODULES)('%s and the audit writers', (_name, build) => {

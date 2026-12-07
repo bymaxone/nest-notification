@@ -1,25 +1,26 @@
 /**
- * @fileoverview What the audit interceptor sees per transport, over Nest's own execution context.
+ * @fileoverview What the audit interceptor reads per transport, and what it copies from it.
  * @layer infrastructure
  */
 import type { ExecutionContext } from '@nestjs/common'
-import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host'
-import { firstValueFrom, of } from 'rxjs'
+import { firstValueFrom, of, throwError } from 'rxjs'
 
 import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
-import type { DispatchInput } from '../services/notification.service'
 
+import { contextOfType, httpContext, rpcContext } from './__tests__/execution-context'
 import { NotificationAuditInterceptor } from './notification-audit.interceptor'
 
-const dispatch: DispatchInput = {
+const dispatch = {
   channel: 'otp',
   tenantId: 'payload_tenant',
   payload: { recipient: 'maria@x.com', purpose: 'email_verification' }
 }
 
-/** Runs one successful call through the interceptor and returns what it asked and wrote. */
-async function intercept(type: 'http' | 'rpc' | 'ws', args: unknown[]) {
+const email = (payload: object): object => ({ channel: 'email', tenantId: 't', payload })
+
+/** Runs one call through the interceptor and returns what it asked and wrote. */
+async function intercept(context: ExecutionContext, failure?: Error) {
   const entries: NotificationLogEntry[] = []
   const resolver = jest.fn((): string => 'resolved_tenant')
   const options: ResolvedNotificationOptions = {
@@ -32,56 +33,95 @@ async function intercept(type: 'http' | 'rpc' | 'ws', args: unknown[]) {
       entries.push(entry)
     }
   })
-  const context: ExecutionContextHost & ExecutionContext = new ExecutionContextHost(args)
-  context.setType(type)
-  await firstValueFrom(interceptor.intercept(context, { handle: () => of('done') }))
-  return { resolver, tenants: entries.map((entry) => entry.tenantId) }
+  const handle = () => (failure ? throwError(() => failure) : of('done'))
+  await firstValueFrom(interceptor.intercept(context, { handle })).catch((error: unknown) => {
+    if (error !== failure) {
+      throw error
+    }
+  })
+  return { resolver, entries }
 }
 
-describe('NotificationAuditInterceptor over a Nest execution context', () => {
-  // An HTTP context holds the request, the response and `next`: a dispatch in the body is not seen.
-  it('does not see a dispatch in the body of an HTTP request', async () => {
-    const request = { headers: {}, body: dispatch }
+describe('NotificationAuditInterceptor over HTTP', () => {
+  it('records the dispatch in the body and hands the resolver the request', async () => {
+    const context = httpContext(dispatch)
 
-    const seen = await intercept('http', [request, {}, () => undefined])
+    const seen = await intercept(context)
 
-    expect(seen.tenants).toEqual([])
+    expect(seen.resolver).toHaveBeenCalledWith(context.switchToHttp().getRequest())
+    expect(seen.entries.map((entry) => entry.tenantId)).toEqual(['resolved_tenant'])
+  })
+
+  // The body is the dispatch: a request object that merely carries the fields is not one.
+  it.each([
+    ['a request with no body', undefined, { ...dispatch }],
+    ['a body that is not a dispatch', { hello: 'world' }, { headers: {} }]
+  ])('records nothing for %s', async (_label, body, request) => {
+    const seen = await intercept(httpContext(body, request))
+
+    expect(seen.entries).toEqual([])
     expect(seen.resolver).not.toHaveBeenCalled()
   })
 
-  // The scan looks at the request object itself, so one that carries the dispatch fields is recorded.
-  it('records an HTTP call whose request object has the dispatch shape', async () => {
-    const request = { headers: {}, ...dispatch }
+  it('does not scan the other handler arguments', async () => {
+    const seen = await intercept(contextOfType('http', [{ headers: {} }, { ...dispatch }]))
 
-    const seen = await intercept('http', [request, {}, () => undefined])
+    expect(seen.entries).toEqual([])
+  })
+})
 
-    expect(seen.resolver).toHaveBeenCalledWith(request)
-    expect(seen.tenants).toEqual(['resolved_tenant'])
+// The body reaches the interceptor before any pipe, so its values are the caller's.
+describe('NotificationAuditInterceptor and an unvalidated payload', () => {
+  it.each([
+    ['an object', { evil: true }, ''],
+    ['an array holding an object', [{ evil: true }], ''],
+    ['a number', 42, '']
+  ])('records no recipient for %s', async (_label, to, recipient) => {
+    const seen = await intercept(httpContext(email({ to, template: 'welcome' })))
+
+    expect(seen.entries.map((entry) => entry.recipient)).toEqual([recipient])
   })
 
-  // A microservice context holds the message data first, so the resolver is handed the data.
-  it('hands the resolver the message data of a microservice handler', async () => {
-    const seen = await intercept('rpc', [dispatch, {}])
+  it('records no recipient for an OTP recipient that is not text', async () => {
+    const payload = { recipient: { evil: true }, purpose: 'login' }
 
-    expect(seen.resolver).toHaveBeenCalledWith(dispatch)
-    expect(seen.tenants).toEqual(['resolved_tenant'])
+    const seen = await intercept(rpcContext({ channel: 'otp', tenantId: 't', payload }))
+
+    expect(seen.entries.map((entry) => entry.recipient)).toEqual([''])
   })
 
-  // A gateway context holds the client socket first, so the resolver is handed the socket.
-  it('hands the resolver the client socket of a gateway handler', async () => {
-    const client = { id: 'socket-1' }
+  it('leaves out a template that is not text', async () => {
+    const seen = await intercept(httpContext(email({ to: 'a@x.com', template: { evil: true } })))
 
-    const seen = await intercept('ws', [client, dispatch])
-
-    expect(seen.resolver).toHaveBeenCalledWith(client)
-    expect(seen.tenants).toEqual(['resolved_tenant'])
+    expect(seen.entries).toHaveLength(1)
+    expect(seen.entries[0]).not.toHaveProperty('purpose')
   })
 
-  // With no first argument there is nothing to hand the resolver, so the payload tenant stands.
-  it('records the payload tenant when the first context argument is absent', async () => {
-    const seen = await intercept('rpc', [undefined, dispatch])
+  // A code that is not text can be repeated in a rendering nothing here can predict, so the whole
+  // message goes. A padded one is repeated bare by a handler behind a trimming pipe.
+  it.each([
+    ['a submitted code', '482913', 'code [code] is wrong, [code]'],
+    ['a padded code', ' 482913\n', 'code [code] is wrong, [code]'],
+    ['a numeric code', 482913, '[message withheld]'],
+    ['a code in an array', ['482913'], '[message withheld]'],
+    ['a code in an object', { value: '482913' }, '[message withheld]'],
+    ['nothing for an empty code', '', 'code 482913 is wrong, 482913'],
+    ['nothing for a blank code', '  ', 'code 482913 is wrong, 482913'],
+    ['nothing for a null code', null, 'code 482913 is wrong, 482913']
+  ])('keeps %s out of the error message', async (_label, code, message) => {
+    const input = { ...dispatch, payload: { ...dispatch.payload, code } }
 
-    expect(seen.resolver).not.toHaveBeenCalled()
-    expect(seen.tenants).toEqual(['payload_tenant'])
+    const seen = await intercept(httpContext(input), new Error('code 482913 is wrong, 482913'))
+
+    expect(seen.entries.map((entry) => entry.errorMessage)).toEqual([message])
+  })
+
+  it('adds no error message to a successful call that submitted a numeric code', async () => {
+    const input = { ...dispatch, payload: { ...dispatch.payload, code: 482913 } }
+
+    const seen = await intercept(httpContext(input))
+
+    expect(seen.entries).toHaveLength(1)
+    expect(seen.entries[0]).not.toHaveProperty('errorMessage')
   })
 })

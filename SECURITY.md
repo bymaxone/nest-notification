@@ -65,9 +65,10 @@ The following classes are explicitly in scope:
   race condition (non-atomic read-modify-write on the store).
 - **Multi-tenant isolation breaks** — a path where one tenant's OTP, cooldown, or
   verification can touch another tenant's, or recipient enumeration from store keys.
-- **Audit tenant forgery** — `NotificationAuditInterceptor` recording the payload's
-  `tenantId` although it called a configured `tenantIdResolver`. The resolver
-  enforces nothing else: which tenant a caller may act for is the application's check.
+- **Audit tenant forgery** — `NotificationAuditInterceptor` filing an entry under a
+  `tenantId` the caller sent, instead of what `tenantIdResolver` returned or `''`. The
+  resolver enforces nothing else: which tenant a caller may act for is the application's
+  check.
 - **Audit / log leakage** — an OTP code, full recipient, or stack trace reaching an audit
   entry, console line, or error message.
 - **Supply-chain integrity** — compromised dependency, malicious typosquat, tampered
@@ -124,8 +125,9 @@ These are not vulnerabilities in `@bymax-one/nest-notification` itself:
 
 - Pass every service call a `tenantId` your application authenticated, never one taken
   from the request body.
-- Do not count on `NotificationAuditInterceptor` for an audit trail of HTTP endpoints: it
-  does not see the request body.
+- Apply `NotificationAuditInterceptor` to the handlers that dispatch, and set
+  `global.tenantIdResolver`: without it, and outside HTTP, an entry has `tenantId: ''`
+  and the caller's value is only in `metadata.claimedTenantId`. Do not attribute by it.
 - Set `audit.maskRecipient` to minimize recipient PII before it is persisted.
 - Pin the package to an exact version in production, verify the publish provenance
   (`npm audit signatures`), and subscribe to this repository's security advisories.

@@ -15,6 +15,7 @@ import type {
   NotificationLogEntry
 } from '../interfaces/notification-log-repository.interface'
 
+import { rpcContext } from './__tests__/execution-context'
 import { NotificationAuditInterceptor } from './notification-audit.interceptor'
 
 const options: ResolvedNotificationOptions = {
@@ -34,10 +35,7 @@ const contextOf = (channel: string): ExecutionContext => {
         ? { tokens: ['a', 'b'], title: 't', body: 'b' }
         : { recipient: 'maria@x.com', purpose: 'login' }
   }
-  return {
-    getArgs: <T>(): T => [input] as unknown as T,
-    switchToHttp: () => ({ getRequest: <T>(): T => undefined as T })
-  } as unknown as ExecutionContext
+  return rpcContext(input)
 }
 
 async function audited(channel: string, value: unknown): Promise<NotificationLogEntry> {
@@ -115,10 +113,7 @@ describe('NotificationAuditInterceptor and a push dispatch', () => {
         throw new Error('hostile')
       }
     }
-    const context = {
-      getArgs: <T>(): T => [hostile] as unknown as T,
-      switchToHttp: () => ({ getRequest: <T>(): T => undefined as T })
-    } as unknown as ExecutionContext
+    const context = rpcContext(hostile)
     const repo: INotificationLogRepository = { name: 'capture', create: async () => undefined }
     const handler: CallHandler = { handle: () => of('done') }
 
@@ -165,10 +160,7 @@ describe('NotificationAuditInterceptor and a push dispatch', () => {
         throw new Error('hostile')
       }
     }
-    const context = {
-      getArgs: <T>(): T => [hostile] as unknown as T,
-      switchToHttp: () => ({ getRequest: <T>(): T => undefined as T })
-    } as unknown as ExecutionContext
+    const context = rpcContext(hostile)
     const repo: INotificationLogRepository = { name: 'capture', create: async () => undefined }
     const strict: ResolvedNotificationOptions = {
       ...options,

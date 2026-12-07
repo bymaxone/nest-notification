@@ -8,7 +8,7 @@
 
 ## Context
 
-Consolidate multi-tenancy (tenant-isolation regression tests, the `tenantIdResolver` anti-spoofing convenience typed `NotificationRequest`) and complete the audit system (the opt-in `NotificationAuditInterceptor`, the Prisma fragment + example, the README security section). Also complete `forRootAsync()` (left as a stub in Phase 1) so every channel provider is wired through DI. The hashing isolation already exists from Phase 2 — here it is proven with regression tests and documented.
+Consolidate multi-tenancy (tenant-isolation regression tests, the `tenantIdResolver` audit-tenant convenience typed `NotificationRequest`) and complete the audit system (the opt-in `NotificationAuditInterceptor`, the Prisma fragment + example, the README security section). Also complete `forRootAsync()` (left as a stub in Phase 1) so every channel provider is wired through DI. The hashing isolation already exists from Phase 2 — here it is proven with regression tests and documented.
 
 ---
 
@@ -34,7 +34,7 @@ Consolidate multi-tenancy (tenant-isolation regression tests, the `tenantIdResol
 | ID  | Task                                                        | Status | Priority | Size | Depends on    |
 | --- | ----------------------------------------------------------- | ------ | -------- | ---- | ------------- |
 | 4.1 | Tenant-isolation E2E suite                                  | ✅     | P0       | M    | 2.3, 2.5      |
-| 4.2 | `NotificationAuditInterceptor` (opt-in, anti-spoofing)      | ✅     | P1       | M    | 2.6           |
+| 4.2 | `NotificationAuditInterceptor` (opt-in, audit tenant)       | ✅     | P1       | M    | 2.6           |
 | 4.3 | Complete `forRootAsync()`                                   | ✅     | P0       | M    | 1.8, 2.7      |
 | 4.4 | Prisma fragment + `PrismaNotificationLogRepository` example | ✅     | P2       | S    | 1.3           |
 | 4.5 | Multi-tenant security section in README (draft)             | ✅     | P2       | S    | —             |
@@ -113,7 +113,7 @@ Completion Protocol:
 
 #### Description
 
-An opt-in interceptor that records audit entries for `NotificationService.dispatch()` calls, resolving `tenantId` via `global.tenantIdResolver` (anti-spoofing).
+An opt-in interceptor that records audit entries for dispatch-shaped calls, resolving `tenantId` via `global.tenantIdResolver` (audit entry only).
 
 #### Acceptance criteria
 
@@ -310,7 +310,7 @@ TASK
 Draft the README "Multi-tenant Security" section.
 
 DELIVERABLES
-1. README section: sha256 key rationale; `tenantIdResolver` anti-spoofing (with the typed example);
+1. README section: sha256 key rationale; `tenantIdResolver` and what it covers (with the typed example);
    least-privilege logging (codes never logged).
 
 Verification:
@@ -336,7 +336,7 @@ Completion Protocol:
 
 #### Acceptance criteria
 
-- [x] `notification-audit.interceptor.ts` at 100%; anti-spoofing override tested; swallow/propagate tested
+- [x] `notification-audit.interceptor.ts` at 100%; audit-tenant override tested; swallow/propagate tested
 - [x] audit-log E2E: logs `generated`+`sent` for OTP-via-email, `cooldown_blocked`, `max_attempts_exceeded`; **`JSON.stringify(entry).includes(realCode) === false`**
 - [x] `pnpm test:e2e` green; global coverage 100%
 
@@ -365,7 +365,7 @@ TASK
 Write the interceptor unit tests + the audit-log E2E.
 
 DELIVERABLES
-- `notification-audit.interceptor.spec.ts` (sent/failed, anti-spoofing override, swallow/propagate);
+- `notification-audit.interceptor.spec.ts` (sent/failed, audit-tenant override, swallow/propagate);
   `audit-log.e2e-spec.ts` (generated+sent, cooldown_blocked, max_attempts_exceeded, never-log-code gate).
 
 Verification:
@@ -485,10 +485,10 @@ the plan. 5. Append `- 4.8 ✅ <YYYY-MM-DD> — <summary>`.
 > Append-only. One line per completed task: `- <task-id> ✅ YYYY-MM-DD — <one-line summary>`.
 
 - 4.1 ✅ 2026-06-20 — Tenant-isolation E2E suite: per-tenant OTP/cooldown independence, no cross-tenant verify leak, hex-only Redis keys.
-- 4.2 ✅ 2026-06-20 — `NotificationAuditInterceptor`: anti-spoofing tenant resolution, never serializes the payload, swallow-by-default, 100% coverage.
+- 4.2 ✅ 2026-06-20 — `NotificationAuditInterceptor`: audit-tenant resolution, never serializes the payload, swallow-by-default, 100% coverage.
 - 4.3 ✅ 2026-06-20 — `forRootAsync` fully wires every channel token + the three services from a `useFactory`; `useClass`/`useExisting` rejected; 100% coverage.
 - 4.4 ✅ 2026-06-20 — Prisma fragment + consumer repository example under `docs/schemas/`; covers every `NotificationLogEntry` field, 3 indexes, never-import-Prisma warning.
-- 4.5 ✅ 2026-06-20 — README "Multi-tenant Security" draft: SHA-256 key rationale, `tenantIdResolver` anti-spoofing (subdomain + JWT, typed), never-log-codes guarantee.
+- 4.5 ✅ 2026-06-20 — README "Multi-tenant Security" draft: SHA-256 key rationale, `tenantIdResolver` (subdomain + JWT, typed), never-log-codes guarantee.
 - 4.6 ✅ 2026-06-20 — Interceptor unit spec (100%) + audit-log E2E: generated/sent, cooldown_blocked, max_attempts_exceeded, and the never-log-code gate.
 - 4.7 ✅ 2026-06-20 — Export `NotificationAuditInterceptor` from the server barrel; externalize `rxjs` in tsup + declare it as a peer (server bundle back to 15 KB brotli).
-- 4.8 ✅ 2026-06-20 — Full phase gate green (typecheck/lint/test:cov 100%/test:e2e/build/size/no-prisma) + `forRootAsync` smoke E2E (async graph records audit, interceptor anti-spoofing); code-review + security-review applied, zero findings.
+- 4.8 ✅ 2026-06-20 — Full phase gate green (typecheck/lint/test:cov 100%/test:e2e/build/size/no-prisma) + `forRootAsync` smoke E2E (async graph records audit, interceptor audit tenant); code-review + security-review applied, zero findings.
