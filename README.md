@@ -580,7 +580,7 @@ Register named templates per `name::locale`; the renderer falls back to the `en`
 | Renderer option     | Default   | Notes                                                                                                 |
 | ------------------- | --------- | ----------------------------------------------------------------------------------------------------- |
 | `templates`         | `{}`      | `{ 'name::locale': { subject, html, text? } }`. Every template needs a string `subject` and `html`.   |
-| `fallbackLocales`   | `['en']`  | Locales tried, in order, after the requested one.                                                     |
+| `fallbackLocales`   | `['en']`  | Locales `render()` tries after the requested one. `sendTemplate()` falls back only to `en`.           |
 | `onMissingVar`      | `'empty'` | `'empty'` renders a missing variable as an empty string; `'throw'` raises instead.                    |
 | `enableNestedPaths` | `false`   | `true` resolves `{{user.name}}` through nested objects; `false` looks up the literal key `user.name`. |
 
@@ -817,17 +817,17 @@ pnpm mutation      # Stryker mutation testing
 
 `EmailService.send()` takes these fields. `sendTemplate()` takes `tenantId`, `to`, `from`, `fromName`, `replyTo`, `tags`, `userId`, `auditRedactValues` and `publishProviderText` as below, plus `template`, `data` and an optional `locale` in place of `subject`, `html` and `text`; it has no `cc`, `bcc` or `attachments`.
 
-| Field                         | Notes                                                                                                                                      |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tenantId`                    | Required. Refused when blank or when it contains a control character.                                                                      |
-| `to`, `cc`, `bcc`             | A string or an array, at most `maxRecipients` addresses in all (a `,` or `;` splits a string). The addresses themselves are not validated. |
-| `subject`, `html`, `text`     | The message. `text` is optional.                                                                                                           |
-| `from`, `fromName`, `replyTo` | Override the `defaultFrom`, `defaultFromName` and `defaultReplyTo` of the channel.                                                         |
-| `tags`                        | Merged after `defaultTags`.                                                                                                                |
-| `attachments`                 | `{ filename, content, contentType? }[]`; their total size is checked against `maxAttachmentBytes`.                                         |
-| `userId`                      | Recorded in the audit entry.                                                                                                               |
-| `auditRedactValues`           | Values scrubbed from the failure's `cause` and `errorMessage`. See [Errors](#-errors).                                                     |
-| `publishProviderText`         | `false` withholds everything the provider wrote. Default `true`.                                                                           |
+| Field                         | Notes                                                                                                                                                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tenantId`                    | Required. Refused when blank or when it contains a control character.                                                                                                                                          |
+| `to`, `cc`, `bcc`             | A string or an array, at most `maxRecipients` addresses in all (a `,` or `;` splits a string). The addresses themselves are not validated.                                                                     |
+| `subject`, `html`, `text`     | The message. `text` is optional.                                                                                                                                                                               |
+| `from`, `fromName`, `replyTo` | Override the `defaultFrom`, `defaultFromName` and `defaultReplyTo` of the channel. `ResendEmailProvider` joins the name and the address as `Name <address>` without quoting or escaping, so pass a plain name. |
+| `tags`                        | Merged after `defaultTags`.                                                                                                                                                                                    |
+| `attachments`                 | `EmailAttachment[]`; their total size is checked against `maxAttachmentBytes`.                                                                                                                                 |
+| `userId`                      | Recorded in the audit entry.                                                                                                                                                                                   |
+| `auditRedactValues`           | Values scrubbed from the failure's `cause` and `errorMessage`. See [Errors](#-errors).                                                                                                                         |
+| `publishProviderText`         | `false` withholds everything the provider wrote. Default `true`.                                                                                                                                               |
 
 `OtpService.generate()` and `resend()` take:
 
