@@ -65,8 +65,9 @@ The following classes are explicitly in scope:
   race condition (non-atomic read-modify-write on the store).
 - **Multi-tenant isolation breaks** — a path where one tenant's OTP, cooldown, or
   verification can touch another tenant's, or recipient enumeration from store keys.
-- **Tenant spoofing** — forging another tenant's id (e.g. in a request body) to operate on
-  their OTPs when a `tenantIdResolver` is configured.
+- **Audit tenant forgery** — `NotificationAuditInterceptor` recording the payload's
+  `tenantId` although it called a configured `tenantIdResolver`. The resolver
+  enforces nothing else: which tenant a caller may act for is the application's check.
 - **Audit / log leakage** — an OTP code, full recipient, or stack trace reaching an audit
   entry, console line, or error message.
 - **Supply-chain integrity** — compromised dependency, malicious typosquat, tampered
@@ -110,8 +111,8 @@ These are not vulnerabilities in `@bymax-one/nest-notification` itself:
 - Vulnerabilities inside a **consumer-supplied** `IEmailProvider`, `IOtpStorage`,
   `IEmailTemplateRenderer`, or `INotificationLogRepository` implementation — those are the
   consumer's code.
-- Misconfigurations in the **consuming application** (no `tenantIdResolver` on an
-  HTTP-exposed endpoint, a weak/shared Redis instance, missing transport TLS) unless they
+- Misconfigurations in the **consuming application** (a `tenantId` taken from the request
+  and not authenticated, a weak/shared Redis instance, missing transport TLS) unless they
   reproduce with the documented default configuration.
 - Issues in optional peer dependencies (`ioredis`, `resend`, `react`, …) when the upstream
   maintainer has already accepted them or when the dependency is not exercised by the
@@ -121,8 +122,10 @@ These are not vulnerabilities in `@bymax-one/nest-notification` itself:
 
 ## Security best practices for consumers
 
-- Configure a `tenantIdResolver` reading from a **trusted** source (verified JWT claim,
-  subdomain, gateway-checked header) on any HTTP-exposed notification endpoint.
+- Pass every service call a `tenantId` your application authenticated, never one taken
+  from the request body.
+- Do not count on `NotificationAuditInterceptor` for an audit trail of HTTP endpoints: it
+  does not see the request body.
 - Set `audit.maskRecipient` to minimize recipient PII before it is persisted.
 - Pin the package to an exact version in production, verify the publish provenance
   (`npm audit signatures`), and subscribe to this repository's security advisories.

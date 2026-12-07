@@ -605,7 +605,7 @@ export {
   type OtpStatusResult
 } from './services/otp.service'
 
-// Interceptor — opt-in HTTP-level audit
+// Interceptor — opt-in audit of a dispatch-shaped handler argument
 export { NotificationAuditInterceptor } from './interceptors/notification-audit.interceptor'
 
 // Reference providers (consumer can use or extend)
@@ -732,12 +732,9 @@ export interface BymaxNotificationModuleOptions {
 
     /**
      * Optional function to resolve the tenantId from a `Request`.
-     * When provided, the module prefers this source over the tenantId
-     * passed in the body/argument — prevents tenant spoofing.
-     *
-     * Examples:
-     * - By subdomain: (req) => req.hostname?.split('.')[0] ?? 'default'
-     * - By header: (req) => req.headers['x-tenant-id'] as string
+     * Used by NotificationAuditInterceptor for the tenant of its audit entry
+     * only; it checks no service call and changes no argument. See 7.3 for
+     * what the interceptor passes it.
      */
     tenantIdResolver?: (req: NotificationRequest) => string | Promise<string>
   }
@@ -918,8 +915,8 @@ export interface OtpPurposeConfig {
 
 /**
  * Minimal, framework-agnostic request shape used by `global.tenantIdResolver`.
- * Compatible with both Express and Fastify request objects (both expose `headers`; `hostname`
- * is present on Express and on Fastify >= 4). Cast to your framework's type inside the resolver.
+ * The audit interceptor passes the first argument of the execution context, which need not have
+ * these members: check before reading them.
  */
 export interface NotificationRequest {
   headers: Record<string, string | string[] | undefined>
@@ -983,8 +980,7 @@ import { RedisService } from './redis/redis.service'
       inject: [ConfigService, RedisService],
       useFactory: (config: ConfigService, redis: RedisService) => ({
         global: {
-          defaultLocale: 'pt-BR',
-          tenantIdResolver: (req) => req.headers['x-tenant-id'] as string
+          defaultLocale: 'pt-BR'
         },
         email: {
           provider: new ResendEmailProvider({
@@ -2479,13 +2475,13 @@ All methods of `EmailService`, `OtpService` and `NotificationService` **require 
 | **Audit log**   | Indexed `tenantId` column — queries filter by tenant                                                                                                                    |
 | **Templates**   | Templates are **not** isolated by tenant in the lib — if you need per-tenant templates, do this in your `IEmailTemplateRenderer` (use `data.tenantId` if passed)        |
 
-### 7.3 tenantId resolver (anti-spoofing)
+### 7.3 tenantId resolver (audit tenant)
 
 When the lib is exposed via custom HTTP controllers of the consumer, the consumer can pass `req.headers['x-tenant-id']` as tenantId — but this is vulnerable to spoofing.
 
-The lib offers `global.tenantIdResolver` so the application can centralize tenantId resolution from the Request (e.g., extract from JWT, subdomain, etc.). When configured, the `NotificationAuditInterceptor` (if active) uses this resolver as the source of truth.
+The lib offers `global.tenantIdResolver` for the tenant of the audit interceptor's entry. When configured, the `NotificationAuditInterceptor` (if active) takes the tenant of its entry from this resolver. The interceptor finds the dispatch object among the execution context's arguments, so it does not see an HTTP request body: under HTTP (the request, the response and `next`) it records, and calls the resolver, only if the request object itself has the dispatch shape; where it does record, such as a microservice handler, the resolver receives the context's first argument, which is the message data.
 
-A tenant id that identifies nobody is never recorded. The interceptor refuses a value that is not a string, is empty, or is whitespace-only on every path that produces the id: the value `tenantIdResolver` returns, the payload's `tenantId` when no resolver is configured, and the payload's `tenantId` when a resolver is configured but there is no HTTP request to read (a non-HTTP context). The refusal never reaches the caller: with `audit.swallowErrors: true` (the default) it is swallowed and no entry is written, and with `false` it surfaces as `AUDIT_LOG_FAILED` with a sanitized copy of the refusal as its `cause`. A payload whose `tenantId` is not a string is ignored rather than refused: the argument is not recognised as a dispatch (`isDispatchInput`), so it produces no entry and no error.
+A tenant id that identifies nobody is never recorded. The interceptor refuses a value that is not a string, is empty, or is whitespace-only on every path that produces the id: the value `tenantIdResolver` returns, the payload's `tenantId` when no resolver is configured, and the payload's `tenantId` when a resolver is configured but the execution context's first argument is `null` or `undefined`. The refusal never reaches the caller: with `audit.swallowErrors: true` (the default) it is swallowed and no entry is written, and with `false` it surfaces as `AUDIT_LOG_FAILED` with a sanitized copy of the refusal as its `cause`. A payload whose `tenantId` is not a string is ignored rather than refused: the argument is not recognised as a dispatch (`isDispatchInput`), so it produces no entry and no error.
 
 > **Important:** The `tenantIdResolver` is a convenience for the audit interceptor. The service methods still require explicit `tenantId` — there is no magic that overrides the parameter behind the scenes. Use the resolver to extract the tenantId in the controller and pass it explicitly to the service.
 
@@ -3069,22 +3065,22 @@ here so the shape of the work is known, not queued against a release:
 
 ## 15. Known Limitations
 
-| Limitation                                                                                                                                                                                                     | Workaround                                                                                                                      | Status                                                                                            |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **No failover between providers**                                                                                                                                                                              | Switch provider via redeploy. For HA, use multiple instances of the lib with different providers in different containers.       | Not implemented — wrap two providers behind your own `IEmailProvider` if you need it sooner       |
-| **No future notification scheduling**                                                                                                                                                                          | Use `@bymax-one/nest-queue` (BullMQ) to schedule jobs that call `notification.dispatch()`.                                      | Not planned — correct scope is the queues lib                                                     |
-| **No inbox / preferences UI**                                                                                                                                                                                  | Implement in the consumer application.                                                                                          | Not planned — scope is the application                                                            |
-| **No embedded HTML templates**                                                                                                                                                                                 | Consumer registers templates in `IEmailTemplateRenderer`. We distribute canonical examples in `docs/templates/`.                | Companion lib `@bymax-one/notification-templates` with ready-made Tailwind/MJML templates         |
-| **No send deduplication**                                                                                                                                                                                      | Consumer implements via Redis key with TTL.                                                                                     | Not planned — application scope                                                                   |
-| **No webhook handlers** (Resend events, Twilio status callbacks)                                                                                                                                               | Consumer implements a dedicated controller.                                                                                     | Not planned — formats vary too much by provider                                                   |
-| **No retry with exponential backoff** within EmailService                                                                                                                                                      | Configure on the provider (Resend has retry); or use BullMQ via `@bymax-one/nest-queue` to re-enqueue on failure.               | Not planned — providers already do retry, or queue is used                                        |
-| **OTP only supports numeric/alpha/alphanumeric**                                                                                                                                                               | For other formats (UUID, hex), use the interface directly: pass an externally generated code via an internal call.              | Not planned — these 3 cover 99% of cases                                                          |
-| **OTP delivery is `email` or `manual`**                                                                                                                                                                        | For SMS-delivered OTP (2FA), call `generate({ deliverVia: 'manual' })` then send the returned code via your own `ISmsProvider`. | Not implemented — arrives with the SMS channel                                                    |
-| **No global rate limit per tenant** (only cooldown per (tenant, recipient, purpose))                                                                                                                           | Use `@nestjs/throttler` with custom key based on tenantId.                                                                      | Not implemented — under consideration                                                             |
-| **`InMemoryOtpStorage` does not share state between instances**                                                                                                                                                | Documented — use only in dev/test.                                                                                              | Not planned — for shared state use `RedisOtpStorage` (a Memcached adapter could be added later)   |
-| **i18n hardcoded fallback to 'en'**                                                                                                                                                                            | For other fallbacks, implement custom `IEmailTemplateRenderer`.                                                                 | Not implemented — `email.fallbackLocale` is the likely shape                                      |
-| **No ready-made health check endpoint**                                                                                                                                                                        | Consumer can call `emailProvider.isConfigured()` and `otpStorage.isConfigured()` in its own health route.                       | Not implemented — a `NotificationHealthIndicator` for `@nestjs/terminus` is under consideration   |
-| **The realm-root check compares a fixed list of built-ins** (taken at load). Outside it: `Date.now` (read live), `JSON.stringify`/`parse` (taken at load), `Promise` (read live in `./testing` and `./react`). | Keep `Object.prototype` and the built-ins unchanged after the import (SECURITY.md, threat model).                               | Not planned in 1.x — binding every global read at load is a rewrite of every module, left for 2.0 |
+| Limitation                                                                                                                                                                                                     | Workaround                                                                                                                                 | Status                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| **No failover between providers**                                                                                                                                                                              | Switch provider via redeploy. For HA, use multiple instances of the lib with different providers in different containers.                  | Not implemented — wrap two providers behind your own `IEmailProvider` if you need it sooner       |
+| **No future notification scheduling**                                                                                                                                                                          | Use `@bymax-one/nest-queue` (BullMQ) to schedule jobs that call `notification.dispatch()`.                                                 | Not planned — correct scope is the queues lib                                                     |
+| **No inbox / preferences UI**                                                                                                                                                                                  | Implement in the consumer application.                                                                                                     | Not planned — scope is the application                                                            |
+| **No embedded HTML templates**                                                                                                                                                                                 | Consumer registers templates in `IEmailTemplateRenderer`. We distribute canonical examples in `docs/templates/`.                           | Companion lib `@bymax-one/notification-templates` with ready-made Tailwind/MJML templates         |
+| **No send deduplication**                                                                                                                                                                                      | Consumer implements via Redis key with TTL.                                                                                                | Not planned — application scope                                                                   |
+| **No webhook handlers** (Resend events, Twilio status callbacks)                                                                                                                                               | Consumer implements a dedicated controller.                                                                                                | Not planned — formats vary too much by provider                                                   |
+| **No retry with exponential backoff** within EmailService                                                                                                                                                      | Re-enqueue the failed send with BullMQ via `@bymax-one/nest-queue`.                                                                        | Not planned — retry belongs to a queue                                                            |
+| **OTP only supports numeric/alpha/alphanumeric**                                                                                                                                                               | For another format (UUID, hex), generate, store and verify the code in your own code: `OtpService.generate` takes no code from the caller. | Not planned — these 3 cover 99% of cases                                                          |
+| **OTP delivery is `email` or `manual`**                                                                                                                                                                        | For SMS-delivered OTP (2FA), call `generate({ deliverVia: 'manual' })` then send the returned code via your own `ISmsProvider`.            | Not implemented — arrives with the SMS channel                                                    |
+| **No global rate limit per tenant** (only cooldown per (tenant, recipient, purpose))                                                                                                                           | Use `@nestjs/throttler` with custom key based on tenantId.                                                                                 | Not implemented — under consideration                                                             |
+| **`InMemoryOtpStorage` does not share state between instances**                                                                                                                                                | Documented — use only in dev/test.                                                                                                         | Not planned — for shared state use `RedisOtpStorage` (a Memcached adapter could be added later)   |
+| **`sendTemplate` falls back only to `'en'`**                                                                                                                                                                   | Implement your own `IEmailTemplateRenderer` whose `hasTemplate` answers for your fallback.                                                 | Not implemented — `fallbackLocales` does not widen `sendTemplate`'s fallback                      |
+| **No ready-made health check endpoint**                                                                                                                                                                        | Register `NotificationHealthIndicator` and expose it from your health route; it reports the email channel only.                            | The indicator ships; the route belongs to the application                                         |
+| **The realm-root check compares a fixed list of built-ins** (taken at load). Outside it: `Date.now` (read live), `JSON.stringify`/`parse` (taken at load), `Promise` (read live in `./testing` and `./react`). | Keep `Object.prototype` and the built-ins unchanged after the import (SECURITY.md, threat model).                                          | Not planned in 1.x — binding every global read at load is a rewrite of every module, left for 2.0 |
 
 ---
 

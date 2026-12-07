@@ -40,7 +40,7 @@ Everything that touches the outside world — the email transport, the OTP store
 ### Why nest-notification?
 
 - **🔌 Your database, your provider** — The library defines the contracts (`IEmailProvider`, `IOtpStorage`, `IEmailTemplateRenderer`, `INotificationLogRepository`). You supply the implementations. It **never imports `@prisma/client`** or any other ORM — a CI gate fails the build if one appears — so a cross-cutting concern never hard-wires your schema.
-- **🏢 Multi-tenant from the first line** — Every operation is scoped by `tenantId`, store keys are `sha256(sha256(tenantId):sha256(recipient))`, and the audit interceptor resolves the trusted tenant from the request rather than the request body when you configure a resolver.
+- **🏢 Multi-tenant from the first line** — Every operation is scoped by `tenantId`, store keys are `sha256(sha256(tenantId):sha256(recipient))`, and your application passes each call a tenant id it has authenticated: the library checks no caller against a tenant.
 - **🔒 Native crypto only** — Codes come from `crypto.randomInt` and are compared with `crypto.timingSafeEqual`. No `crypto-js`, no `otpauth`, no `uuid`, no `nanoid` — the most security-sensitive path carries no third-party supply-chain risk.
 - **⚛️ Atomic by construction** — The attempt counter and the resend cooldown are mutated **inside the storage** (Redis Lua / `SET NX EX`), never by a service-side read-then-write. A `get` + `update` pair races, and the race is exactly how a max-attempts ceiling gets bypassed under concurrent requests.
 - **🪶 Pay for what you use** — `"dependencies": {}`. NestJS, your email SDK, your Redis client, and React are all peer dependencies, and only the channels you configure are registered in the container.
@@ -68,7 +68,7 @@ Everything that touches the outside world — the email transport, the OTP store
 ### 🏢 Multi-Tenant & Audit
 
 - ✅ **SHA-256 storage keys** — `sha256(sha256(tenantId):sha256(recipient))`: no recipient PII in a key, and the encoding adds no ambiguity of its own, so two pairs never share one by construction
-- ✅ **`tenantIdResolver`** — the audited tenant comes from a trusted source (a JWT claim, a subdomain, a gateway-checked header), not the payload
+- ✅ **`tenantIdResolver`** — the audit interceptor takes the tenant of its entry from your resolver, not from the payload; it checks no service call
 - ✅ **Opt-in audit log** — a fire-and-forget `INotificationLogRepository` plus a `NotificationAuditInterceptor`; audit failures do not break delivery unless `audit.swallowErrors` is `false`
 - ✅ **This library never logs a code** — not to a logger, an audit entry, or an error message it authors, enforced by a regression test. Text a **provider** authors has a documented ceiling: see [Errors](#-errors)
 
@@ -231,9 +231,7 @@ const redis = new Redis(process.env.REDIS_URL!)
   imports: [
     BymaxNotificationModule.forRoot({
       global: {
-        defaultLocale: 'en',
-        // Trust the tenant from a gateway-verified header, not the request body.
-        tenantIdResolver: (req) => String(req.headers['x-tenant-id'] ?? 'default')
+        defaultLocale: 'en'
       },
       email: {
         provider: new ResendEmailProvider({ apiKey: process.env.RESEND_API_KEY! }),
@@ -386,7 +384,7 @@ BymaxNotificationModule.forRoot({
 })
 ```
 
-To capture HTTP-level `sent` / `failed` entries automatically, apply `NotificationAuditInterceptor` with `@UseInterceptors(...)` on a controller or handler, or wire it globally. It records the first handler argument that has a `channel` of `email`, `otp` or `push`, a string `tenantId` and an object `payload`; with no such argument nothing is recorded. It reads no decorator metadata.
+`NotificationAuditInterceptor` records `sent` / `failed` entries for a handler that receives the dispatch object as an argument of its execution context: one with a `channel` of `email`, `otp` or `push`, a string `tenantId` and an object `payload`. Apply it with `@UseInterceptors(...)` on a controller or handler, or wire it globally. It reads no decorator metadata and no request body, so **it does not see what `@Body()` extracts**: under HTTP, Nest passes an interceptor the request, the response and `next`, and a call is recorded only if the request object itself has those three fields. A microservice message payload is such an argument.
 
 **Control characters are escaped before your repository sees an entry.** An entry carries values a caller chose (a recipient, a user id, an error text, a template name), and a line feed in one of them starts a second record in a log or a store that writes lines. Every string of an entry, and every key and string value of its `metadata`, reaches `create` with the C0 and C1 controls, the Unicode line and paragraph separators and the bidirectional controls written as visible sequences (`\n`, `\r`, `\t`, `\uXXXX`); a backslash is left as it is, so a key that escapes to the text of an earlier key takes a `#2`, `#3` suffix instead of replacing it. Metadata is kept down to 3 levels of nesting below the `metadata` object; a subtree deeper than that arrives as `[depth limit]`, a cycle as `[circular]`, and a value that is not a plain object, an array or a primitive as `[non-plain value]`. The module does this for every writer it wires, and the `BYMAX_NOTIFICATION_LOG_REPOSITORY` token still resolves to your own repository. A host that builds `OtpService`, `EmailService` or `NotificationAuditInterceptor` itself, with `new`, bypasses the wiring and has its own repository's `create` escape the strings of the entry the same way. The length of a value is not bounded here. The failure lines the library logs from text it did not write (the reason an SMTP relay or the Resend API gives, and the error a template renderer throws at startup) carry it with the same escape; the error those providers throw keeps the text as it came, and is yours to escape if you log it.
 
@@ -542,7 +540,7 @@ Configure via `forRoot(options)` or `forRootAsync({ useFactory })`. **At least o
 | -------- | ----------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `global` | `redisNamespace`        | `'notification'` | **Deprecated; removed in v2.0.** Exposed as `ResolvedGlobalOptions.redisNamespace`. `RedisOtpStorage` does not read it: its key prefix is its own `namespace` option, so pass that one. Setting this logs one startup warning.                                    |
 | `global` | `defaultLocale`         | `'en'`           | Template locale fallback.                                                                                                                                                                                                                                         |
-| `global` | `tenantIdResolver`      | —                | `(req) => tenantId`; the audit source of truth.                                                                                                                                                                                                                   |
+| `global` | `tenantIdResolver`      | —                | `(req) => tenantId`; the audit interceptor's tenant only.                                                                                                                                                                                                         |
 | `email`  | `provider`              | — (required)     | Instance or class implementing `IEmailProvider`.                                                                                                                                                                                                                  |
 | `email`  | `defaultFrom`           | — (required)     | Must look like an email address.                                                                                                                                                                                                                                  |
 | `email`  | `templateRenderer`      | default renderer | Any `IEmailTemplateRenderer`.                                                                                                                                                                                                                                     |
@@ -580,7 +578,7 @@ Register named templates per `name::locale`; the renderer falls back to the `en`
 | Renderer option     | Default   | Notes                                                                                                 |
 | ------------------- | --------- | ----------------------------------------------------------------------------------------------------- |
 | `templates`         | `{}`      | `{ 'name::locale': { subject, html, text? } }`. Every template needs a string `subject` and `html`.   |
-| `fallbackLocales`   | `['en']`  | Locales tried, in order, after the requested one.                                                     |
+| `fallbackLocales`   | `['en']`  | Locales `render()` tries after the requested one. `sendTemplate()` falls back only to `en`.           |
 | `onMissingVar`      | `'empty'` | `'empty'` renders a missing variable as an empty string; `'throw'` raises instead.                    |
 | `enableNestedPaths` | `false`   | `true` resolves `{{user.name}}` through nested objects; `false` looks up the literal key `user.name`. |
 
@@ -634,36 +632,46 @@ notification:otp:email_verification:7f3d8c91…  (64 hex chars)
 
 The trade-off — opaque keys you cannot read back to a recipient — is intentional: keys are an index, not a data source. The recipient lives only inside the TTL-bound value and, optionally masked, in the audit log.
 
-### `tenantIdResolver` prevents tenant spoofing
+### Tenant ids: your application authenticates them
 
-When you expose notification endpoints over HTTP, a caller could forge another tenant's id in the request body — `POST { "tenantId": "tenant_a", … }` sent from `tenant_b` to verify someone else's OTP. Configure a `tenantIdResolver` that reads the tenant from a **trusted** source: a verified JWT claim, a subdomain, or a gateway-checked header.
+The library does not check that a caller may act for a tenant. The services use the `tenantId` you pass them. A controller that passes `body.tenantId` to `otp.verify()` lets a user of `tenant_b` send `"tenantId": "tenant_a"` and act on an OTP of `tenant_a`. Pass every call a tenant id your application has authenticated:
 
 ```typescript
-import { BymaxNotificationModule, type NotificationRequest } from '@bymax-one/nest-notification'
+import { Body, Controller, Post, Req } from '@nestjs/common'
+import { OtpService } from '@bymax-one/nest-notification'
 
-BymaxNotificationModule.forRoot({
-  global: {
-    // Subdomain-based: `acme.app.com` -> `acme`.
-    tenantIdResolver: (req: NotificationRequest) => req.hostname?.split('.')[0] ?? 'default'
+@Controller('email-verification')
+// Put your authentication guard here: it verifies the token and sets `request.user`.
+export class EmailVerificationController {
+  constructor(private readonly otp: OtpService) {}
+
+  @Post('confirm')
+  confirm(
+    @Req() request: { user: { tenantId: string; email: string } },
+    @Body() body: { code: string }
+  ) {
+    // Tenant and recipient come from the verified token, never from the body.
+    return this.otp.verify({
+      tenantId: request.user.tenantId,
+      recipient: request.user.email,
+      purpose: 'email_verification',
+      code: body.code
+    })
   }
-  // …channels
-})
-
-// Header based (set by a gateway you trust):
-const tenantIdResolver = (req: NotificationRequest): string =>
-  String(req.headers['x-tenant-id'] ?? 'default')
+}
 ```
 
-`NotificationRequest` is a minimal, framework-agnostic request shape declared by the library itself, so a public signature never drags in a framework's types. When a resolver is set, the `NotificationAuditInterceptor` uses it as the **source of truth** for the audited tenant id — any `tenantId` in the payload becomes a suggestion the resolver overrides.
+#### `tenantIdResolver` sets the audited tenant only
 
-A tenant id that identifies nobody is never recorded. The interceptor refuses a value that is not a string, is empty, or is whitespace-only, on every path that produces the id: what `tenantIdResolver` returns, the payload's `tenantId` when no resolver is configured, and the payload's `tenantId` when a resolver is configured but there is no HTTP request to read it from (a non-HTTP context). Your caller never sees the refusal itself. With `audit.swallowErrors: true` (the default) it is swallowed and no audit entry is written; with `false` it surfaces as `AUDIT_LOG_FAILED`, whose `cause` is a sanitized copy of the refusal. One input is ignored, not refused: an argument whose payload `tenantId` is not a string is not recognised as a dispatch at all, so it produces no audit entry and no error.
+The opt-in `NotificationAuditInterceptor` takes from `global.tenantIdResolver` the tenant id of the audit entry it writes. The interceptor writes after your handler has run, so the resolver stops no operation and changes no argument of a service call. The entries the services write themselves carry the tenant you passed them.
+
+Under HTTP the interceptor does not see the request body, so it writes no entry and calls no resolver unless the request object itself has the dispatch shape (see the audit log section above). Where it does write, it hands the resolver the first argument of the execution context, which for a microservice handler is the message data and not an HTTP request. `NotificationRequest`, the declared parameter type, has `headers`; check that they are there before reading them.
+
+A tenant id that identifies nobody is never recorded. The interceptor refuses a value that is not a string, is empty, or is whitespace-only, on every path that produces the id: what `tenantIdResolver` returns, the payload's `tenantId` when no resolver is configured, and the payload's `tenantId` when a resolver is configured but the execution context's first argument is `null` or `undefined`. Your caller never sees the refusal itself. With `audit.swallowErrors: true` (the default) it is swallowed and no audit entry is written; with `false` it surfaces as `AUDIT_LOG_FAILED`, whose `cause` is a sanitized copy of the refusal. One input is ignored, not refused: an argument whose payload `tenantId` is not a string is not recognised as a dispatch at all, so it produces no audit entry and no error.
 
 A swallowed audit failure is not silent: each channel (`otp`, `email`, `push`, the interceptor) logs one warning, `BYMAX_NOTIFICATION_AUDIT_WRITE_FAILED`, naming the channel and the failure's class or code only: a `notification.` code (such as `notification.invalid_scope_identifier` for a refused tenant id), otherwise the error's name and code, each only when it is a short token such as `Error` or `ECONNREFUSED`. The repository's error message is never printed, since it can quote the entry it rejected, whose recipient and user id are personal data, in any form; the cause is in your repository's own logs. A name or code your repository sets itself is printed when it is a short token, so do not put an identifier of the entry in one. No OTP code is ever written. At most one line is written per channel per minute; the next line says how many failures it stands for. The operation's own result is unchanged.
 
 With `audit.swallowErrors: false` the audit write comes after the state change, so `AUDIT_LOG_FAILED` says only that the audit write failed. It does not say what the operation did, and it replaces the result the call would have returned: `generate()` can raise it after the code was stored and delivered (its resend cooldown is then held, unless the email channel's own audit of the send is the one that failed, which releases the stored code and the cooldown), or while recording a blocked cooldown or a failed delivery; `verify()` can raise it after the code was accepted (consumed, or marked validated), or while recording a wrong code, a missing code or an exhausted attempt limit. Never read it as success or as failure of the operation; check the state through your own means.
-
-> [!NOTE]
-> The resolver governs what the audit interceptor trusts. Service methods still take an explicit `tenantId`: resolve the tenant in your controller and pass it down — there is no hidden override of a method argument.
 
 ### The library never writes a code anywhere readable
 
@@ -718,7 +726,8 @@ A per-code counter alone lets a re-issue reset the failure count: guess wrongly 
 When integrating `@bymax-one/nest-notification` in production, verify each of the following:
 
 - Validate the email address in your own controller before calling `generate()`. The library refuses a recipient that is not exactly one mailbox, but it cannot tell whether the mailbox belongs to the caller
-- `tenantIdResolver` reads from a **verified** source (JWT claim, subdomain, gateway-signed header) — never the request body
+- Every service call receives a `tenantId` your application authenticated — never one from the request body
+- No audit trail of HTTP request bodies is expected from `NotificationAuditInterceptor`: it does not see them
 - `audit.maskRecipient` is configured if audit rows are retained beyond the operational minimum
 - A custom `IOtpStorage` implements `consumeAttempt` and `tryAcquireCooldown` atomically (`getCooldown` and `clearCooldown` are plain reads and deletes, and are required too)
 - `OtpService` keys its state on the recipient with surrounding whitespace trimmed and an email address lower-cased, so `Jane@Acme.com`, `jane@acme.com` and ` jane@acme.com` share one cooldown and one attempt counter; the message is still delivered to the address exactly as you pass it (RFC 5321 §2.4). A recipient that is not an email is only trimmed. Store and compare the same canonical form on your side
@@ -817,17 +826,17 @@ pnpm mutation      # Stryker mutation testing
 
 `EmailService.send()` takes these fields. `sendTemplate()` takes `tenantId`, `to`, `from`, `fromName`, `replyTo`, `tags`, `userId`, `auditRedactValues` and `publishProviderText` as below, plus `template`, `data` and an optional `locale` in place of `subject`, `html` and `text`; it has no `cc`, `bcc` or `attachments`.
 
-| Field                         | Notes                                                                                                                                      |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tenantId`                    | Required. Refused when blank or when it contains a control character.                                                                      |
-| `to`, `cc`, `bcc`             | A string or an array, at most `maxRecipients` addresses in all (a `,` or `;` splits a string). The addresses themselves are not validated. |
-| `subject`, `html`, `text`     | The message. `text` is optional.                                                                                                           |
-| `from`, `fromName`, `replyTo` | Override the `defaultFrom`, `defaultFromName` and `defaultReplyTo` of the channel.                                                         |
-| `tags`                        | Merged after `defaultTags`.                                                                                                                |
-| `attachments`                 | `{ filename, content, contentType? }[]`; their total size is checked against `maxAttachmentBytes`.                                         |
-| `userId`                      | Recorded in the audit entry.                                                                                                               |
-| `auditRedactValues`           | Values scrubbed from the failure's `cause` and `errorMessage`. See [Errors](#-errors).                                                     |
-| `publishProviderText`         | `false` withholds everything the provider wrote. Default `true`.                                                                           |
+| Field                         | Notes                                                                                                                                                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tenantId`                    | Required. Refused when blank or when it contains a control character.                                                                                                                                          |
+| `to`, `cc`, `bcc`             | A string or an array, at most `maxRecipients` addresses in all (a `,` or `;` splits a string). The addresses themselves are not validated.                                                                     |
+| `subject`, `html`, `text`     | The message. `text` is optional.                                                                                                                                                                               |
+| `from`, `fromName`, `replyTo` | Override the `defaultFrom`, `defaultFromName` and `defaultReplyTo` of the channel. `ResendEmailProvider` joins the name and the address as `Name <address>` without quoting or escaping, so pass a plain name. |
+| `tags`                        | Merged after `defaultTags`.                                                                                                                                                                                    |
+| `attachments`                 | `EmailAttachment[]`; their total size is checked against `maxAttachmentBytes`.                                                                                                                                 |
+| `userId`                      | Recorded in the audit entry.                                                                                                                                                                                   |
+| `auditRedactValues`           | Values scrubbed from the failure's `cause` and `errorMessage`. See [Errors](#-errors).                                                                                                                         |
+| `publishProviderText`         | `false` withholds everything the provider wrote. Default `true`.                                                                                                                                               |
 
 `OtpService.generate()` and `resend()` take:
 
@@ -842,9 +851,9 @@ pnpm mutation      # Stryker mutation testing
 
 ### Interceptor
 
-| Member                         | Purpose                                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `NotificationAuditInterceptor` | Records `sent` / `failed` audit entries at the HTTP layer, tenant resolved by `tenantIdResolver` |
+| Member                         | Purpose                                                                                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NotificationAuditInterceptor` | Records `sent` / `failed` audit entries when a handler argument is a dispatch object (a microservice payload; not an HTTP body), tenant from `tenantIdResolver` |
 
 ### Reference adapters
 
