@@ -55,6 +55,7 @@ import { OtpService } from './services/otp.service'
 import { PushService } from './services/push.service'
 import { readHostName } from './utils/host-name'
 import { logEvent } from './utils/log-event'
+import { asProviderValue } from './utils/read-options'
 
 /** A DI provider that carries a `provide` token (excludes bare-class providers). */
 type TokenProvider = ClassProvider | ValueProvider | FactoryProvider
@@ -166,7 +167,7 @@ export class BymaxNotificationModule {
       useFactory: async (...args: never[]): Promise<BymaxNotificationModuleOptions> => {
         const options = snapshotOptions(await asyncOptions.useFactory(...args))
         validateOptions(options)
-        return options
+        return asProviderValue(options)
       },
       inject: asyncOptions.inject ?? []
     }

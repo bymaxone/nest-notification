@@ -72,6 +72,8 @@ export function readTyped<T>(source: object, key: string | number): T {
 // Taken at load: a replacement made later cannot decide what the copy holds.
 const assignTo = Object.assign
 const createBare = Object.create
+const defineOn = Object.defineProperty
+const PLAIN_CONSTRUCTOR = Object
 
 /**
  * A copy with no prototype, for what the library builds from the host's values and reads again
@@ -83,6 +85,29 @@ const createBare = Object.create
  */
 export function nullProto<T extends object>(source: T): T {
   return assignTo(createBare(null) as T, source)
+}
+
+/**
+ * Gives an object with no prototype an own `constructor`, for a value handed to Nest's container:
+ * `@nestjs/graphql` reads `instance.constructor` on every provider and stops the boot where there is
+ * none. The property is not enumerable, so a copy of the object does not carry it. Call it before
+ * the object is frozen.
+ *
+ * @param value - The provider value.
+ * @returns The same object, still with no prototype.
+ */
+export function asProviderValue<T extends object>(value: T): T {
+  // The descriptor has no prototype either, so nothing on the realm root adds a field to it.
+  const descriptor: PropertyDescriptor & { __proto__: null } = {
+    __proto__: null,
+    value: PLAIN_CONSTRUCTOR,
+    // All three are stated: over an own `constructor` the object already had, a flag left out
+    // keeps that property's value.
+    writable: false,
+    enumerable: false,
+    configurable: false
+  }
+  return defineOn(value, 'constructor', descriptor)
 }
 
 /**

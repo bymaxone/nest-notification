@@ -29,7 +29,7 @@ import type {
   PushChannelOptions
 } from '../interfaces/notification-module-options.interface'
 import { createCodeDigester } from '../utils/code-digest'
-import { nullProto } from '../utils/read-options'
+import { asProviderValue, nullProto } from '../utils/read-options'
 
 /** Resolved global section — always present. */
 export interface ResolvedGlobalOptions {
@@ -111,7 +111,7 @@ export function resolveOptions(
     ...(options.otp ? { otp: nullProto(resolveOtp(options.otp)) } : {}),
     ...(options.push ? { push: nullProto(resolvePush(options.push)) } : {})
   })
-  return deepFreeze(resolved)
+  return deepFreeze(asProviderValue(resolved))
 }
 
 /** Builds the always-present global section. */

@@ -24,6 +24,8 @@ autoInstallPeers: false
 # this map. Without an entry, `pnpm install` exits with ERR_PNPM_IGNORED_BUILDS
 # rather than warning.
 allowBuilds:
+  # Comes in through @apollo/server (the GraphQL boot e2e); nothing here needs its build step.
+  '@apollo/protobufjs': false
   # jest-haste-map 30.5.0 and later declare @parcel/watcher as a direct,
   # non-optional dependency, so `pnpm install` exits with ERR_PNPM_IGNORED_BUILDS
   # while it is unlisted. The entry describes what this repository allows, not what
@@ -127,8 +129,12 @@ overrides:
   # range excludes versions below 7.1.0.
   'cross-spawn': '^7.1.0'
   # GHSA-37g9-w4hg-h9qr (high) — memory exhaustion through unbounded automatic pong replies,
-  # fixed in 8.23.0. Reached only through jsdom under jest-environment-jsdom, never the published
-  # package. jsdom asks for ^8.18.0, which admits the fix. Pinned to the fixed release because a
+  # fixed in 8.23.0; GHSA-7mx3-vvmw-hjmv and GHSA-c4qx-w738-7hr3 are closed by the same floor.
+  # Reached through jsdom under jest-environment-jsdom and through @nestjs/graphql, which asks for
+  # 8.21.3 exactly, never the published package. jsdom asks for ^8.18.0, which admits the fix. Pinned to the fixed release because a
   # resolved version must have been published for at least seven days; widen to '^8.23.0' when the
   # newest 8.x release meets that.
   'ws@8': '8.23.0'
+  # @nestjs/graphql 13 asks for @graphql-tools/utils 12.0.0 exactly, which `pnpm audit` reports
+  # as high. Dev dependency only; drop this entry when @nestjs/graphql asks for 12.0.2 or later.
+  '@graphql-tools/utils@12': '^12.0.2'

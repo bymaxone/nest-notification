@@ -11,6 +11,18 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Fixed
+
+- **The module stopped a GraphQL application at boot.** `@nestjs/graphql` reads
+  `instance.constructor` on every provider, and the resolved options (and, under `forRootAsync`, the
+  options your factory returned, as the module holds them) had none. Both now carry a
+  non-enumerable `constructor` and keep their null prototype.
+
+#### Apply to a derived backend
+
+- Nothing to change. A host that kept this module out of GraphQL's `include` only to boot can stop
+  doing so.
+
 ## [1.5.19] - 2026-12-07
 
 ### Fixed
