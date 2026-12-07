@@ -636,7 +636,7 @@ The trade-off — opaque keys you cannot read back to a recipient — is intenti
 
 ### Tenant ids: your application authenticates them
 
-The library does not check that a caller may act for a tenant. `OtpService`, `EmailService`, `PushService` and `NotificationService` use the `tenantId` you pass them. A controller that passes `body.tenantId` to `otp.verify()` lets a user of `tenant_b` send `"tenantId": "tenant_a"` and act on an OTP of `tenant_a`. Pass every call a tenant id your application has authenticated:
+The library does not check that a caller may act for a tenant. The services use the `tenantId` you pass them. A controller that passes `body.tenantId` to `otp.verify()` lets a user of `tenant_b` send `"tenantId": "tenant_a"` and act on an OTP of `tenant_a`. Pass every call a tenant id your application has authenticated:
 
 ```typescript
 import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common'
@@ -665,7 +665,7 @@ export class EmailVerificationController {
 
 #### `tenantIdResolver` sets the audited tenant only
 
-`global.tenantIdResolver` has one user, the opt-in `NotificationAuditInterceptor`, which takes from it the tenant id of the audit entry it writes. The interceptor writes after your handler has run, so the resolver stops no operation and changes no argument of a service call. The entries the services write themselves carry the tenant you passed them.
+The opt-in `NotificationAuditInterceptor` takes from `global.tenantIdResolver` the tenant id of the audit entry it writes. The interceptor writes after your handler has run, so the resolver stops no operation and changes no argument of a service call. The entries the services write themselves carry the tenant you passed them.
 
 ```typescript
 import { BymaxNotificationModule, type NotificationRequest } from '@bymax-one/nest-notification'
@@ -679,7 +679,7 @@ BymaxNotificationModule.forRoot({
 })
 ```
 
-`NotificationRequest` is a minimal, framework-agnostic request shape declared by the library itself, so a public signature never drags in a framework's types. When a resolver is set, the interceptor records its answer instead of the payload's `tenantId`.
+`NotificationRequest` is a minimal, framework-agnostic request shape declared by the library itself, so a public signature never drags in a framework's types. When a resolver is set, the interceptor records its answer for an HTTP request instead of the payload's `tenantId`.
 
 A tenant id that identifies nobody is never recorded. The interceptor refuses a value that is not a string, is empty, or is whitespace-only, on every path that produces the id: what `tenantIdResolver` returns, the payload's `tenantId` when no resolver is configured, and the payload's `tenantId` when a resolver is configured but there is no HTTP request to read it from (a non-HTTP context). Your caller never sees the refusal itself. With `audit.swallowErrors: true` (the default) it is swallowed and no audit entry is written; with `false` it surfaces as `AUDIT_LOG_FAILED`, whose `cause` is a sanitized copy of the refusal. One input is ignored, not refused: an argument whose payload `tenantId` is not a string is not recognised as a dispatch at all, so it produces no audit entry and no error.
 
