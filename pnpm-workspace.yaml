@@ -111,12 +111,16 @@ overrides:
   browserslist: '^4.28.7'
   # glob >=9.0.0 <14.0.2 (GHSA-3g3m-2fjr-6pw4) and minimatch >=7.0.0 <11.0.1
   # (GHSA-g3hv-75wg-m249). Reached only through test, mutation and lint tooling, never the
-  # published package. The floors sit at the fixed versions; drop these four entries when the
+  # published package. The floors sit at the fixed versions; drop these entries when the
   # parents' own ranges are above them.
   'glob@10': '^14.0.2'
   'glob@13': '^14.0.2'
-  'minimatch@9': '^11.0.1'
-  'minimatch@10': '^11.0.1'
+  # GHSA-3924-r96c-gp9w (low, minimatch 11.0.6 to 11.0.9) raises the minimatch floor to 11.0.10.
+  # The 11 line needs its own entry: parents that ask for ^11 are not matched by the selectors for
+  # older majors.
+  'minimatch@9': '^11.0.10'
+  'minimatch@10': '^11.0.10'
+  'minimatch@11': '^11.0.10'
   # GHSA-ghv9-86vm-4v8m (command injection on Windows), fixed in 7.1.0. Every dependent asks for
   # ^7.0.x, so a resolver that cannot use 7.1.x, such as one under a release-age window, falls back to
   # 7.0.6 without an error. With this floor it fails instead. Remove it once every dependent's own
