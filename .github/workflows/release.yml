@@ -94,7 +94,7 @@ jobs:
         # which `pnpm check:published` (the last gate of `prepublishOnly`) opens to check the links
         # of the tree being packed. A new link in the README, or a step that needs another host,
         # adds it here, or the release fails by design.
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -107,6 +107,7 @@ jobs:
             resend.com:443
             scorecard.dev:443
             stryker-mutator.io:443
+            www.bestpractices.dev:443
             www.npmjs.com:443
             www.rfc-editor.org:443
             www.typescriptlang.org:443
@@ -134,7 +135,7 @@ jobs:
           run_install: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
           cache: pnpm
@@ -264,7 +265,7 @@ jobs:
         # version the runner does not cache, say) adds it here, or the release fails.
         # The hosts a release is expected to reach are in egress-baseline.json, in the bymaxone/.github
         # repository next to this template (.github/workflow-templates).
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -278,7 +279,7 @@ jobs:
 
       # No checkout and no install in this job: nothing from the package runs while the token exists.
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
 
