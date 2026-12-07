@@ -915,8 +915,7 @@ export interface OtpPurposeConfig {
 
 /**
  * Minimal, framework-agnostic request shape used by `global.tenantIdResolver`.
- * The audit interceptor passes the first argument of the execution context, which need not have
- * these members: check before reading them.
+ * The audit interceptor passes the HTTP request; it calls no resolver outside HTTP.
  */
 export interface NotificationRequest {
   headers: Record<string, string | string[] | undefined>

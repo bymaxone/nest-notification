@@ -82,8 +82,13 @@ function toErrorMessage(error: unknown): string {
  * ```ts
  * @UseInterceptors(NotificationAuditInterceptor)
  * @Post('notify')
- * notify(@Body() body: DispatchInput) {
- *   return this.notifications.dispatch({ ...body, tenantId: this.tenantOfTheCaller() })
+ * notify(@Body() body: NotifyBody) {
+ *   // `NotifyBody` declares `channel`, `tenantId` and `payload`. Pass on only what a caller may set.
+ *   return this.notifications.dispatch({
+ *     channel: 'email',
+ *     tenantId: this.tenantOfTheCaller(),
+ *     payload: { to: body.payload.to, template: 'welcome' },
+ *   })
  * }
  * ```
  */
