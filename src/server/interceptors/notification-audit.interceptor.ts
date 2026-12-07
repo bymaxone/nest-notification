@@ -250,7 +250,10 @@ export class NotificationAuditInterceptor implements NestInterceptor {
    * message is withheld.
    */
   private withoutSubmittedCode(input: DispatchInput, message?: string): string | undefined {
-    const code: unknown = Reflect.get(input.payload, 'code') ?? ''
+    const code: unknown = Reflect.get(input.payload, 'code')
+    if (code === undefined || code === null) {
+      return message
+    }
     if (typeof code !== 'string') {
       return message === undefined ? undefined : '[message withheld]'
     }
