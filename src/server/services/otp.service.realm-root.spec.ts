@@ -17,6 +17,7 @@ import {
   makeOptions,
   ref
 } from './__tests__/otp-service.fixtures'
+import { NotificationService } from './notification.service'
 import { OtpService } from './otp.service'
 
 const REFUSAL = { code: 'notification.invalid_scope_identifier' }
@@ -244,5 +245,77 @@ describe('OtpService with a built-in replaced, which the verdict would have read
     )
 
     await expectRefusal(attempt)
+  })
+})
+
+describe('OtpService when the realm changes under its last store or audit call', () => {
+  /*
+   * The audit writer looks at the realm when the write settles. A change queued two microtasks after
+   * the write lands between that look and the method's resumption, and the code, which nobody was
+   * sent by email, is still not reported as issued.
+   */
+  it('should refuse a manual generate when the realm changes between the audit write and the answer', async () => {
+    const audit = makeAudit()
+    audit.create.mockImplementation(() => {
+      queueMicrotask(() => queueMicrotask(plant))
+      return Promise.resolve()
+    })
+    const otp = new OtpService(makeOptions({}), new InMemoryOtpStorage(), audit)
+
+    await expectRefusal(otp.generate({ ...ref, deliverVia: 'manual' }))
+  })
+
+  /* The guess that was counted consumes nothing once the realm has changed. */
+  it('should not consume the code after counting the attempt changed the realm', async () => {
+    const { storage, called } = planting('consumeAttempt')
+    const otp = service(storage, { consumeOnVerify: true })
+    await otp.generate({ ...ref })
+    const sent = emailSendTemplate.mock.calls.at(-1)?.[0] as { data: { code: string } }
+
+    await expectRefusal(otp.verify({ ...ref, code: sent.data.code }))
+
+    expect(called).toContain('consumeAttempt')
+    expect(called).not.toContain('deleteIfCode')
+  })
+
+  /* The failure count is left as it is once the consumption has changed the realm. */
+  it('should not clear the failures after consuming the code changed the realm', async () => {
+    const { storage, called } = planting('deleteIfCode')
+    const otp = service(storage, { consumeOnVerify: true })
+    await otp.generate({ ...ref })
+    const sent = emailSendTemplate.mock.calls.at(-1)?.[0] as { data: { code: string } }
+
+    await expectRefusal(otp.verify({ ...ref, code: sent.data.code }))
+
+    expect(called).toContain('deleteIfCode')
+    expect(called).not.toContain('clearFailures')
+  })
+
+  /* No status is built from answers read before the realm changed. */
+  it('should refuse a status whose cooldown read changed the realm', async () => {
+    const { storage } = planting('getCooldown')
+
+    await expectRefusal(service(storage).getStatus({ ...ref }))
+  })
+
+  /* The facade has the last word on a dispatch whose channel had no check left to make. */
+  it('should refuse, as NotificationService, a dispatched consume whose last store call changed the realm', async () => {
+    const storage = new InMemoryOtpStorage()
+    jest.spyOn(storage, 'clearFailures').mockImplementation(async () => {
+      await Promise.resolve()
+      plant()
+    })
+    const facade = new NotificationService(undefined, service(storage))
+
+    const attempt = facade.dispatch({
+      channel: 'otp',
+      tenantId: ref.tenantId,
+      payload: { action: 'consume', recipient: ref.recipient, purpose: ref.purpose }
+    })
+
+    await expect(attempt).rejects.toMatchObject({
+      ...REFUSAL,
+      response: { error: { details: { boundary: 'NotificationService' } } }
+    })
   })
 })

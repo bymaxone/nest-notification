@@ -1,8 +1,8 @@
 /**
  * @jest-environment @stryker-mutator/jest-runner/jest-env/jsdom
  */
-import { act, renderHook } from '@testing-library/react'
-import type { ChangeEvent, ClipboardEvent, KeyboardEvent, RefObject } from 'react'
+import { act, fireEvent, render, renderHook } from '@testing-library/react'
+import type { ChangeEvent, ClipboardEvent, JSX, KeyboardEvent, RefObject } from 'react'
 
 import { useOtpInput } from './useOtpInput'
 
@@ -635,5 +635,22 @@ describe('useOtpInput', () => {
     })
 
     expect(seen.size).toBe(1)
+  })
+})
+
+describe('useOtpInput on an input of the page', () => {
+  /* The browser's own paste would put the whole code into the one focused slot. */
+  it('should cancel the native paste', () => {
+    function Slot(): JSX.Element {
+      const { onPaste } = useOtpInput({ length: 6 })
+      return <input aria-label="slot" onPaste={onPaste} />
+    }
+    const { getByLabelText } = render(<Slot />)
+
+    const notCancelled = fireEvent.paste(getByLabelText('slot'), {
+      clipboardData: { getData: (): string => '123456' }
+    })
+
+    expect(notCancelled).toBe(false)
   })
 })

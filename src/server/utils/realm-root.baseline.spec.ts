@@ -224,9 +224,10 @@ describe('the promises the library reads', () => {
         if (!path.endsWith('.ts') || /\.spec\.ts$|__tests__|\.d\.ts$/u.test(path)) {
           continue
         }
-        const code = readFileSync(path, 'utf8')
-          .replace(/\/\*[\s\S]*?\*\//gu, '')
-          .replace(/^\s*\/\/.*$/gmu, '')
+        // Printed from the syntax tree, so no comment is left wherever it sits.
+        const code = ts
+          .createPrinter({ removeComments: true })
+          .printFile(ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest))
         const count = [...code.matchAll(PROMISE_PATTERN)].length
         if (count > 0) {
           hits.set(path, count)

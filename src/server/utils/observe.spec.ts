@@ -198,3 +198,33 @@ describe('reportSend and reportOtp', () => {
     }).not.toThrow()
   })
 })
+
+describe('runInSpan and what it leaves behind', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Object.prototype, 'planted')
+    jest.useRealTimers()
+  })
+
+  /* The answer is not handed over on a realm that changed while the operation ran. */
+  it('should refuse the answer of an operation that changed the realm while a span ran it', async () => {
+    const observer: INotificationObserver = { span: async (_n, _a, inner) => inner() }
+
+    const attempt = runInSpan(observer, SPAN[0], SPAN[1], async () => {
+      await Promise.resolve()
+      Object.defineProperty(Object.prototype, 'planted', { value: 1, configurable: true })
+      return { sent: true }
+    })
+
+    await expect(attempt).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+  })
+
+  /* The bound on the wait for the span does not outlive a span that settled. */
+  it('should leave no timer pending after a span that settled', async () => {
+    jest.useFakeTimers()
+    const observer: INotificationObserver = { span: async (_n, _a, inner) => inner() }
+
+    await runInSpan(observer, SPAN[0], SPAN[1], async () => 'done')
+
+    expect(jest.getTimerCount()).toBe(0)
+  })
+})

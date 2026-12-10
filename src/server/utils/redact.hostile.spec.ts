@@ -405,3 +405,21 @@ describe('scrubValuesFromErrorChain — a key planted under the name of a descri
     expect(Object.keys(scrubbed.cause as Error)).toStrictEqual([])
   })
 })
+
+describe('scrubValuesFromErrorChain — a cause that cannot be read', () => {
+  // The parent is left pointing at the redacted stand-in, so the chain does not lose the link.
+  it('should keep a redacted stand-in as the cause when the cause throws as it is read', () => {
+    const unreadable = new Error('inner')
+    Object.defineProperty(unreadable, 'message', {
+      get: (): never => {
+        throw new Error('unreadable 555')
+      }
+    })
+    const parent = new Error('parent 555', { cause: unreadable })
+
+    const returned = scrubValuesFromErrorChain(parent, ['555']) as Error
+
+    expect(returned.cause).toBeInstanceOf(Error)
+    expect(returned.cause).toHaveProperty('message', REDACTED_VALUE)
+  })
+})

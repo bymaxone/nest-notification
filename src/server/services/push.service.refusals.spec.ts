@@ -322,3 +322,60 @@ describe('the rest of what PushService refuses and reports', () => {
     }
   })
 })
+
+describe('PushService when the realm changes under a call that sent nothing', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Object.prototype, 'planted')
+  })
+
+  const plantAfterATick = async (): Promise<void> => {
+    await Promise.resolve()
+    Object.defineProperty(Object.prototype, 'planted', { value: 1, configurable: true })
+  }
+
+  /* Receipts read from a provider are not handed over on a realm that changed meanwhile. */
+  it('should refuse receipts whose read changed the realm', async () => {
+    const service = new PushService(
+      options,
+      provider({
+        fetchReceipts: async () => {
+          await plantAfterATick()
+          return []
+        }
+      }),
+      recorder().audit
+    )
+
+    const attempt = service.fetchReceipts(['ticket-1'])
+
+    await expect(attempt).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+  })
+
+  /*
+   * The audit writer looks at the realm when the write settles. A change queued two microtasks after
+   * the write lands between that look and the send's resumption, and the send is refused there,
+   * whatever the observer does to the realm afterwards.
+   */
+  it('should refuse a send of unusable tokens when the realm changes after its audit write, though the observer puts it back', async () => {
+    const audit: INotificationLogRepository = {
+      name: 'audit',
+      create: () => {
+        queueMicrotask(() =>
+          queueMicrotask(() => {
+            Object.defineProperty(Object.prototype, 'planted', { value: 1, configurable: true })
+          })
+        )
+        return Promise.resolve()
+      }
+    }
+    const service = new PushService(options, provider(), audit, {
+      onSend: () => {
+        Reflect.deleteProperty(Object.prototype, 'planted')
+      }
+    })
+
+    const attempt = service.send({ ...send, tokens: [''] })
+
+    await expect(attempt).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+  })
+})

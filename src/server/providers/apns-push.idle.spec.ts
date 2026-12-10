@@ -4,6 +4,7 @@
  */
 
 import { connect } from 'node:http2'
+import type { ClientHttp2Session } from 'node:http2'
 import { connect as dial, createServer } from 'node:net'
 import type { AddressInfo, Socket } from 'node:net'
 
@@ -139,6 +140,27 @@ describe('ApnsPushProvider, an idle connection', () => {
     await held
     /* Assert */
     expect(connections(server)).toEqual([0, 0, 0])
+  })
+
+  /* The connection that was replaced is not left open behind the new one. */
+  it('closes the connection it replaces for having been idle', async () => {
+    /* Arrange */
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const server = await fake()
+    const sessions: ClientHttp2Session[] = []
+    const provider = providerOn(server, {
+      connect: (authority) => {
+        const session = server.connect(authority)
+        sessions.push(session)
+        return session
+      }
+    })
+    await provider.send({ ...base, tokens: TOKEN })
+    clock.mockReturnValue(1_060_000)
+    /* Act */
+    await provider.send({ ...base, tokens: TOKEN })
+    /* Assert */
+    expect(sessions.map((session) => session.closed || session.destroyed)).toEqual([true, false])
   })
 
   it('sends one request first on the connection that replaces an idle one', async () => {

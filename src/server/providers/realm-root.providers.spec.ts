@@ -5,8 +5,12 @@
  * @layer infrastructure
  */
 
+import { generateKeyPairSync } from 'node:crypto'
+
 import { Logger } from '@nestjs/common'
 
+import { GOOGLE_TOKEN_URL } from './fcm-push.client'
+import { FcmPushProvider } from './fcm-push.provider'
 import { ResendEmailProvider } from './resend-email.provider'
 import { SmtpEmailProvider } from './smtp-email.provider'
 
@@ -268,5 +272,61 @@ describe('the refusal names the adapter that refused, at every point that checks
     expect(await boundaryOf(() => new ResendEmailProvider({ apiKey: 'k' }).send(MESSAGE))).toBe(
       'ResendEmailProvider'
     )
+  })
+})
+
+describe('a name planted while the Resend SDK call that then fails is pending', () => {
+  /* The failure of a call is not read once the realm has changed under it. */
+  it('should refuse the send as ResendEmailProvider without reading the failure', async () => {
+    let reads = 0
+    mockResendSend.mockImplementation(async () => {
+      await Promise.resolve()
+      plant('anything')
+      const failure = new Error('refused')
+      Object.defineProperty(failure, 'message', {
+        get: () => {
+          reads += 1
+          return 'refused'
+        }
+      })
+      throw failure
+    })
+
+    const attempt = new ResendEmailProvider({ apiKey: 'k' }).send(MESSAGE)
+
+    await expect(attempt).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+    expect(reads).toBe(0)
+  })
+})
+
+describe('a name planted by an FCM send request of a batch', () => {
+  /* No further message is started once one request has changed the realm. */
+  it('should start no other request of the batch', async () => {
+    const { privateKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' }
+    })
+    const requested: string[] = []
+    const provider = new FcmPushProvider({
+      projectId: 'demo-project',
+      clientEmail: 'push@demo-project.iam.gserviceaccount.com',
+      privateKey,
+      concurrency: 2,
+      fetch: async (url, init) => {
+        if (url === GOOGLE_TOKEN_URL) {
+          return new Response(JSON.stringify({ access_token: 'access', expires_in: 3600 }))
+        }
+        requested.push(String(init.body))
+        plant('anything')
+        return new Response(JSON.stringify({ name: 'projects/demo-project/messages/1' }))
+      }
+    })
+
+    await provider
+      .send({ title: 't', body: 'b', tokens: ['device-one', 'device-two'] })
+      .catch(() => undefined)
+
+    expect(requested).toHaveLength(1)
   })
 })
