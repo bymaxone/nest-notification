@@ -5,6 +5,7 @@
  * @layer utils
  */
 
+import { NOTIFICATION_ERROR_CODES } from '../../shared/constants/error-codes'
 import { inBothProcesses, scenariosForSuite } from '../__tests__/real-process.fixture'
 
 import * as scenarios from './__tests__/unhandled.scenarios'
@@ -35,10 +36,8 @@ describe('a rejection a helper does not await at once', () => {
       'ownRefusesARejectedPromise'
     )
 
-    expect(inProcess).toBe('notification.invalid_scope_identifier')
-    expect(child).toStrictEqual({
-      outcome: 'notification.invalid_scope_identifier',
-      unhandled: []
-    })
+    const refusal = NOTIFICATION_ERROR_CODES.INVALID_SCOPE_IDENTIFIER
+    expect(inProcess).toBe(refusal)
+    expect(child).toStrictEqual({ outcome: refusal, unhandled: [] })
   })
 })
