@@ -10,7 +10,7 @@ of this file. The block between the `shared:` markers is the canonical copy from
 
 ## 1. Project Overview
 
-A transactional notification library for **NestJS 12** with **email** and **OTP** channels. Every
+A transactional notification library for **NestJS 12**. Every
 external boundary — email transport, OTP store, template renderer, audit sink — is a TypeScript
 **interface** the consumer implements or takes from the bundled adapters. It ships
 `"dependencies": {}` (NestJS, the email SDK, the Redis client and React are peers); OTP
