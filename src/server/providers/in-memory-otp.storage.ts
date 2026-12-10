@@ -130,8 +130,8 @@ export class InMemoryOtpStorage implements IOtpStorage {
   }
 
   /**
-   * Atomic verification primitive — read → expiry/max checks → increment of the stored
-   * entry in place, with no `await` between the read and the increment.
+   * Atomic verification primitive — read → expiry/max checks → increment in place,
+   * with no `await` between them.
    *
    * @param tenantId - Tenant isolation scope.
    * @param recipient - Pre-normalized recipient identifier.
