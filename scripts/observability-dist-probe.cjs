@@ -42,6 +42,11 @@ async function build(provider) {
 }
 
 async function main() {
+  // import() hands back the bindings require() did, so one wiring below covers both.
+  const imported = await import('@bymax-one/nest-notification/observability')
+  if (imported.NotificationMetrics !== observability.NotificationMetrics) {
+    failures.push('import() and require() give two copies of the observability entry')
+  }
   const moduleRef = await build(relay(true))
   const registry = new Registry()
   moduleRef.get(observability.NotificationMetrics).registerMetrics(registry)

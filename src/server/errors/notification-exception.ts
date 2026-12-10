@@ -82,7 +82,9 @@ function copyLogSafeCause(cause: unknown, depth: number): unknown {
     if (cause.stack !== undefined) {
       safe.stack = cause.stack
     }
-    if (depth < MAX_CAUSE_DEPTH && 'cause' in cause) {
+    // `HttpException` declares `cause` as a class field, so every instance has the property: an
+    // `undefined` one is no link in the chain.
+    if (depth < MAX_CAUSE_DEPTH && cause.cause !== undefined) {
       Object.defineProperty(
         safe,
         'cause',
@@ -94,6 +96,17 @@ function copyLogSafeCause(cause: unknown, depth: number): unknown {
   return typeof cause === 'object' && cause !== null
     ? describeError(cause, UNREADABLE_CAUSE_MESSAGE)
     : cause
+}
+
+/**
+ * Removes what `HttpException` declares as class fields and leaves on every instance: a `cause`
+ * nothing set, and `errorCode`, which this library does not use.
+ */
+function dropUnsetFields(fields: { cause?: unknown; errorCode?: unknown }): void {
+  if (fields.cause === undefined) {
+    delete fields.cause
+  }
+  delete fields.errorCode
 }
 
 /**
@@ -169,6 +182,7 @@ export class NotificationException extends HttpException {
       nullProto({ cause: toLogSafeCause(readName(options, 'cause')) })
     )
     this.code = definition.code
+    dropUnsetFields(this)
     // `HttpException` takes `message` only from a top-level response `message`, which this body
     // does not have, and answers the class name instead. A log line or a wrapping cause shows
     // nothing but `message`, so it carries the reason.

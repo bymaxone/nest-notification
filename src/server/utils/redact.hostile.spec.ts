@@ -1,3 +1,5 @@
+import { ServiceUnavailableException } from '@nestjs/common'
+
 import { NotificationException } from '../errors/notification-exception'
 
 import { hostileToString } from './__tests__/redact-fixtures'
@@ -257,6 +259,14 @@ describe('scrubValuesFromErrorChain — hostile proxies and lying accessors', ()
     expect('cause' in lyingSet).toBe(false)
     expect(attachCauseIfAbsent(proxy, 'attached')).toBe(false)
     expect(attachCauseIfAbsent('not an error', 'attached')).toBe(false)
+  })
+
+  // `HttpException` declares `cause` as a class field: the property exists and the slot is free.
+  it('should attach a cause to an HttpException that was built without one', () => {
+    const own = new ServiceUnavailableException()
+
+    expect(attachCauseIfAbsent(own, 'attached')).toBe(true)
+    expect(own.cause).toBe('attached')
   })
 
   // SECURITY (regression): the Nest options bag is rebuilt empty — a consumer

@@ -27,6 +27,9 @@ jobs:
   ci:
     uses: bymaxone/.github/.github/workflows/node-lib-ci.yml@v1
     with:
+      node-version: '26'
+      # The lowest NestJS the peer ranges admit, installed and tested in a job of its own.
+      peer-floor: '@nestjs/common @nestjs/core'
       run-format-check: true
       run-build: false # build + integrity + size verified in the `verify` job below
       unit-command: pnpm test:cov:all # aggregated unit + e2e coverage (in-process, 100% gate)
@@ -68,6 +71,8 @@ jobs:
           # prevent.
           fetch-depth: 0
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: Guard against @prisma/client imports
         # All storage is behind IOtpStorage / INotificationLogRepository; the
         # library must never import @prisma/client directly.
@@ -107,27 +112,25 @@ jobs:
       - name: Build all subpaths
         run: pnpm build
       - name: Verify build output integrity
-        # Confirms every declared subpath produced both ESM and CJS bundles plus
-        # declarations in both formats. A missing artifact indicates a tsup
-        # misconfiguration that would ship a broken package to npm — and the
-        # `.d.cts` files in particular are what the `exports` map hands to a
-        # CommonJS consumer.
+        # Confirms every declared subpath produced its ESM bundle and its
+        # declarations. A missing artifact indicates a tsup misconfiguration
+        # that would ship a broken package to npm.
         run: |
           for subpath in server shared react testing observability push push/fcm push/apns; do
-            for ext in mjs cjs d.ts d.cts; do
+            for ext in mjs d.ts; do
               if [ ! -f "dist/$subpath/index.$ext" ]; then
                 echo "Missing dist/$subpath/index.$ext"
                 exit 1
               fi
             done
           done
-          echo "Every subpath produced ESM + CJS + .d.ts + .d.cts"
+          echo "Every subpath produced ESM + .d.ts"
       - name: Verify published type resolution
         # The type-level API tests compile `src`, so they cannot catch a broken
         # `exports` map: a consumer resolving the package through the packed
-        # tarball may still land on declarations for the wrong module format.
-        # `attw` packs the tarball and resolves every entrypoint the way each
-        # module resolution mode would.
+        # tarball may still land on no declarations. `attw` packs the tarball
+        # and resolves every entrypoint the way each ESM-capable module
+        # resolution mode would.
         run: pnpm check:exports
       - name: Verify the published surface matches the documentation
         # Three checks that each exist because a defect reached npm without them:
@@ -152,6 +155,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: Run the real-Redis suite
         run: pnpm test:e2e:redis
 
@@ -164,6 +169,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: bymaxone/.github/.github/actions/setup-node-pnpm@v1
+        with:
+          node-version: '26'
       - name: Move ioredis to the newest release the range admits
         run: |
           pnpm update ioredis

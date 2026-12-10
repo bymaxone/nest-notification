@@ -1,6 +1,6 @@
 /**
  * Probe run by the smoke test against the BUILT package, never against src: it wires the built
- * `./push`, `./push/fcm` and `./push/apns` entries beside the built server entry, in both module formats, and holds
+ * `./push`, `./push/fcm` and `./push/apns` entries beside the built server entry, loaded with require() and with import(), and holds
  * them to what only built bundles can show. The specs run on src, where there is one copy of every module; a push
  * bundle carries its own copy of the input helpers, so the two things that must not differ are the
  * error class (one copy, the server's) and the behavior of the duplicated helpers. Exit code 0 means
@@ -55,10 +55,7 @@ async function run(format, server, push) {
   const label = (text) => `${format}: ${text}`
 
   // The main bundle holds no Expo code, and the push bundle names the server only by package name.
-  const mainText = readFileSync(
-    join(process.cwd(), `dist/server/index.${format === 'esm' ? 'mjs' : 'cjs'}`),
-    'utf8'
-  )
+  const mainText = readFileSync(join(process.cwd(), 'dist/server/index.mjs'), 'utf8')
   check(
     label('the server bundle has no Expo adapter'),
     !mainText.includes('exp.host') && !mainText.includes('ExpoPushProvider')
@@ -277,32 +274,32 @@ async function runApns(format, server, apns) {
 
 async function main() {
   await runApns(
-    'cjs',
+    'require',
     require('@bymax-one/nest-notification'),
     require('@bymax-one/nest-notification/push/apns')
   )
   await runApns(
-    'esm',
+    'import',
     await import('@bymax-one/nest-notification'),
     await import('@bymax-one/nest-notification/push/apns')
   )
   await runFcm(
-    'cjs',
+    'require',
     require('@bymax-one/nest-notification'),
     require('@bymax-one/nest-notification/push/fcm')
   )
   await runFcm(
-    'esm',
+    'import',
     await import('@bymax-one/nest-notification'),
     await import('@bymax-one/nest-notification/push/fcm')
   )
   await run(
-    'cjs',
+    'require',
     require('@bymax-one/nest-notification'),
     require('@bymax-one/nest-notification/push')
   )
   await run(
-    'esm',
+    'import',
     await import('@bymax-one/nest-notification'),
     await import('@bymax-one/nest-notification/push')
   )

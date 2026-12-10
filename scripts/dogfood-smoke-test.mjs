@@ -3,15 +3,15 @@
  * Dogfood smoke test — validates the published package shape before tagging.
  *
  * Validates:
- *   1. Build artifacts exist for all six subpaths (ESM, CJS, .d.ts)
- *   2. ESM import resolves the expected named exports (server + shared)
- *   3. CJS require resolves the expected named exports (server + shared)
- *   4. The react subpath resolves; the testing subpath exposes otpStorageContract
+ *   1. Build artifacts exist for every subpath (ESM and .d.ts)
+ *   2. import() resolves the expected named exports (server)
+ *   3. import() resolves the expected named exports (shared + testing)
+ *   4. The observability entry lists its expected export names
  *   4b. The built observability entry, wired beside the built server, records real samples
- *   4c. The built push entry, wired beside the built server, in CJS and ESM
+ *   4c. The built push entry, wired beside the built server, through require() and import()
  *   5. Tarball contents (npm pack --dry-run) contain only dist/ + meta files
  *   6. A minimal consumer (file: link in an OS temp dir) resolves every subpath
- *      through the published `exports` map
+ *      through the published `exports` map, with import() and with require()
  *
  * Exit codes: 0 pass · 1 assertion failed · 2 build artifacts missing.
  *
@@ -20,7 +20,6 @@
 
 import { execSync, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,28 +35,20 @@ let consumerDir
 
 const EXPECTED_DIST_FILES = [
   'dist/server/index.mjs',
-  'dist/server/index.cjs',
   'dist/server/index.d.ts',
   'dist/shared/index.mjs',
-  'dist/shared/index.cjs',
   'dist/shared/index.d.ts',
   'dist/react/index.mjs',
-  'dist/react/index.cjs',
   'dist/react/index.d.ts',
   'dist/testing/index.mjs',
-  'dist/testing/index.cjs',
   'dist/testing/index.d.ts',
   'dist/observability/index.mjs',
-  'dist/observability/index.cjs',
   'dist/observability/index.d.ts',
   'dist/push/index.mjs',
-  'dist/push/index.cjs',
   'dist/push/index.d.ts',
   'dist/push/fcm/index.mjs',
-  'dist/push/fcm/index.cjs',
   'dist/push/fcm/index.d.ts',
   'dist/push/apns/index.mjs',
-  'dist/push/apns/index.cjs',
   'dist/push/apns/index.d.ts'
 ]
 
@@ -89,6 +80,9 @@ const EXPECTED_OBSERVABILITY_EXPORTS = [
   'NotificationHealthIndicator',
   'NOTIFICATION_METRIC_NAMES'
 ]
+
+// `./observability` is left out of the bare consumer for the same reason; 4b loads it both ways.
+const PUBLIC_SUBPATHS = ['', '/shared', '/react', '/testing', '/push', '/push/fcm', '/push/apns']
 
 const ALLOWED_TARBALL_PATHS = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'dist/']
 
@@ -131,42 +125,15 @@ for (const name of EXPECTED_TESTING_EXPORTS) {
   name in testingEsmExports ? pass(`export ${name}`) : fail(`Missing export: ${name}`)
 }
 
-// -- 4. CJS exports ----------------------------------------------------------
-section('4. CJS exports')
-const req = createRequire(import.meta.url)
-const serverCjs = req(resolve(PACKAGE.root, 'dist/server/index.cjs'))
-for (const name of EXPECTED_SERVER_EXPORTS) {
-  name in serverCjs ? pass(`cjs server ${name}`) : fail(`Missing CJS export: ${name}`)
-}
-const sharedCjs = req(resolve(PACKAGE.root, 'dist/shared/index.cjs'))
-for (const name of EXPECTED_SHARED_EXPORTS) {
-  name in sharedCjs ? pass(`cjs shared ${name}`) : fail(`Missing CJS export (shared): ${name}`)
-}
-// The CJS condition is a separate build output: an ESM-only assertion would let
-// a broken `require('@bymax-one/nest-notification/testing')` through the gate.
-const testingCjs = req(resolve(PACKAGE.root, 'dist/testing/index.cjs'))
-for (const name of EXPECTED_TESTING_EXPORTS) {
-  // Read through a descriptor rather than a dynamic index: the value must be
-  // callable, and the lint rule against index sinks is right that a bare
-  // `obj[name]` on external data is the wrong habit to keep.
-  const exported = Object.getOwnPropertyDescriptor(testingCjs, name)?.value
-  typeof exported === 'function'
-    ? pass(`cjs testing ${name}`)
-    : fail(`Missing or non-callable CJS export (testing): ${name}`)
-}
-
-// The observability entry in both formats: the ESM file ends in one export statement listing its
-// names, and the CJS file assigns each name to `exports`.
+// -- 4. Observability export list ---------------------------------------------
+section('4. Observability exports')
+// The file ends in one export statement listing its names.
 const observabilityEsm = readFileSync(resolve(PACKAGE.root, 'dist/observability/index.mjs'), 'utf8')
 const esmExportList = observabilityEsm.match(/export\s*\{([^}]*)\}\s*;?\s*$/)?.[1] ?? ''
-const observabilityCjs = readFileSync(resolve(PACKAGE.root, 'dist/observability/index.cjs'), 'utf8')
 for (const name of EXPECTED_OBSERVABILITY_EXPORTS) {
   esmExportList.split(',').some((entry) => entry.trim() === name)
-    ? pass(`esm observability ${name}`)
-    : fail(`Missing ESM export (observability): ${name}`)
-  new RegExp(`exports\\.${name}\\b`).test(observabilityCjs)
-    ? pass(`cjs observability ${name}`)
-    : fail(`Missing CJS export (observability): ${name}`)
+    ? pass(`observability ${name}`)
+    : fail(`Missing export (observability): ${name}`)
 }
 
 // The built observability entry beside the built server entry, run from inside the package under
@@ -191,7 +158,7 @@ try {
   rmSync(probeFile, { force: true })
 }
 
-// The built push entry beside the built server entry, in both module formats: one copy of the error
+// The built push entry beside the built server entry, loaded both ways: one copy of the error
 // class, the adapter plugged into the module, and the retry decisions read through the built service.
 section('4c. Push adapter wired against the built server')
 const pushProbeFile = join(PACKAGE.root, '.push-dist-probe.cjs')
@@ -204,7 +171,7 @@ try {
     timeout: 60_000
   })
   probe.status === 0
-    ? pass('the push adapter works through the built server, in CJS and ESM')
+    ? pass('the push adapter works through the built server, with require() and import()')
     : fail(`Push dist probe failed (code ${probe.status}): ${probe.stderr || probe.stdout}`)
 } finally {
   rmSync(pushProbeFile, { force: true })
@@ -301,6 +268,19 @@ try {
     importResult.status === 0
       ? pass('package specifiers resolve via exports map from consumer cwd')
       : fail(`Consumer-side import failed (code ${importResult.status}): ${importResult.stderr}`)
+    // A CommonJS consumer loads the same files: Node's require(esm), through the `default` condition.
+    const requireProbe = PUBLIC_SUBPATHS.map(
+      (subpath) =>
+        `if (Object.keys(require('@bymax-one/nest-notification${subpath}')).length === 0) process.exit(3);`
+    ).join('')
+    const requireResult = spawnSync('node', ['--input-type=commonjs', '-e', requireProbe], {
+      cwd: consumerDir,
+      encoding: 'utf8',
+      timeout: 30_000
+    })
+    requireResult.status === 0
+      ? pass('require() resolves every subpath from consumer cwd')
+      : fail(`Consumer-side require failed (code ${requireResult.status}): ${requireResult.stderr}`)
   }
 } catch (err) {
   fail(`Consumer scaffolding failed: ${err instanceof Error ? err.message : String(err)}`)

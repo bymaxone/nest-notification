@@ -33,6 +33,7 @@ jobs:
   full:
     uses: bymaxone/.github/.github/workflows/mutation-full.yml@v1
     with:
+      node-version: '26'
       # The ceiling is per shard job, and a run it cancels leaves no score and no baseline for the
       # week, so it is at least 1.5 times the slowest shard measured on the current configuration. The
       # suite is split into six shards, and shard 1 is the slowest: 106.8 minutes in run 46583143813,

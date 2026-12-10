@@ -10,7 +10,7 @@ of this file. The block between the `shared:` markers is the canonical copy from
 
 ## 1. Project Overview
 
-A transactional notification library for **NestJS 11** with **email** and **OTP** channels. Every
+A transactional notification library for **NestJS 12** with **email** and **OTP** channels. Every
 external boundary — email transport, OTP store, template renderer, audit sink — is a TypeScript
 **interface** the consumer implements or takes from the bundled adapters. It ships
 `"dependencies": {}` (NestJS, the email SDK, the Redis client and React are peers); OTP
@@ -163,12 +163,12 @@ verifying a code is the consumer's job. No HTTP client, no Node builtins; `react
 
 ## 9. Build and Publish
 
-- **tsup** builds every subpath → ESM + CJS + `.d.ts` + `.d.cts`; `sideEffects: false`; peer deps
-  external. The `.mjs` ships unminified (readable stack traces).
-- **Exports map** — `types` is declared **inside each condition** (`import` → `.d.ts`, `require`
-  → `.d.cts`). One shared `types` key hands ESM declarations to a CommonJS consumer; the runtime
-  still works, so only `pnpm check:exports` (attw against the packed tarball) catches it.
-  Top-level `main` / `module` / `types` and `typesVersions` cover legacy `node` resolution.
+- **tsup** builds every subpath → ESM + `.d.ts` (the package is ESM-only); `sideEffects: false`;
+  peer deps external. The `.mjs` ships unminified (readable stack traces).
+- **Exports map** — `types` + `default` per subpath. Not `import`: an import-only condition makes
+  `require()` throw `ERR_PACKAGE_PATH_NOT_EXPORTED`, while `default` allows require(esm).
+  `pnpm check:exports` (attw against the packed tarball) verifies resolution. Top-level `main` /
+  `types` and `typesVersions` cover tools that ignore `exports`.
 - **Bundle budgets** (`pnpm size`, brotli) per subpath: `scripts/check-size.mjs`.
 - **CI** — `ci.yml` calls the org-wide `bymaxone/.github` pipeline (lint · typecheck ·
   `test:cov:all` · mutation on main) plus a local `verify` job (`check:no-prisma` · `test:types` ·

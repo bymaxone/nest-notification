@@ -1,8 +1,8 @@
 # @bymax-one/nest-notification — AI Agent Quick Reference
 
 > **Type:** npm public library (NOT an application)
-> **Package:** `@bymax-one/nest-notification` — multi-channel notification for NestJS 11 (email, OTP) + React 19 hooks
-> **Runtime:** Node.js 24+ | All crypto via `node:crypto` — zero direct dependencies (functionality via peer deps)
+> **Package:** `@bymax-one/nest-notification` — multi-channel notification for NestJS 12 (email, OTP) + React 19 hooks
+> **Runtime:** Node.js 26+ | All crypto via `node:crypto` — zero direct dependencies (functionality via peer deps)
 
 ---
 
@@ -53,8 +53,8 @@
 
 **8. Build & package shape**
 
-- tsup builds every subpath → ESM (`.mjs`) + CJS (`.cjs`) + `.d.ts` + `.d.cts`. `sideEffects: false`. Peer deps always external.
-- `exports` declares `types` **inside each condition** (`import` → `.d.ts`, `require` → `.d.cts`). A single shared `types` key hands ESM declarations to a CommonJS consumer — the runtime still works, so only `pnpm check:exports` (attw against the packed tarball) catches it.
+- ESM-only. tsup builds every subpath → ESM (`.mjs`) + `.d.ts`. `sideEffects: false`. Peer deps always external.
+- `exports` declares `types` + `default` per subpath. Not `import`: an import-only condition makes `require()` throw `ERR_PACKAGE_PATH_NOT_EXPORTED`, while `default` allows require(esm). `pnpm check:exports` (attw against the packed tarball) verifies resolution.
 - A new subpath must be added to `exports`, `typesVersions`, the build-integrity loop in `ci.yml`, the budgets in `scripts/check-size.mjs`, `scripts/dogfood-smoke-test.mjs`, and `test/types/`.
 
 ---
@@ -63,7 +63,7 @@
 
 | Subpath      | Purpose                                                        | Peer Deps                              |
 | ------------ | -------------------------------------------------------------- | -------------------------------------- |
-| `.` (server) | NestJS module — services, providers, interceptor               | NestJS 11 (+ your provider/store SDKs) |
+| `.` (server) | NestJS module — services, providers, interceptor               | NestJS 12 (+ your provider/store SDKs) |
 | `./shared`   | Types + constants                                              | none                                   |
 | `./react`    | OTP-input + countdown hooks (UX/state only)                    | react ^19                              |
 | `./testing`  | Executable `IOtpStorage` contract for consumer implementations | none                                   |
@@ -85,7 +85,7 @@ pnpm typecheck && pnpm test:types && pnpm lint && pnpm check:mutants && pnpm che
 
 ### Mutation testing (before tagging a release)
 
-Line coverage is 100%, but mutation testing is the real gate against weak tests. Run under Node 24:
+Line coverage is 100%, but mutation testing is the real gate against weak tests. Run under Node 26:
 
 ```bash
 pnpm mutation:dry-run   # validate config

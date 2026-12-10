@@ -18,7 +18,7 @@ beforeEach(async () => {
   serverSide = undefined
   server = net.createServer((socket) => {
     serverSide = socket
-    socket.on('data', (chunk) => received.push(chunk))
+    socket.on('data', (chunk: Buffer) => received.push(chunk))
     socket.on('error', () => undefined)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))

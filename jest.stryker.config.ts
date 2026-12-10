@@ -1,6 +1,6 @@
 import type { Config } from 'jest'
 
-// Explicit `.ts` extension: Stryker runs under Node 24, whose native TS
+// Explicit `.ts` extension: Stryker runs under Node 26, whose native TS
 // type-stripping loads this config as ESM, and ESM relative imports require the
 // file extension.
 import base from './jest.config.ts'

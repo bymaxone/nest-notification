@@ -19,8 +19,8 @@
 autoInstallPeers: false
 
 # Build scripts are denied by default; an unlisted package counts as unreviewed.
-# `allowBuilds` is the only spelling pnpm 11 reads: onlyBuiltDependencies,
-# neverBuiltDependencies and their siblings were removed in v11 and replaced by
+# `allowBuilds` is the only spelling pnpm reads since v11: onlyBuiltDependencies,
+# neverBuiltDependencies and their siblings were removed and replaced by
 # this map. Without an entry, `pnpm install` exits with ERR_PNPM_IGNORED_BUILDS
 # rather than warning.
 allowBuilds:
@@ -54,7 +54,7 @@ allowBuilds:
   unrs-resolver: true
 
 # Forced versions for vulnerable transitive dev dependencies. These live here and
-# NOT in package.json: pnpm 11 no longer reads the `pnpm` field of package.json, so
+# NOT in package.json: pnpm no longer reads the `pnpm` field of package.json, so
 # an override placed there does nothing — it warns, but it does nothing.
 overrides:
   # GHSA-5p4m-2wfm-xmqj (CVSS 7.5) — quadratic CPU while resolving !!omap.
@@ -65,7 +65,6 @@ overrides:
   # @istanbuljs/load-nyc-config (3.x) and cosmiconfig (4.x).
   'js-yaml@3': '^3.15.2'
   'js-yaml@4': '^4.3.2'
-  'brace-expansion@1': '^1.1.18'
   # GHSA-6j4f-fj2g-mc7p and GHSA-qhr7-859c-m2p7 (CVSS 7.5 each) and
   # GHSA-q2hr-2g5m-vwhr (CVSS 5.3). The fix lands at a different patch in each
   # major, so the two floors differ: 2.1.7 and 5.0.12. Reached
@@ -128,14 +127,7 @@ overrides:
   # 7.0.6 without an error. With this floor it fails instead. Remove it once every dependent's own
   # range excludes versions below 7.1.0.
   'cross-spawn': '^7.1.0'
-  # GHSA-37g9-w4hg-h9qr (high) — memory exhaustion through unbounded automatic pong replies,
-  # fixed in 8.23.0.
-  # Reached through jsdom under jest-environment-jsdom and through @nestjs/graphql, which asks for
-  # 8.21.3 exactly, never the published package. jsdom asks for ^8.18.0, which admits the fix. Pinned to the fixed release because a
-  # resolved version must have been published for at least seven days; widen to '^8.23.0' when the
-  # newest 8.x release meets that.
-  'ws@8': '8.23.0'
-  # GHSA-7mx3-vvmw-hjmv and GHSA-c4qx-w738-7hr3: @nestjs/graphql 13 asks for
-  # @graphql-tools/utils 12.0.0 exactly. Dev dependency only; drop this entry when every dependent's
-  # range, @apollo/server's included, resolves to 12.0.2 or later.
+  # GHSA-7mx3-vvmw-hjmv and GHSA-c4qx-w738-7hr3: @apollo/server 5.5.4 resolves
+  # @graphql-tools/utils below 12.0.2. Dev dependency only; drop this entry when every dependent's
+  # range resolves to 12.0.2 or later.
   '@graphql-tools/utils@12': '^12.0.2'

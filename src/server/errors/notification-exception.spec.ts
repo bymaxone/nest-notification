@@ -1,6 +1,6 @@
 import * as vm from 'node:vm'
 
-import { HttpStatus } from '@nestjs/common'
+import { HttpStatus, ServiceUnavailableException } from '@nestjs/common'
 
 import { NOTIFICATION_ERROR_CODES } from '../../shared/constants/error-codes'
 
@@ -133,6 +133,21 @@ describe('NotificationException', () => {
     expect(JSON.stringify({ ...stored })).not.toContain('998877')
     expect(Object.keys(stored)).toEqual([])
     expect(stored.message).toBe('request failed')
+  })
+
+  // A store may raise a Nest exception with no cause: its copy must keep the slot free, so the
+  // delivery error can still be attached to it.
+  it('should copy an HttpException without a cause as an error without one', () => {
+    const exception = new NotificationException('OTP_STORAGE_FAILED', undefined, {
+      cause: new ServiceUnavailableException()
+    })
+
+    expect('cause' in (exception.cause as Error)).toBe(false)
+  })
+
+  // The base class declares `errorCode` on every instance; this library publishes `code` only.
+  it('should carry no errorCode property', () => {
+    expect('errorCode' in new NotificationException('OTP_INVALID_CODE')).toBe(false)
   })
 
   // The nested cause chain survives sanitization level by level — each link keeps
