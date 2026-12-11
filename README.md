@@ -86,16 +86,16 @@ Everything that touches the outside world — the email transport, the OTP store
 
 One package — import only what your app needs:
 
-| Subpath           | Import                                       | Purpose                                                |                                 Peer deps                                  |
-| ----------------- | -------------------------------------------- | ------------------------------------------------------ | :------------------------------------------------------------------------: |
-| **Server**        | `@bymax-one/nest-notification`               | NestJS module, services, providers, errors, tokens     |                   NestJS 12 (+ your provider/store SDKs)                   |
-| **Shared**        | `@bymax-one/nest-notification/shared`        | Types + constants (error codes, TTLs)                  |                                    None                                    |
-| **React**         | `@bymax-one/nest-notification/react`         | `useOtpInput` + `useOtpCountdown` (UX/state only)      |                                  React 19                                  |
-| **Testing**       | `@bymax-one/nest-notification/testing`       | Executable `IOtpStorage` contract for your own storage |                                    None                                    |
-| **Observability** | `@bymax-one/nest-notification/observability` | Metrics, spans and a readiness check                   | `@bymax-one/nest-core`, `prom-client`, `@opentelemetry/api` (all optional) |
-| **Push (Expo)**   | `@bymax-one/nest-notification/push`          | `ExpoPushProvider`                                     |                                    None                                    |
-| **Push (FCM)**    | `@bymax-one/nest-notification/push/fcm`      | `FcmPushProvider`                                      |                                    None                                    |
-| **Push (APNs)**   | `@bymax-one/nest-notification/push/apns`     | `ApnsPushProvider`                                     |                                    None                                    |
+| Subpath           | Import                                       | Purpose                                                |                                      Peer deps                                       |
+| ----------------- | -------------------------------------------- | ------------------------------------------------------ | :----------------------------------------------------------------------------------: |
+| **Server**        | `@bymax-one/nest-notification`               | NestJS module, services, providers, errors, tokens     |                        NestJS 12 (+ your provider/store SDKs)                        |
+| **Shared**        | `@bymax-one/nest-notification/shared`        | Types + constants (error codes, TTLs)                  |                                         None                                         |
+| **React**         | `@bymax-one/nest-notification/react`         | `useOtpInput` + `useOtpCountdown` (UX/state only)      |                                       React 19                                       |
+| **Testing**       | `@bymax-one/nest-notification/testing`       | Executable `IOtpStorage` contract for your own storage |                                         None                                         |
+| **Observability** | `@bymax-one/nest-notification/observability` | Metrics, spans and a readiness check                   | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (all optional) |
+| **Push (Expo)**   | `@bymax-one/nest-notification/push`          | `ExpoPushProvider`                                     |                                         None                                         |
+| **Push (FCM)**    | `@bymax-one/nest-notification/push/fcm`      | `FcmPushProvider`                                      |                                         None                                         |
+| **Push (APNs)**   | `@bymax-one/nest-notification/push/apns`     | `ApnsPushProvider`                                     |                                         None                                         |
 
 ```
 shared (zero deps) ← server        react
@@ -499,7 +499,7 @@ Every operational line the library writes carries an `event` field and, in `mess
 
 ### Metrics
 
-The `./observability` subpath publishes three Prometheus metrics on the registry that `@bymax-one/nest-core` serves at its scrape endpoint. It needs the optional peers `@bymax-one/nest-core` and `prom-client`; the main entry imports neither, and an application that never imports the subpath pays nothing.
+The `./observability` subpath publishes Prometheus metrics on the registry that `@bymax-one/nest-core` serves at its scrape endpoint. It needs the optional peers `@bymax-one/nest-core` and `@prometheus-io/client`; the main entry imports neither, and an application that never imports the subpath pays nothing.
 
 ```ts
 import { Module } from '@nestjs/common'

@@ -35,10 +35,9 @@ jobs:
     with:
       node-version: '26'
       # The ceiling is per shard job, and a run it cancels leaves no score and no baseline for the
-      # week, so it is at least 1.5 times the slowest shard measured on the current configuration. The
-      # suite is split into six shards, and shard 1 is the slowest: 106.8 minutes in run 46583143813,
-      # and still running when run 46696678970 cancelled it at 120.3 minutes. So 1.5 x 120.3.
-      timeout-minutes: 181
+      # week. A shard has not been timed on this configuration, which restarts the test runner every
+      # two mutants, so the value is loose on purpose and under the 360 minute job cap.
+      timeout-minutes: 350
       # A unit test the cold run did not run fails the job: the score cannot notice a test the
       # related-test lookup never selected. The specs that run no mutated source are listed with
       # their reason in scripts/mutation-inventory.exempt.json.

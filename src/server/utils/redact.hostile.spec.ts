@@ -406,6 +406,27 @@ describe('scrubValuesFromErrorChain — a key planted under the name of a descri
   })
 })
 
+describe('scrubValuesFromErrorChain — details that name one object twice', () => {
+  // The redacted copy keeps the shape of the details: one object stays one object.
+  it('should keep an object referenced twice as one redacted object', () => {
+    const shared = { code: '555' }
+    const exception = new NotificationException('OTP_STORAGE_NOT_CONFIGURED', {
+      first: shared,
+      second: shared
+    })
+
+    scrubValuesFromErrorChain(exception, ['555'])
+
+    const { details } = (
+      exception.getResponse() as {
+        error: { details: { first: { code: string }; second: { code: string } } }
+      }
+    ).error
+    expect(details.first.code).toBe(REDACTED_VALUE)
+    expect(details.second).toBe(details.first)
+  })
+})
+
 describe('scrubValuesFromErrorChain — a cause that cannot be read', () => {
   // The parent is left pointing at the redacted stand-in, so the chain does not lose the link.
   it('should keep a redacted stand-in as the cause when the cause throws as it is read', () => {

@@ -252,7 +252,7 @@ describe('OtpService when the realm changes under its last store or audit call',
   /*
    * The audit writer looks at the realm when the write settles. A change queued two microtasks after
    * the write lands between that look and the method's resumption, and the code, which nobody was
-   * sent by email, is still not reported as issued.
+   * sent by email, is still not answered as issued.
    */
   it('should refuse a manual generate when the realm changes between the audit write and the answer', async () => {
     const audit = makeAudit()

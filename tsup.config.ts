@@ -20,7 +20,7 @@ const PEER_EXTERNALS = [
   '@bymax-one/nest-notification',
   // The observability entry's optional peers: metrics, readiness and traces.
   /^@bymax-one\/nest-core/,
-  'prom-client',
+  '@prometheus-io/client',
   /^@opentelemetry\//
 ]
 
@@ -105,7 +105,7 @@ export default defineConfig([
   },
 
   // Observability entry — metrics, readiness and spans, for a host that has the optional peers
-  // (`@bymax-one/nest-core`, `prom-client`, `@opentelemetry/api`). Node-targeted, imported by no
+  // (`@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api`). Node-targeted, imported by no
   // runtime entry, so a host that does not use it never loads a byte of it.
   {
     entry: { 'observability/index': 'src/observability/index.ts' },

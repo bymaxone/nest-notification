@@ -39,9 +39,10 @@ const PACKAGE = openPackage(ROOT)
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
 // Budgets: server 57_091 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
-// observability 3_490 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
+// observability 3_523 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
+// Observability 3_523 B is 30 B over 3_493 B: the metrics client has a longer import specifier.
 // Server 57_091 B is 30 B over 57_061 B: the audit interceptor reads the HTTP body, takes its
 // tenant from the resolver alone and redacts a submitted code.
 const BUDGETS = [
@@ -55,7 +56,7 @@ const BUDGETS = [
   {
     name: 'observability (metrics, spans, health)',
     path: 'dist/observability/index.mjs',
-    brotli: 3_490
+    brotli: 3_523
   }
 ]
 

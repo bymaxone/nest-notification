@@ -1,7 +1,7 @@
 /**
  * Probe run by the smoke test against the BUILT package, never against src: it wires the built
  * observability entry beside the built server entry, sends one email and issues and refuses one
- * code, and reads the samples from a real prom-client registry. It exists because the specs run on
+ * code, and reads the samples from a real @prometheus-io/client registry. It exists because the specs run on
  * src, where there is one copy of every token, and only the built bundles can show that the
  * observability bundle and the server bundle share them. Exit code 0 means every assertion held.
  *
@@ -12,7 +12,7 @@
 
 require('reflect-metadata')
 const { Test } = require('@nestjs/testing')
-const { Registry } = require('prom-client')
+const { Registry } = require('@prometheus-io/client')
 
 const server = require('@bymax-one/nest-notification')
 const observability = require('@bymax-one/nest-notification/observability')

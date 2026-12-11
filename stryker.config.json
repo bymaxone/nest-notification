@@ -32,6 +32,7 @@
   },
   "concurrency": 4,
   "timeoutMS": 30000,
+  "maxTestRunnerReuse": 2,
   "incremental": true,
   "incrementalFile": "reports/stryker-incremental.json",
   "reporters": ["progress", "clear-text", "html", "json"],

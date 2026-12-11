@@ -11,7 +11,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
-## [1.6.0] - 2026-12-09
+## [1.6.0] - 2026-12-11
 
 ### Changed
 
@@ -22,6 +22,10 @@ the entries that carry one, is the compatibility contract — read it, not the n
   requiring ES modules.
 - **Peer ranges moved:** `ioredis` to `^6.1.1`, `@opentelemetry/api` to `^1.10.0`, and `resend` to
   `^6.0.0` only (4.x and 5.x are no longer accepted).
+- **Breaking, `./observability`: the metrics client is `@prometheus-io/client` `^0.16.1`.** It
+  replaces `prom-client`, which is deprecated on npm. The `@bymax-one/nest-core` peer is `^1.8.0`,
+  the first version whose registry comes from the new client. The metrics keep their names,
+  labels and exposition text.
 - `NotificationException` has no own `errorCode`, and no own `cause` unless one was given, as before:
   NestJS 12's `HttpException` declares both on every instance, and the library removes the unset ones.
   A `cause` of `undefined` on an error of yours counts as no cause.
@@ -39,6 +43,9 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - Upgrade the application to NestJS 12 before upgrading this package.
 - If you use `resend` 4.x or 5.x, move to 6.x. Raise `ioredis` and `@opentelemetry/api` to the new
   floors if you install them.
+- If you import `./observability`: move `@bymax-one/nest-core` to `^1.8.0`, and replace
+  `prom-client` with `@prometheus-io/client` `^0.16.1`, in your own collectors too, so that they
+  stay on the registry core serves.
 - Import `ioredis` as `import { Redis } from 'ioredis'`, as the README samples now do.
 - Check any tool that resolved this package through its `.cjs` files or an `import`/`require`
   export condition, a bundler alias or a Jest `moduleNameMapper` for one.

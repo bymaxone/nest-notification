@@ -304,4 +304,15 @@ describe('GuardedConnection, the order of a refusal', () => {
 
     expect(destroyed).toBe(true)
   })
+
+  /* Nothing is left to close on a later turn: a caller finds the stream already torn down. */
+  it('should be destroyed by the time a refused end returns', () => {
+    const connection = new GuardedConnection(inner)
+    connection.on('error', () => undefined)
+    plant()
+
+    connection.end()
+
+    expect(connection.destroyed).toBe(true)
+  })
 })
