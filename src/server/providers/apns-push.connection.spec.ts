@@ -4,7 +4,7 @@
  */
 
 import { constants } from 'node:http2'
-import type { ClientHttp2Session } from 'node:http2'
+import type { ClientHttp2Session, ClientHttp2Stream } from 'node:http2'
 
 import { ApnsPushProvider } from './apns-push.provider'
 import {
@@ -289,5 +289,102 @@ describe('ApnsPushProvider, what a connection is taken to be', () => {
       reason: 'provider_unavailable',
       retryable: false
     })
+  }, 5_000)
+})
+
+describe('ApnsPushProvider, what is left of a connection or a stream it gave up', () => {
+  afterEach(cleanup)
+
+  /* A session that threw instead of opening a request is not offered the next one. */
+  it('closes a session that cannot open a request, and sends the next one on a new session', async () => {
+    /* Arrange */
+    const server = await fake()
+    const { sessions, connect } = recording(server)
+    const provider = providerOn(server, {
+      connect: (authority) => {
+        const session = connect(authority)
+        if (sessions.length === 1) {
+          jest.spyOn(session, 'request').mockImplementationOnce(() => {
+            throw new Error('no stream')
+          })
+        }
+        return session
+      }
+    })
+    await provider.send({ ...base, tokens: TOKEN }).catch(() => undefined)
+    /* Act */
+    await provider.send({ ...base, tokens: TOKEN })
+    /* Assert */
+    expect(sessions.map((session) => session.closed || session.destroyed)).toEqual([true, false])
+  }, 5_000)
+
+  /* The server is told the request was given up, so it does not go on holding the stream. */
+  it('cancels the stream of a request that ran out of time', async () => {
+    /* Arrange */
+    const server = await fake()
+    const held = holding()
+    server.steps.push(held.step)
+    const sending = providerOn(server, { timeoutMs: 150 })
+      .send({ ...base, tokens: TOKEN })
+      .catch(() => undefined)
+    const { stream } = await held.arrived
+    const reset = new Promise<number | undefined>((done) => {
+      stream.once('close', () => done(stream.rstCode))
+    })
+    /* Act */
+    await sending
+    const code = await Promise.race([reset, pause(1_000).then(() => 'still open')])
+    /* Assert */
+    expect(code).toBe(constants.NGHTTP2_CANCEL)
+  }, 5_000)
+
+  /* The request is given up on at its bound, whether or not its stream ever reports being closed. */
+  it('ends a request at its time bound when its stream never reports being closed', async () => {
+    /* Arrange */
+    const server = await fake()
+    server.steps.push(() => undefined)
+    const streams: ClientHttp2Stream[] = []
+    const opened: ClientHttp2Session[] = []
+    const provider = providerOn(server, {
+      timeoutMs: 150,
+      connect: (authority) => {
+        const session = server.connect(authority)
+        opened.push(session)
+        const open = session.request.bind(session)
+        jest.spyOn(session, 'request').mockImplementation((headers, options) => {
+          const stream = open(headers, options)
+          jest.spyOn(stream, 'close').mockImplementation(() => undefined)
+          streams.push(stream)
+          return stream
+        })
+        return session
+      }
+    })
+    /* Act */
+    let giveUp: NodeJS.Timeout | undefined
+    const ended = await Promise.race([
+      provider.send({ ...base, tokens: TOKEN }).then(() => 'ended'),
+      new Promise<string>((done) => {
+        giveUp = setTimeout(() => done('still waiting'), 2_000)
+      })
+    ])
+    clearTimeout(giveUp)
+    streams.forEach((stream) => stream.destroy())
+    opened.forEach((session) => session.destroy())
+    /* Assert */
+    expect(ended).toBe('ended')
+  }, 5_000)
+
+  /* An answered request leaves no timer behind that would later give up on its connection. */
+  it('keeps the connection of an answered request once its time bound has passed', async () => {
+    /* Arrange */
+    const server = await fake()
+    const provider = providerOn(server, { timeoutMs: 200 })
+    await provider.send({ ...base, tokens: TOKEN })
+    await pause(350)
+    /* Act */
+    await provider.send({ ...base, tokens: TOKEN })
+    /* Assert */
+    expect(server.requests.map((one) => one.connection)).toEqual([0, 0])
   }, 5_000)
 })

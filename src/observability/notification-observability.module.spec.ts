@@ -6,9 +6,10 @@
  * @layer observability
  */
 
+import { BYMAX_METRICS_REGISTRY, BymaxCoreModule } from '@bymax-one/nest-core'
 import type { DynamicModule } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { Registry } from 'prom-client'
+import { Registry } from '@prometheus-io/client'
 
 import { BymaxNotificationModule } from '../server/bymax-notification.module'
 import { BYMAX_NOTIFICATION_OBSERVER } from '../server/bymax-notification.constants'
@@ -83,6 +84,33 @@ describe('NotificationObservabilityModule', () => {
     ).toBe(1)
     expect(await sample(registry, `${NOTIFICATION_METRIC_NAMES.otp}{event="issued"}`)).toBe(1)
     expect(await sample(registry, `${NOTIFICATION_METRIC_NAMES.otp}{event="failed"}`)).toBe(1)
+    await moduleRef.close()
+  })
+
+  /* The registry the scrape endpoint serves is core's, and core hands it to the contributor. */
+  it('should leave its samples on the registry BymaxCoreModule serves', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        BymaxCoreModule.forRoot({ metrics: { enabled: true, collectDefaultMetrics: false } }),
+        BymaxNotificationModule.forRoot(channels),
+        NotificationObservabilityModule.register()
+      ]
+    }).compile()
+    await moduleRef.init()
+
+    await moduleRef.get(EmailService).send({
+      tenantId: 'acme',
+      to: 'jane@acme.com',
+      subject: 'Hello',
+      html: '<p>Hello</p>'
+    })
+
+    expect(
+      await sample(
+        moduleRef.get<Registry>(BYMAX_METRICS_REGISTRY, { strict: false }),
+        `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="sent"}`
+      )
+    ).toBe(1)
     await moduleRef.close()
   })
 

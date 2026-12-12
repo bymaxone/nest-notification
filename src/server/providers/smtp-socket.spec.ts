@@ -252,3 +252,41 @@ describe('smtpGetSocket', () => {
     expect(handedOut).toBe(0)
   })
 })
+
+describe('smtpGetSocket once it has answered', () => {
+  /* The bound on connecting does not cut a connection that was made. */
+  it('should leave a connected socket open, with one answer, after the connection bound', async () => {
+    const port = await listen((socket) => socket.resume())
+
+    const answers = await open(port, { timeoutMs: 60 })
+
+    expect(answers).toHaveLength(1)
+    const [, socket] = answers[0] as [unknown, { connection: net.Socket }]
+    expect(socket.connection.destroyed).toBe(false)
+    socket.connection.destroy()
+  })
+
+  /* A late ready event of a socket that already failed hands nothing over. */
+  it('should not answer again when the socket reports ready after it failed', async () => {
+    const port = await listen((socket) => socket.end())
+    const connecting = jest.spyOn(net.Socket.prototype, 'connect')
+    const answers: unknown[][] = []
+    const answer: Answer = (...args) => {
+      answers.push(args)
+    }
+    smtpGetSocket({
+      host: '127.0.0.1',
+      port,
+      secure: false,
+      tls: undefined,
+      connectionTimeoutMs: 1000
+    })(undefined, answer)
+    const socket = connecting.mock.results[0]?.value
+    const failure = new Error('failed')
+    socket?.emit('error', failure)
+
+    socket?.emit('connect')
+
+    expect(answers).toStrictEqual([[failure]])
+  })
+})

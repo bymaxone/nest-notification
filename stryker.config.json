@@ -3,6 +3,7 @@
   "packageManager": "pnpm",
   "plugins": ["@stryker-mutator/jest-runner", "@stryker-mutator/typescript-checker"],
   "testRunner": "jest",
+  "testRunnerNodeArgs": ["--experimental-vm-modules"],
   "coverageAnalysis": "perTest",
   "jest": {
     "projectType": "custom",
@@ -31,6 +32,7 @@
   },
   "concurrency": 4,
   "timeoutMS": 30000,
+  "maxTestRunnerReuse": 2,
   "incremental": true,
   "incrementalFile": "reports/stryker-incremental.json",
   "reporters": ["progress", "clear-text", "html", "json"],

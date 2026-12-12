@@ -130,8 +130,8 @@ export class InMemoryOtpStorage implements IOtpStorage {
   }
 
   /**
-   * Atomic verification primitive — read → expiry/max checks → increment → write,
-   * with no `await` between read and write.
+   * Atomic verification primitive — read → expiry/max checks → increment in place,
+   * with no `await` between them.
    *
    * @param tenantId - Tenant isolation scope.
    * @param recipient - Pre-normalized recipient identifier.
@@ -158,7 +158,6 @@ export class InMemoryOtpStorage implements IOtpStorage {
       return { status: 'max_attempts' }
     }
     entry.attempts += 1
-    this.store.set(key, entry)
     return { status: 'ok', entry }
   }
 

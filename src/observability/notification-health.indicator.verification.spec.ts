@@ -203,3 +203,34 @@ describe('NotificationHealthIndicator when the global Promise was polyfilled bef
     }
   })
 })
+
+describe('NotificationHealthIndicator against a verification that puts the realm back as it is read', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Object.prototype, 'then')
+  })
+
+  /* The answer given on the changed realm is `down`, and it does not wait for the time bound. */
+  it('should answer down at once, not at the timeout', async () => {
+    const indicator = new NotificationHealthIndicator(
+      provider(() => {
+        const started = Promise.resolve()
+        Object.defineProperty(started, 'constructor', {
+          get: () => {
+            Reflect.deleteProperty(Object.prototype, 'then')
+            return undefined
+          }
+        })
+        Object.defineProperty(Object.prototype, 'then', { value: undefined, configurable: true })
+        return started
+      }),
+      { timeoutMs: 2_000 }
+    )
+
+    const result = await Promise.race([
+      indicator.check(),
+      new Promise((resolve) => setTimeout(() => resolve('still waiting'), 500))
+    ])
+
+    expect(result).toMatchObject({ status: 'down' })
+  })
+})
