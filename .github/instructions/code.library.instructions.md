@@ -34,11 +34,12 @@ Rules for a NestJS/TypeScript library that ships to consumers.
 
 ## Published package shape
 
-- The package is **ESM-only**. Each `exports` subpath declares `types` and
-  `default`. Flag an `import`-only condition (it makes `require()` throw
-  `ERR_PACKAGE_PATH_NOT_EXPORTED`) and any new CommonJS output.
-- `main` / `types` stay at the top level for tools that ignore `exports`.
-  `"./package.json"` stays
+- The `exports` map declares **`types` inside each condition** — `import` resolves
+  to `.d.ts`, `require` to `.d.cts`. A single shared `types` key hands ESM
+  declarations to a CommonJS consumer; the runtime still works, so nothing else
+  catches it. Flag any subpath that regresses to a shared key.
+- `main` / `module` / `types` stay at the top level, because the legacy `node`
+  resolution algorithm ignores `exports` entirely. `"./package.json"` stays
   exported, and every new subpath is added to `typesVersions`, to the
   build-integrity loop in `ci.yml`, and to the budgets in
   `scripts/check-size.mjs`.

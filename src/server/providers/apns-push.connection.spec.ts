@@ -4,7 +4,7 @@
  */
 
 import { constants } from 'node:http2'
-import type { ClientHttp2Session } from 'node:http2'
+import type { ClientHttp2Session, ClientHttp2Stream } from 'node:http2'
 
 import { ApnsPushProvider } from './apns-push.provider'
 import {
@@ -336,6 +336,43 @@ describe('ApnsPushProvider, what is left of a connection or a stream it gave up'
     const code = await Promise.race([reset, pause(1_000).then(() => 'still open')])
     /* Assert */
     expect(code).toBe(constants.NGHTTP2_CANCEL)
+  }, 5_000)
+
+  /* The request is given up on at its bound, whether or not its stream ever reports being closed. */
+  it('ends a request at its time bound when its stream never reports being closed', async () => {
+    /* Arrange */
+    const server = await fake()
+    server.steps.push(() => undefined)
+    const streams: ClientHttp2Stream[] = []
+    const opened: ClientHttp2Session[] = []
+    const provider = providerOn(server, {
+      timeoutMs: 150,
+      connect: (authority) => {
+        const session = server.connect(authority)
+        opened.push(session)
+        const open = session.request.bind(session)
+        jest.spyOn(session, 'request').mockImplementation((headers, options) => {
+          const stream = open(headers, options)
+          jest.spyOn(stream, 'close').mockImplementation(() => undefined)
+          streams.push(stream)
+          return stream
+        })
+        return session
+      }
+    })
+    /* Act */
+    let giveUp: NodeJS.Timeout | undefined
+    const ended = await Promise.race([
+      provider.send({ ...base, tokens: TOKEN }).then(() => 'ended'),
+      new Promise<string>((done) => {
+        giveUp = setTimeout(() => done('still waiting'), 2_000)
+      })
+    ])
+    clearTimeout(giveUp)
+    streams.forEach((stream) => stream.destroy())
+    opened.forEach((session) => session.destroy())
+    /* Assert */
+    expect(ended).toBe('ended')
   }, 5_000)
 
   /* An answered request leaves no timer behind that would later give up on its connection. */
