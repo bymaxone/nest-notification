@@ -13,7 +13,7 @@
 import { BymaxMetricsContributor } from '@bymax-one/nest-core/metrics'
 import type { IMetricsContributor, MetricsRegistry } from '@bymax-one/nest-core/metrics'
 import { Injectable } from '@nestjs/common'
-import { Counter, Histogram } from 'prom-client'
+import { Counter, Histogram } from '@prometheus-io/client'
 
 import type {
   INotificationObserver,

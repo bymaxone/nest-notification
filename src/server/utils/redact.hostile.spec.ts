@@ -1,3 +1,5 @@
+import { ServiceUnavailableException } from '@nestjs/common'
+
 import { NotificationException } from '../errors/notification-exception'
 
 import { hostileToString } from './__tests__/redact-fixtures'
@@ -259,6 +261,14 @@ describe('scrubValuesFromErrorChain — hostile proxies and lying accessors', ()
     expect(attachCauseIfAbsent('not an error', 'attached')).toBe(false)
   })
 
+  // `HttpException` declares `cause` as a class field: the property exists and the slot is free.
+  it('should attach a cause to an HttpException that was built without one', () => {
+    const own = new ServiceUnavailableException()
+
+    expect(attachCauseIfAbsent(own, 'attached')).toBe(true)
+    expect(own.cause).toBe('attached')
+  })
+
   // SECURITY (regression): the Nest options bag is rebuilt empty — a consumer
   // can stuff payloads into it and serializers spread its enumerable fields.
   it('should rebuild the exception options bag empty', () => {
@@ -393,5 +403,44 @@ describe('scrubValuesFromErrorChain — a key planted under the name of a descri
 
     expect(Object.keys(scrubbed)).toStrictEqual([])
     expect(Object.keys(scrubbed.cause as Error)).toStrictEqual([])
+  })
+})
+
+describe('scrubValuesFromErrorChain — details that name one object twice', () => {
+  // The redacted copy keeps the shape of the details: one object stays one object.
+  it('should keep an object referenced twice as one redacted object', () => {
+    const shared = { code: '555' }
+    const exception = new NotificationException('OTP_STORAGE_NOT_CONFIGURED', {
+      first: shared,
+      second: shared
+    })
+
+    scrubValuesFromErrorChain(exception, ['555'])
+
+    const { details } = (
+      exception.getResponse() as {
+        error: { details: { first: { code: string }; second: { code: string } } }
+      }
+    ).error
+    expect(details.first.code).toBe(REDACTED_VALUE)
+    expect(details.second).toBe(details.first)
+  })
+})
+
+describe('scrubValuesFromErrorChain — a cause that cannot be read', () => {
+  // The parent is left pointing at the redacted stand-in, so the chain does not lose the link.
+  it('should keep a redacted stand-in as the cause when the cause throws as it is read', () => {
+    const unreadable = new Error('inner')
+    Object.defineProperty(unreadable, 'message', {
+      get: (): never => {
+        throw new Error('unreadable 555')
+      }
+    })
+    const parent = new Error('parent 555', { cause: unreadable })
+
+    const returned = scrubValuesFromErrorChain(parent, ['555']) as Error
+
+    expect(returned.cause).toBeInstanceOf(Error)
+    expect(returned.cause).toHaveProperty('message', REDACTED_VALUE)
   })
 })

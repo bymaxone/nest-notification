@@ -311,7 +311,8 @@ export function isSafeError(value: unknown): value is Error {
  */
 export function attachCauseIfAbsent(target: unknown, cause: unknown): boolean {
   try {
-    if (target instanceof Error && !('cause' in target)) {
+    // Free means `undefined`: an `HttpException` has the property on every instance.
+    if (target instanceof Error && target.cause === undefined) {
       return Reflect.set(target, 'cause', cause) && target.cause === cause
     }
     return false

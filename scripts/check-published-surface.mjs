@@ -571,7 +571,6 @@ function scaffoldConsumer() {
         compilerOptions: {
           noEmit: true,
           rootDir: '..',
-          baseUrl: '.',
           paths: {},
           noUnusedLocals: false,
           // A README snippet may name a handler parameter it does not use; that is
@@ -728,7 +727,7 @@ function checkInternalDeclarations() {
     }
     for (const name of members) hidden.add(name)
   }
-  const declarations = filesUnder(join(ROOT, 'dist'), ['.d.ts', '.d.cts'])
+  const declarations = filesUnder(join(ROOT, 'dist'), ['.d.ts'])
   const leaked = []
   for (const name of hidden) {
     const word = new RegExp(`\\b${name}\\b`)

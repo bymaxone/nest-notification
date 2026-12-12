@@ -1,7 +1,7 @@
 /**
  * @fileoverview Public entry point of the observability subpath
  * (`@bymax-one/nest-notification/observability`): metrics, spans and a readiness check for the
- * notification services. It needs the optional peers `@bymax-one/nest-core`, `prom-client` and
+ * notification services. It needs the optional peers `@bymax-one/nest-core`, `@prometheus-io/client` and
  * `@opentelemetry/api`; the main entry imports none of them.
  * @layer api
  */

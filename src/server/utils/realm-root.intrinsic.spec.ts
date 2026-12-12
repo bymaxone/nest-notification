@@ -11,14 +11,19 @@ const ASYNC_PROTOTYPE = Object.getPrototypeOf((async () => undefined)()) as obje
 
 function loadWithSlot(replacement: unknown): () => unknown {
   return () => {
-    Object.defineProperty(Promise.prototype, 'constructor', { ...SLOT, value: replacement })
-    try {
-      jest.isolateModules(() => {
+    jest.isolateModules(() => {
+      // The modules the root imports load first: the ESM loader of `@nestjs/common` uses promises,
+      // and only the root itself should meet the plant.
+      require('./bounded-list')
+      require('./captured-crypto')
+      require('./realm-instance-of')
+      Object.defineProperty(Promise.prototype, 'constructor', { ...SLOT, value: replacement })
+      try {
         require('./realm-root')
-      })
-    } finally {
-      Object.defineProperty(Promise.prototype, 'constructor', SLOT)
-    }
+      } finally {
+        Object.defineProperty(Promise.prototype, 'constructor', SLOT)
+      }
+    })
   }
 }
 

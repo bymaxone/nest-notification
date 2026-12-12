@@ -11,18 +11,21 @@ const ASYNC_PROTOTYPE = Object.getPrototypeOf((async () => undefined)()) as obje
 
 function loadWithSlot(replacement: unknown): () => unknown {
   return () => {
-    Object.defineProperty(Promise.prototype, 'constructor', { ...SLOT, value: replacement })
-    try {
-      jest.isolateModules(() => {
-        // The server entry has its own load-time check of the same slot; keep it out of this one.
-        jest.doMock('@bymax-one/nest-notification', () => ({
-          BYMAX_NOTIFICATION_EMAIL_PROVIDER: Symbol('provider')
-        }))
+    jest.isolateModules(() => {
+      // Loads before the plant: the ESM loader of `@nestjs/common` and `nest-core` uses promises.
+      require('@nestjs/common')
+      require('@bymax-one/nest-core/health')
+      // The server entry has its own load-time check of the same slot; keep it out of this one.
+      jest.doMock('@bymax-one/nest-notification', () => ({
+        BYMAX_NOTIFICATION_EMAIL_PROVIDER: Symbol('provider')
+      }))
+      Object.defineProperty(Promise.prototype, 'constructor', { ...SLOT, value: replacement })
+      try {
         require('./notification-health.indicator')
-      })
-    } finally {
-      Object.defineProperty(Promise.prototype, 'constructor', SLOT)
-    }
+      } finally {
+        Object.defineProperty(Promise.prototype, 'constructor', SLOT)
+      }
+    })
   }
 }
 

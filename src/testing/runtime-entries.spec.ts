@@ -24,7 +24,7 @@ interface Metafile {
 const ROOT = resolve(__dirname, '../..')
 const PACKAGE = createRequire(__filename)(join(ROOT, 'package.json')) as {
   readonly name: string
-  readonly exports: Readonly<Record<string, { readonly import?: { readonly default: string } }>>
+  readonly exports: Readonly<Record<string, { readonly default?: string }>>
 }
 const esbuild = createRequire(BUILD_TOOL_PACKAGE)('esbuild') as {
   buildSync(options: Record<string, unknown>): { metafile: Metafile }
@@ -34,7 +34,7 @@ const esbuild = createRequire(BUILD_TOOL_PACKAGE)('esbuild') as {
 /** Every entry of `exports` that is code, as its source file, by subpath. */
 const ENTRIES: ReadonlyArray<readonly [string, string]> = Object.entries(PACKAGE.exports).flatMap(
   ([subpath, target]) => {
-    const built = target.import?.default
+    const built = target.default
     return built === undefined
       ? []
       : [[subpath, built.replace(/^\.\/dist\/(.+)\.mjs$/, 'src/$1.ts')] as const]

@@ -18,7 +18,7 @@ beforeEach(async () => {
   serverSide = undefined
   server = net.createServer((socket) => {
     serverSide = socket
-    socket.on('data', (chunk) => received.push(chunk))
+    socket.on('data', (chunk: Buffer) => received.push(chunk))
     socket.on('error', () => undefined)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -262,5 +262,57 @@ describe('GuardedConnection', () => {
     ])
 
     expect(outcome).toBe('closed')
+  })
+})
+
+describe('GuardedConnection, the order of a refusal', () => {
+  /* Nothing can be sent on the socket between the refused write and the stream's own teardown. */
+  it('should have destroyed the socket underneath by the time a refused write returns', () => {
+    const connection = new GuardedConnection(inner)
+    connection.on('error', () => undefined)
+    plant()
+
+    connection.write('MAIL FROM:<a@b.c>\r\n')
+
+    expect(inner.destroyed).toBe(true)
+  })
+
+  /* Whoever wrote is told the bytes did not leave, and why. */
+  it('should hand the refusal to the callback of a refused write', async () => {
+    const connection = new GuardedConnection(inner)
+    connection.on('error', () => undefined)
+    plant()
+
+    const told = await new Promise<unknown>((resolve) => {
+      connection.write('MAIL FROM:<a@b.c>\r\n', resolve)
+      setTimeout(() => resolve('never told'), 300)
+    })
+
+    expect(told).toMatchObject({ code: 'notification.invalid_scope_identifier' })
+  })
+
+  /* The write still in flight defers the end, so its callback is registered before the refusal. */
+  it('should have destroyed the socket underneath by the time a refused end is reported', async () => {
+    const connection = new GuardedConnection(inner)
+    connection.on('error', () => undefined)
+    connection.write('QUIT\r\n')
+    plant()
+
+    const destroyed = await new Promise<boolean>((resolve) => {
+      connection.end(() => resolve(inner.destroyed))
+    })
+
+    expect(destroyed).toBe(true)
+  })
+
+  /* Nothing is left to close on a later turn: a caller finds the stream already torn down. */
+  it('should be destroyed by the time a refused end returns', () => {
+    const connection = new GuardedConnection(inner)
+    connection.on('error', () => undefined)
+    plant()
+
+    connection.end()
+
+    expect(connection.destroyed).toBe(true)
   })
 })

@@ -19,7 +19,7 @@
   <a href="https://www.bestpractices.dev/projects/17669"><img src="https://www.bestpractices.dev/projects/17669/badge" alt="OpenSSF Best Practices" /></a>
   <a href="https://github.com/bymaxone/nest-notification/blob/main/LICENSE"><img src="https://img.shields.io/github/license/bymaxone/nest-notification?style=flat-square&colorA=000000&colorB=000000" alt="license" /></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" /></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-26%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" /></a>
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
 
 ## ✨ Overview
 
-`@bymax-one/nest-notification` is a **transactional notification library for NestJS 11** that ships **email**, **OTP** (one-time passwords) and **push** channels behind a single dynamic module, plus a React subpath for the OTP input box.
+`@bymax-one/nest-notification` is a **transactional notification library for NestJS 12** that ships **email**, **OTP** (one-time passwords) and **push** channels behind a single dynamic module, plus a React subpath for the OTP input box.
 
 Everything that touches the outside world — the email transport, the OTP store, the template renderer, the audit sink — is an **interface** you implement or pick from the bundled reference adapters. The same module runs on Resend or SMTP out of the box (or any provider you implement, SendGrid for example), on Redis or an in-memory map, with a Prisma audit log or none at all, without changing a single call site.
 
@@ -77,7 +77,7 @@ Everything that touches the outside world — the email transport, the OTP store
 
 - ✅ **Subpaths** — server, zero-dependency shared types, React hooks, and a `testing` storage contract
 - ✅ **Stable error catalog** — namespaced codes shared byte-for-byte between server and frontend, so you localize on the `code`
-- ✅ **Dual-format output** — ESM + CJS + declarations for both, verified against the packed tarball on every PR
+- ✅ **ESM output** — ES modules with their declarations, verified against the packed tarball on every PR
 - ✅ **Typed end to end** — TypeScript `strict` with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`; zero `any`
 
 ---
@@ -86,22 +86,22 @@ Everything that touches the outside world — the email transport, the OTP store
 
 One package — import only what your app needs:
 
-| Subpath           | Import                                       | Purpose                                                |                                 Peer deps                                  |
-| ----------------- | -------------------------------------------- | ------------------------------------------------------ | :------------------------------------------------------------------------: |
-| **Server**        | `@bymax-one/nest-notification`               | NestJS module, services, providers, errors, tokens     |                   NestJS 11 (+ your provider/store SDKs)                   |
-| **Shared**        | `@bymax-one/nest-notification/shared`        | Types + constants (error codes, TTLs)                  |                                    None                                    |
-| **React**         | `@bymax-one/nest-notification/react`         | `useOtpInput` + `useOtpCountdown` (UX/state only)      |                                  React 19                                  |
-| **Testing**       | `@bymax-one/nest-notification/testing`       | Executable `IOtpStorage` contract for your own storage |                                    None                                    |
-| **Observability** | `@bymax-one/nest-notification/observability` | Metrics, spans and a readiness check                   | `@bymax-one/nest-core`, `prom-client`, `@opentelemetry/api` (all optional) |
-| **Push (Expo)**   | `@bymax-one/nest-notification/push`          | `ExpoPushProvider`                                     |                                    None                                    |
-| **Push (FCM)**    | `@bymax-one/nest-notification/push/fcm`      | `FcmPushProvider`                                      |                                    None                                    |
-| **Push (APNs)**   | `@bymax-one/nest-notification/push/apns`     | `ApnsPushProvider`                                     |                                    None                                    |
+| Subpath           | Import                                       | Purpose                                                |                                      Peer deps                                       |
+| ----------------- | -------------------------------------------- | ------------------------------------------------------ | :----------------------------------------------------------------------------------: |
+| **Server**        | `@bymax-one/nest-notification`               | NestJS module, services, providers, errors, tokens     |                        NestJS 12 (+ your provider/store SDKs)                        |
+| **Shared**        | `@bymax-one/nest-notification/shared`        | Types + constants (error codes, TTLs)                  |                                         None                                         |
+| **React**         | `@bymax-one/nest-notification/react`         | `useOtpInput` + `useOtpCountdown` (UX/state only)      |                                       React 19                                       |
+| **Testing**       | `@bymax-one/nest-notification/testing`       | Executable `IOtpStorage` contract for your own storage |                                         None                                         |
+| **Observability** | `@bymax-one/nest-notification/observability` | Metrics, spans and a readiness check                   | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (all optional) |
+| **Push (Expo)**   | `@bymax-one/nest-notification/push`          | `ExpoPushProvider`                                     |                                         None                                         |
+| **Push (FCM)**    | `@bymax-one/nest-notification/push/fcm`      | `FcmPushProvider`                                      |                                         None                                         |
+| **Push (APNs)**   | `@bymax-one/nest-notification/push/apns`     | `ApnsPushProvider`                                     |                                         None                                         |
 
 ```
 shared (zero deps) ← server        react
 ```
 
-`shared` has no dependencies, `server` builds on it and re-exports its error codes and TTLs, and `react` imports nothing but `react` — importing one never drags in another's peers. Every subpath ships ESM (`.mjs`), CJS (`.cjs`), and declarations for both formats (`.d.ts` + `.d.cts`).
+`shared` has no dependencies, `server` builds on it and re-exports its error codes and TTLs, and `react` imports nothing but `react` — importing one never drags in another's peers. Every subpath ships an ES module (`.mjs`) and its declarations (`.d.ts`). The package is ESM-only: `import` loads it, and so does `require()`, through Node's support for requiring ES modules.
 
 ---
 
@@ -127,7 +127,7 @@ pnpm add -D @types/react     # TypeScript projects: the hooks' declarations impo
 ```
 
 > [!NOTE]
-> Requires Node.js **24+** and NestJS **11**. Every provider and storage SDK is an _optional_ peer dependency: install only the ones your configuration names.
+> Requires Node.js **26+** and NestJS **12**. Every provider and storage SDK is an _optional_ peer dependency: install only the ones your configuration names.
 
 ### 2. Development — `NoOpEmailProvider` + `InMemoryOtpStorage`
 
@@ -219,7 +219,7 @@ Real email via [Resend](https://resend.com) and OTP state in Redis (keys are SHA
 
 ```typescript
 import { Module } from '@nestjs/common'
-import Redis from 'ioredis'
+import { Redis } from 'ioredis'
 import {
   BymaxNotificationModule,
   ResendEmailProvider,
@@ -385,7 +385,7 @@ BymaxNotificationModule.forRoot({
 })
 ```
 
-`NotificationAuditInterceptor` records one `sent` or `failed` entry per intercepted call that carries a dispatch object: a `channel` of `email`, `otp` or `push`, a string `tenantId` and an object `payload`. Under HTTP that object is the parsed request body. Elsewhere (a microservice, a gateway, GraphQL) it is the first handler argument with that shape. Apply it with `@UseInterceptors(...)` on the handlers that dispatch: wired globally, it records every call of that shape that got past your guards, on any route, whether or not the handler sent anything. It reads `request.body`, not what a pipe returns, so a request a pipe rejects is recorded as `failed`, a recipient or `template` that is not a string is not copied, and a submitted string `payload.code` is written as `[code]` where the error message repeats it. A non-null `payload.code` that is not a string withholds the error message. Only the code as submitted, trimmed, is replaced: one your handler reformats before quoting it reaches `errorMessage`, as does anything else the error quotes that is not an address, a push device token for one.
+`NotificationAuditInterceptor` records one `sent` or `failed` entry per intercepted call that carries a dispatch object: a `channel` of `email`, `otp` or `push`, a string `tenantId` and an object `payload`. Under HTTP that object is the parsed request body. Elsewhere (a microservice, a gateway, GraphQL) it is the first handler argument with that shape. Apply it with `@UseInterceptors(...)` on the handlers that dispatch: wired globally, it records every call of that shape that got past your guards, on any route, whether or not the handler sent anything. It reads `request.body`, not what a pipe returns, so a request a pipe rejects is recorded as `failed`, a recipient or `template` that is not a string is not copied, and a submitted string `payload.code` is written as `[code]` where the error message repeats it. A non-null `payload.code` that is not a string withholds the error message. Only the code as submitted, trimmed, is replaced: one your handler reformats before quoting it reaches `errorMessage`. So does the original of a code your handler overwrites or deletes on the request body before quoting it, because the body is read after the handler ran. The same holds for anything else the error quotes that is not an address, a push device token for one.
 
 **Control characters are escaped before your repository sees an entry.** An entry carries values a caller chose (a recipient, a user id, an error text, a template name), and a line feed in one of them starts a second record in a log or a store that writes lines. Every string of an entry, and every key and string value of its `metadata`, reaches `create` with the C0 and C1 controls, the Unicode line and paragraph separators and the bidirectional controls written as visible sequences (`\n`, `\r`, `\t`, `\uXXXX`); a backslash is left as it is, so a key that escapes to the text of an earlier key takes a `#2`, `#3` suffix instead of replacing it. Metadata is kept down to 3 levels of nesting below the `metadata` object; a subtree deeper than that arrives as `[depth limit]`, a cycle as `[circular]`, and a value that is not a plain object, an array or a primitive as `[non-plain value]`. The module does this for every writer it wires, and the `BYMAX_NOTIFICATION_LOG_REPOSITORY` token still resolves to your own repository. A host that builds `OtpService`, `EmailService` or `NotificationAuditInterceptor` itself, with `new`, bypasses the wiring and has its own repository's `create` escape the strings of the entry the same way. The length of a value is not bounded here. The failure lines the library logs from text it did not write (the reason an SMTP relay or the Resend API gives, and the error a template renderer throws at startup) carry it with the same escape; the error those providers throw keeps the text as it came, and is yours to escape if you log it.
 
@@ -449,7 +449,7 @@ What the library leaves to you, and what to set before real traffic. The option 
 `RedisOtpStorage` uses the client you give it. It never connects it, configures it or quits it. A client with no bounds turns a Redis outage into requests that hang. With a connect timeout, a command timeout and a bounded retry policy, the same outage reaches the caller as the library's `503`: a command that fails because the server cannot be reached is answered as unavailable.
 
 ```typescript
-import Redis from 'ioredis'
+import { Redis } from 'ioredis'
 import { RedisOtpStorage } from '@bymax-one/nest-notification'
 
 const client = new Redis(process.env.REDIS_URL!, {
@@ -463,8 +463,6 @@ const storage = new RedisOtpStorage({ redisClient: client })
 ```
 
 Close the client in your own shutdown hook, after Nest has closed the application, so no OTP operation is still running when its connection goes.
-
-Known limit, in `ioredis` itself: with `ioredis` 6.1.0 and `skipLibCheck: false`, TypeScript reports `TS7016` because `redis-errors` ships no types. Add `@types/redis-errors` to your dev dependencies, or set `skipLibCheck: true`.
 
 ### Bound every send
 
@@ -501,7 +499,7 @@ Every operational line the library writes carries an `event` field and, in `mess
 
 ### Metrics
 
-The `./observability` subpath publishes three Prometheus metrics on the registry that `@bymax-one/nest-core` serves at its scrape endpoint. It needs the optional peers `@bymax-one/nest-core` and `prom-client`; the main entry imports neither, and an application that never imports the subpath pays nothing.
+The `./observability` subpath publishes Prometheus metrics on the registry that `@bymax-one/nest-core` serves at its scrape endpoint. It needs the optional peers `@bymax-one/nest-core` and `@prometheus-io/client`; the main entry imports neither, and an application that never imports the subpath pays nothing.
 
 ```ts
 import { Module } from '@nestjs/common'
@@ -756,10 +754,10 @@ When integrating `@bymax-one/nest-notification` in production, verify each of th
 ## 🧱 Tech Stack
 
 <p>
-  <img src="https://img.shields.io/badge/NestJS-11-E0234E?style=flat-square&logo=nestjs&logoColor=white" alt="NestJS" />
+  <img src="https://img.shields.io/badge/NestJS-12-E0234E?style=flat-square&logo=nestjs&logoColor=white" alt="NestJS" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React" />
-  <img src="https://img.shields.io/badge/Node.js-24%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/Node.js-26%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" />
   <img src="https://img.shields.io/badge/Redis-7%2B-DC382D?style=flat-square&logo=redis&logoColor=white" alt="Redis" />
   <img src="https://img.shields.io/badge/Resend-email-000000?style=flat-square&logo=resend&logoColor=white" alt="Resend" />
   <img src="https://img.shields.io/badge/Jest-30-C21325?style=flat-square&logo=jest&logoColor=white" alt="Jest" />
@@ -783,7 +781,7 @@ A one-time password is a credential, so every behavior is pinned so that a regre
 | Lint           | ESLint flat config + `eslint-plugin-security`, zero warnings                  |
 | Bundle budgets | brotli budget per entry point, held in `scripts/check-size.mjs` (`pnpm size`) |
 | Prisma-free    | `pnpm check:no-prisma` — the library never imports `@prisma/client`           |
-| Export map     | `pnpm check:exports` — `attw` against the packed tarball, ESM and CJS         |
+| Export map     | `pnpm check:exports` — `attw` against the packed tarball, ESM resolution      |
 | Supply chain   | published with npm provenance (OIDC), CodeQL + OpenSSF Scorecard              |
 
 ```bash

@@ -13,8 +13,8 @@ report, not a bug report.
 
 ## Prerequisites
 
-- Node.js >= 24
-- pnpm 11 (`corepack enable`; the exact version is pinned in `packageManager`)
+- Node.js >= 26
+- pnpm 12 (the exact version is pinned in `packageManager`)
 
 ## Getting started
 
@@ -68,9 +68,9 @@ All of the following must pass:
 - **Mutation directives** — every Stryker disable directive parses and carries a reason
 - **Prisma-free** — no `@prisma/client` import anywhere in `src/`
 - **Coverage** — 100% statements / branches / functions / lines
-- **Build** — tsup produces ESM + CJS + `.d.ts` + `.d.cts` for every subpath
+- **Build** — tsup produces ESM + `.d.ts` for every subpath
 - **Size** — every subpath stays within the budget in `scripts/check-size.mjs`
-- **Exports** — `attw` resolves every entrypoint correctly in ESM and CJS
+- **Exports** — `attw` resolves every entrypoint correctly from ESM
 - **Published surface** — README links and snippets resolve against `dist/`, and every release tag has a CHANGELOG section
 
 Mutation testing runs automatically after a merge to `main` (and weekly, cold, in
