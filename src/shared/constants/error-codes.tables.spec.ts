@@ -40,7 +40,11 @@ describe('NOTIFICATION_ERROR_CODES', () => {
       INVALID_SCOPE_IDENTIFIER: 'notification.invalid_scope_identifier',
       PREFERENCES_NOT_CONFIGURED: 'notification.preferences_not_configured',
       PREFERENCE_STORE_UNAVAILABLE: 'notification.preference_store_unavailable',
-      INVALID_QUERY: 'notification.invalid_query'
+      INVALID_QUERY: 'notification.invalid_query',
+      PREFERENCE_LOCKED: 'notification.preference_locked',
+      PREFERENCE_CONFLICT: 'notification.preference_conflict',
+      PREFERENCE_AUDIT_FAILED: 'notification.preference_audit_failed',
+      PREFERENCE_STORED_NOT_READ: 'notification.preference_stored_not_read'
     })
   })
 })

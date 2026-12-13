@@ -15,13 +15,40 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 - **Per-user notification preferences, reads.** A `preferences` module option declares the event
   catalogue and a store; `NotificationPreferencesService` answers `describe()`, `get()`,
-  `isAllowed()` and `resolve()`. The send methods do not consult preferences.
+  `isAllowed()` and `resolve()`.
+- **Per-user notification preferences, writes and sends.** `update()` (with optional optimistic
+  concurrency by `expectedVersion`) and `reset()`, audited per changed channel. `EmailService.send`,
+  `sendTemplate`, `PushService.send` and the email and push `dispatch` payloads take
+  `preference: { userId, event }`: a send the user's preference refuses is not made, and answers
+  `isSkipped: true`. A send without `preference` is unchanged.
 - `INotificationPreferenceStore` with `InMemoryNotificationPreferenceStore` and
   `RedisNotificationPreferenceStore`, the `BYMAX_NOTIFICATION_PREFERENCE_STORE` token, the
   `PreferenceChannel` type (also from `./shared`), and `notificationPreferenceStoreContract` in
   `./testing`.
 - Error codes `notification.preferences_not_configured` (409),
-  `notification.preference_store_unavailable` (503) and `notification.invalid_query` (400).
+  `notification.preference_store_unavailable` (503), `notification.invalid_query` (400),
+  `notification.preference_locked` (409), `notification.preference_conflict` (409),
+  `notification.preference_audit_failed` (500) and
+  `notification.preference_stored_not_read` (500).
+- The send outcome `skipped`, the audit verbs `skipped` and `preferences_changed`, and the log event
+  `NOTIFICATION_PREFERENCES_NOT_CONFIGURED`.
+
+### Changed
+
+- `NotificationLogEntry.channel` is a `NotificationLogChannel`, which adds `'in_app'`, and
+  `NotificationLogVerb` and `NotificationSendOutcome` have new members: an exhaustive `switch` over
+  any of them needs the new cases.
+- `NotificationAuditInterceptor` records `skipped`, not `sent`, for a returned preference refusal.
+
+#### Apply to a derived backend
+
+- An audit repository that restricts `channel` or `verb` (a database enum, a `CHECK` constraint) has
+  to accept `in_app`, `skipped` and `preferences_changed` before you configure `preferences`.
+- Add the new members to any exhaustive `switch` over `NotificationLogChannel`,
+  `NotificationLogVerb`, `NotificationSendOutcome` or the error codes.
+- With `audit.swallowErrors: false`, `PREFERENCE_AUDIT_FAILED` means the change was stored: do not
+  retry it with the old `expectedVersion`.
+- `PREFERENCE_STORED_NOT_READ` also means the change was stored: read it with `get`.
 
 ## [1.6.0] - 2026-12-11
 

@@ -19,7 +19,8 @@ export const DISPATCH_EMAIL_KEYS = [
   'fromName',
   'replyTo',
   'tags',
-  'userId'
+  'userId',
+  'preference'
 ] as const satisfies readonly (keyof EmailDispatchPayload)[]
 
 /** The fields of {@link EmailDispatchPayload} that the list leaves out; `never` while it lists them all. */

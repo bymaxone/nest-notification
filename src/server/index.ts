@@ -14,6 +14,7 @@ export { BymaxNotificationModule } from './bymax-notification.module'
 // Services
 export {
   EmailService,
+  type EmailDeliveryResult,
   type EmailSendInput,
   type EmailSendTemplateInput
 } from './services/email.service'
@@ -50,13 +51,16 @@ export type {
 } from './interfaces/notification-preference-store.interface'
 export type {
   NotificationEventDefinition,
+  NotificationPreferenceRef,
   PreferenceCatalogue,
+  PreferenceChange,
   PreferenceCheckInput,
   PreferenceResolveInput,
   PreferenceScope,
   PreferenceState,
   PreferencesOptions,
-  PreferencesView
+  PreferencesView,
+  PreferenceUpdateInput
 } from './interfaces/notification-preferences.interface'
 export type { PreferenceChannel } from '../shared/types/preference-channel.types'
 
@@ -112,6 +116,7 @@ export type {
   RenderedEmail,
   INotificationLogRepository,
   NotificationLogEntry,
+  NotificationLogChannel,
   NotificationLogVerb,
   ISmsProvider,
   SmsSendOptions,

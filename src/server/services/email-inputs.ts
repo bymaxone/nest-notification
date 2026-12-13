@@ -4,6 +4,7 @@
  */
 
 import type { EmailSendOptions } from '../interfaces/email-provider.interface'
+import type { NotificationPreferenceRef } from '../interfaces/notification-preferences.interface'
 
 /** An email tag pair. */
 export type EmailTag = { name: string; value: string }
@@ -48,6 +49,8 @@ export interface EmailSendInput {
    * the same whatever the body held.
    */
   publishProviderText?: boolean
+  /** Send only if this user's preferences allow this event. Never on OTP or security mail. */
+  preference?: NotificationPreferenceRef
 }
 
 /** Input for `EmailService.sendTemplate` — the renderer produces the body. */
@@ -74,4 +77,12 @@ export interface EmailSendTemplateInput {
    * value cannot substitute for it.
    */
   publishProviderText?: boolean
+  /** Send only if this user's preferences allow this event. Never on OTP or security mail. */
+  preference?: NotificationPreferenceRef
+}
+
+/** What a send resolves with: a refused one has an empty `messageId` and `isSkipped`. */
+export interface EmailDeliveryResult {
+  messageId: string
+  isSkipped?: true
 }

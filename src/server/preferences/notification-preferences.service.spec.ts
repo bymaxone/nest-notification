@@ -20,11 +20,14 @@ const EVENTS: NotificationEventDefinition[] = [
 
 const SCOPE = { tenantId: 't1', userId: 'u1' }
 
+const SINK = { name: 'sink', create: jest.fn(async () => undefined) }
+
 const build = (
   store: INotificationPreferenceStore | null = new InMemoryNotificationPreferenceStore()
 ): NotificationPreferencesService =>
   new NotificationPreferencesService(
     resolveOptions({ preferences: { events: EVENTS, store: store as never } }),
+    SINK,
     store
   )
 
@@ -85,7 +88,7 @@ describe('NotificationPreferencesService.describe', () => {
 
 describe('NotificationPreferencesService without the preferences option', () => {
   const unconfigured = (store: INotificationPreferenceStore | null) =>
-    new NotificationPreferencesService(resolveOptions({}), store)
+    new NotificationPreferencesService(resolveOptions({}), SINK, store)
 
   it.each([
     ['no store', null],
@@ -106,7 +109,8 @@ describe('NotificationPreferencesService without the preferences option', () => 
 
   it('refuses a catalogue with no store', () => {
     const service = new NotificationPreferencesService(
-      resolveOptions({ preferences: { events: EVENTS, store: {} as never } })
+      resolveOptions({ preferences: { events: EVENTS, store: {} as never } }),
+      SINK
     )
 
     expect(() => service.describe()).toThrow(NotificationException)
@@ -207,6 +211,7 @@ describe('NotificationPreferencesService reads', () => {
           events: [{ key: 'a', channels: ['email'], defaults: {}, locked: ['email'] }]
         }
       }),
+      SINK,
       store
     )
 
@@ -361,14 +366,13 @@ describe('NotificationPreferencesService store failures', () => {
   })
 
   it.each([
-    ['a locked channel', 'security.alert', { email: 'kept' }],
-    ['a channel the event does not list', 'comment.created', { push: 'kept' }]
-  ])('does not read what a row holds for %s', async (_label, event, cells) => {
+    ['a locked channel', 'security.alert', 'email', true],
+    ['a channel the event does not list', 'comment.created', 'push', false]
+  ] as const)('does not read what a row holds for %s', async (_label, event, channel, allowed) => {
+    const cells = { [channel]: 'kept' }
     const store = answering({ version: 1, overrides: { [event]: cells }, updatedAt: 1 })
 
-    await expect(build(store).isAllowed({ ...SCOPE, event, channel: 'in_app' })).resolves.toEqual(
-      expect.any(Boolean)
-    )
+    await expect(build(store).isAllowed({ ...SCOPE, event, channel })).resolves.toBe(allowed)
     await expect(build(store).get(SCOPE)).resolves.toMatchObject({ version: 1 })
   })
 

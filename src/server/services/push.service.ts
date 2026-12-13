@@ -26,17 +26,23 @@ import type {
   INotificationLogRepository,
   NotificationLogEntry
 } from '../interfaces/notification-log-repository.interface'
-import type { INotificationObserver } from '../interfaces/notification-observer.interface'
+import type {
+  INotificationObserver,
+  NotificationSendOutcome
+} from '../interfaces/notification-observer.interface'
+import type { NotificationPreferenceRef } from '../interfaces/notification-preferences.interface'
 import type {
   IPushProvider,
   PushSendOptions,
   PushSendResult
 } from '../interfaces/push-provider.interface'
+import { NotificationPreferencesService } from '../preferences/notification-preferences.service'
+import { refusalOf } from '../preferences/preference-gate'
 import { accepted, auditAfterAcceptance, isAccepted } from '../utils/accepted-answer'
 import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
 import { isUnavailableProviderError } from '../utils/availability'
-import { refuseInput } from '../utils/bounded-list'
+import { copyByName, refuseInput } from '../utils/bounded-list'
 import { readHostName } from '../utils/host-name'
 import { isLibraryError } from '../utils/is-library-error'
 import { reportSend, runInSpan } from '../utils/observe'
@@ -51,6 +57,8 @@ const NANOSECONDS_PER_SECOND = 1_000_000_000
 
 /** A push to send. `tokens` is one device token or a list; the rest is the message. */
 export interface PushSendInput extends PushSendOptions {
+  /** Send only if this user's preferences allow this event. */
+  preference?: NotificationPreferenceRef
   /** Tenant the send belongs to. */
   tenantId: string
   /** Associated user id, recorded in the audit entry. */
@@ -66,7 +74,7 @@ interface SendScope {
 
 /** How far a send got, which decides how the observer counts it. */
 interface SendProgress {
-  stage: 'before-provider' | 'accepted' | 'failed'
+  stage: 'before-provider' | 'skipped' | 'accepted' | 'failed'
 }
 
 /** The 503 mapping the other channels apply: a provider that could not be reached is retryable later. */
@@ -75,7 +83,10 @@ function unavailableStatus(error: unknown): { status?: HttpStatus } {
 }
 
 /** How a send ended, decided by how far it got and not by the error it ended in. */
-function outcomeOf(progress: SendProgress, error: unknown): 'sent' | 'failed' | 'rejected' {
+function outcomeOf(progress: SendProgress, error: unknown): NotificationSendOutcome {
+  if (progress.stage === 'skipped') {
+    return 'skipped'
+  }
   if (progress.stage === 'accepted') {
     return 'sent'
   }
@@ -122,6 +133,21 @@ function isAnswerFor(answer: unknown, tokens: readonly string[]): answer is Push
   return true
 }
 
+/** One result per token, in order: a token that was never sent is answered as invalid. */
+function answerOf(tokens: readonly string[], delivered: readonly unknown[]): PushSendResult {
+  let next = 0
+  return {
+    results: tokens.map((token) => {
+      if (!isUsableToken(token)) {
+        return invalidToken(token)
+      }
+      const result = delivered.at(next)
+      next += 1
+      return result as PushSendResult['results'][number]
+    })
+  }
+}
+
 /** Push notification service. */
 @Injectable()
 export class PushService {
@@ -135,6 +161,7 @@ export class PushService {
    * @param provider - The configured push provider.
    * @param auditLog - The audit-log repository (no-op when none configured).
    * @param observer - The optional metrics/tracing observer.
+   * @param preferences - Asked about a send that carries `preference`.
    */
   constructor(
     @Inject(BYMAX_NOTIFICATION_OPTIONS)
@@ -145,7 +172,10 @@ export class PushService {
     private readonly auditLog: INotificationLogRepository,
     @Optional()
     @Inject(BYMAX_NOTIFICATION_OBSERVER)
-    private readonly observer?: INotificationObserver
+    private readonly observer?: INotificationObserver,
+    @Optional()
+    @Inject(NotificationPreferencesService)
+    private readonly preferences?: NotificationPreferencesService
   ) {}
 
   /**
@@ -177,6 +207,8 @@ export class PushService {
    * not serve is a result with a `reason`, not a thrown error, so one bad token never fails its batch.
    * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` (a malformed input), `PUSH_SEND_FAILED`
    * (nothing was sent; 503 when the provider was unreachable), or `AUDIT_LOG_FAILED`.
+   * With `preference` and the `preferences` option, also `INVALID_QUERY` (an unknown event) and
+   * `PREFERENCE_STORE_UNAVAILABLE`.
    */
   send(input: PushSendInput): Promise<PushSendResult> {
     return ownChecked(
@@ -246,7 +278,8 @@ export class PushService {
     }
     reportSend(this.observer, {
       channel: 'push',
-      outcome: progress.stage === 'failed' ? 'failed' : 'sent',
+      // A send that returned is `sent` unless it got no further than a failure or a refusal.
+      outcome: outcomeOf(progress, undefined),
       seconds: seconds()
     })
     // An answer the provider gave is returned whatever the realm holds by now.
@@ -269,6 +302,15 @@ export class PushService {
     const { tenantId, userId } = raw
     assertIdentifies(OWNER, 'tenantId', tenantId)
     const read = readPush(OWNER, raw)
+    const { preference } = copyByName(raw, ['preference'])
+    if (preference !== undefined) {
+      const scope = { tenantId, userId, tokenCount: read.tokens.length }
+      const refused = await own(this.skipped(preference, scope, progress), OWNER)
+      if (refused) {
+        assertStandardRealmRoot(OWNER)
+        return refused
+      }
+    }
     const ttlSeconds = read.message.ttlSeconds ?? push.defaultTtlSeconds
     // A token that cannot be one is answered here and never reaches the provider: it must not fail its batch.
     const usable = read.tokens.filter(isUsableToken)
@@ -280,17 +322,7 @@ export class PushService {
     const scope: SendScope = { tenantId, userId, tokenCount: read.tokens.length }
     const delivered: readonly unknown[] =
       usable.length === 0 ? usable : (await own(this.deliver(send, scope, progress), OWNER)).results
-    let next = 0
-    const answer: PushSendResult = {
-      results: read.tokens.map((token) => {
-        if (!isUsableToken(token)) {
-          return invalidToken(token)
-        }
-        const result = delivered.at(next)
-        next += 1
-        return result as PushSendResult['results'][number]
-      })
-    }
+    const answer = answerOf(read.tokens, delivered)
     progress.stage = allFailed(answer.results) ? 'failed' : 'accepted'
     this.warnAnswered(delivered)
     if (usable.length === 0) {
@@ -302,6 +334,51 @@ export class PushService {
     const warn = (error: unknown): void => this.auditWarning.warn(error)
     await own(auditAfterAcceptance(row, warn, OWNER), OWNER)
     return accepted(answer)
+  }
+
+  /**
+   * Asks the user's preferences about a send that carries `preference`, and records one that is
+   * refused.
+   *
+   * @returns The result of a refused send, or `undefined` when the send goes on.
+   */
+  private async skipped(
+    preference: unknown,
+    scope: SendScope,
+    progress: SendProgress
+  ): Promise<PushSendResult | undefined> {
+    const refused: NotificationPreferenceRef | undefined = await own(
+      refusalOf({
+        service: this.preferences,
+        options: this.options,
+        logger: this.logger,
+        preference,
+        tenantId: scope.tenantId,
+        channel: 'push',
+        owner: OWNER
+      }),
+      OWNER
+    )
+    if (!refused) {
+      return undefined
+    }
+    await own(
+      this.audit({
+        timestamp: Date.now(),
+        tenantId: scope.tenantId,
+        channel: 'push',
+        verb: 'skipped',
+        recipient: `devices:${String(scope.tokenCount)}`,
+        providerName: this.providerName(),
+        userId: refused.userId,
+        metadata: { tokens: scope.tokenCount, event: refused.event }
+      }),
+      OWNER
+    )
+    // Only now: a refusal whose audit write rejects the send is `rejected`, not `skipped`.
+    progress.stage = 'skipped'
+    assertStandardRealmRoot(OWNER)
+    return { results: [], isSkipped: true }
   }
 
   /** Hands the message to the provider; any failure it raises becomes `PUSH_SEND_FAILED`. */

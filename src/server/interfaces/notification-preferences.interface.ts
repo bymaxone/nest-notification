@@ -67,3 +67,27 @@ export interface PreferenceResolveInput extends PreferenceScope {
 export interface PreferenceCheckInput extends PreferenceResolveInput {
   channel: PreferenceChannel
 }
+
+/** One cell an `update` changes. */
+export interface PreferenceChange {
+  event: string
+  channel: PreferenceChannel
+  isEnabled: boolean
+}
+
+/** The input of `update`. */
+export interface PreferenceUpdateInput extends PreferenceScope {
+  /** 1 to 600 changes, applied in order. */
+  changes: readonly PreferenceChange[]
+  /** The `version` of the view the changes were made on; a stale one is refused. */
+  expectedVersion?: number
+}
+
+/**
+ * Names the user and the event a send is about. A send that carries it is made only when the user's
+ * preferences allow it. OTP codes and security mail carry none.
+ */
+export interface NotificationPreferenceRef {
+  userId: string
+  event: string
+}

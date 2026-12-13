@@ -326,3 +326,17 @@ describe('the send input reader', () => {
     ).toBeUndefined()
   })
 })
+
+describe('readSendInput and a preference', () => {
+  it('goes on with a copy, whatever the caller does to theirs', () => {
+    const preference = { userId: 'u1', event: 'comment.created' }
+
+    const read = readWithKeys<Record<string, unknown>>({ ...base, preference }, [
+      'subject',
+      'preference'
+    ])
+    preference.userId = 'someone-else'
+
+    expect(read.preference).toMatchObject({ userId: 'u1', event: 'comment.created' })
+  })
+})

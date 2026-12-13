@@ -11,6 +11,7 @@
 import { NotificationException } from '../errors/notification-exception'
 import type { EmailAttachment, EmailSendOptions } from '../interfaces/email-provider.interface'
 import { boundedList, copyByName, refuseInput } from './bounded-list'
+import { PREFERENCE_REF_KEYS } from './preference-ref'
 
 const OWNER = 'EmailService'
 
@@ -142,6 +143,10 @@ export function readSendInput<T extends object>(input: T, keys: readonly (keyof 
   const values: unknown = read.auditRedactValues
   if (values !== undefined) {
     read.auditRedactValues = boundedList(OWNER, 'auditRedactValues', values, isString)
+  }
+  const preference: unknown = read.preference
+  if (typeof preference === 'object' && preference !== null) {
+    read.preference = copyByName(preference, PREFERENCE_REF_KEYS)
   }
   // An entry is copied, each of its fields read once: a getter that answers a small `content` to the
   // check and the byte budget and a large one to the provider is read once, here, and never again.

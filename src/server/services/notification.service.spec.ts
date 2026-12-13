@@ -86,6 +86,7 @@ describe('NotificationService.dispatch — email', () => {
     for (const key of ['locale', 'from', 'fromName', 'replyTo', 'tags', 'userId']) {
       expect(key in sent!).toBe(false)
     }
+    expect(email.sendTemplate.mock.calls[0]?.[0]).not.toHaveProperty('preference')
   })
 
   // A raw payload with subject + html routes to send, forwarding optional fields.

@@ -29,7 +29,12 @@ import type {
   INotificationLogRepository,
   NotificationLogEntry
 } from '../interfaces/notification-log-repository.interface'
-import type { INotificationObserver } from '../interfaces/notification-observer.interface'
+import type {
+  INotificationObserver,
+  NotificationSendOutcome
+} from '../interfaces/notification-observer.interface'
+import { NotificationPreferencesService } from '../preferences/notification-preferences.service'
+import { refusalOf } from '../preferences/preference-gate'
 import { accepted, auditAfterAcceptance } from '../utils/accepted-answer'
 import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
@@ -42,7 +47,7 @@ import { maskAddressTokens } from '../utils/mask-in-text'
 import { reportSend, runInSpan } from '../utils/observe'
 import { rethrowRefusal } from '../utils/provider-refusal'
 import { nullProto } from '../utils/read-options'
-import { checkedAwait, own, ownChecked } from '../utils/realm-root'
+import { assertStandardRealmRoot, checkedAwait, own, ownChecked } from '../utils/realm-root'
 import { countRecipients } from '../utils/recipient-list'
 import { collectErrorChainMessages, inspectErrorChain, readRedactedMessage } from '../utils/redact'
 import { assertIdentifies } from '../utils/tenant-scope'
@@ -52,19 +57,24 @@ import {
   unavailableStatus,
   WITHHELD_PROVIDER_TEXT
 } from './email-failure'
-import type { EmailSendInput, EmailSendTemplateInput, EmailTag } from './email-inputs'
+import type {
+  EmailSendInput,
+  EmailDeliveryResult,
+  EmailSendTemplateInput,
+  EmailTag
+} from './email-inputs'
 import { SEND_KEYS, TEMPLATE_KEYS } from './email-send-keys'
 import { findTemplateLocale, renderTemplate, resolveTemplateLocale } from './email-template'
 import { templateSendInput } from './email-template-input'
 
-export type { EmailSendInput, EmailSendTemplateInput } from './email-inputs'
+export type { EmailSendInput, EmailDeliveryResult, EmailSendTemplateInput } from './email-inputs'
 
 /** Nanoseconds in a second, to turn a high-resolution timer into the seconds a metric holds. */
 const NANOSECONDS_PER_SECOND = 1_000_000_000
 
-/** How far a send got: whether the provider was reached, and what it answered. */
+/** How far a send got: whether a preference refused it, or the provider was reached and answered. */
 interface SendProgress {
-  stage: 'before-provider' | 'accepted' | 'failed'
+  stage: 'before-provider' | 'skipped' | 'accepted' | 'failed'
 }
 
 /**
@@ -78,7 +88,7 @@ interface SendProgress {
  * @param error - What the send threw.
  * @returns The outcome.
  */
-function sendOutcomeOf(progress: SendProgress, error: unknown): 'sent' | 'failed' | 'rejected' {
+function sendOutcomeOf(progress: SendProgress, error: unknown): NotificationSendOutcome {
   if (progress.stage === 'accepted') {
     return 'sent'
   }
@@ -115,14 +125,18 @@ export { templateSendInput }
 /** Transactional email service. */
 @Injectable()
 export class EmailService {
+  private readonly logger = new Logger(EmailService.name)
+
   /** @internal */
-  private readonly auditWarning = new AuditWriteWarning(new Logger(EmailService.name), 'email')
+  private readonly auditWarning = new AuditWriteWarning(this.logger, 'email')
 
   /**
    * @param options - The resolved, frozen module options.
    * @param provider - The configured email send provider.
    * @param renderer - The configured template renderer.
    * @param auditLog - The audit-log repository (no-op when none configured).
+   * @param observer - The optional metrics/tracing observer.
+   * @param preferences - Asked about a send that carries `preference`.
    */
   constructor(
     @Inject(BYMAX_NOTIFICATION_OPTIONS)
@@ -135,7 +149,10 @@ export class EmailService {
     private readonly auditLog: INotificationLogRepository,
     @Optional()
     @Inject(BYMAX_NOTIFICATION_OBSERVER)
-    private readonly observer?: INotificationObserver
+    private readonly observer?: INotificationObserver,
+    @Optional()
+    @Inject(NotificationPreferencesService)
+    private readonly preferences?: NotificationPreferencesService
   ) {}
 
   /**
@@ -151,13 +168,16 @@ export class EmailService {
    * Sends an email whose subject/html/text the caller already produced.
    *
    * @param input - The message envelope and rendered body.
-   * @returns The provider's message id.
+   * @returns The provider's message id. A send its `preference` refuses resolves with an empty
+   * `messageId` and `isSkipped`.
    * @throws NotificationException `EMAIL_PROVIDER_NOT_CONFIGURED`, `INVALID_SCOPE_IDENTIFIER`
    * (a blank tenant or one with a control character), `EMAIL_ATTACHMENTS_TOO_LARGE`,
    * `EMAIL_INVALID_RECIPIENT` (more recipients than `maxRecipients`), `EMAIL_MISSING_BODY` (an html
    * or text part that is not a string), `EMAIL_SEND_FAILED`, or `AUDIT_LOG_FAILED` (only when `audit.swallowErrors` is `false`).
+   * With `preference` and the `preferences` option, also `INVALID_QUERY` (an unknown event) and
+   * `PREFERENCE_STORE_UNAVAILABLE`.
    */
-  send(input: EmailSendInput): Promise<{ messageId: string }> {
+  send(input: EmailSendInput): Promise<EmailDeliveryResult> {
     return ownChecked(
       this.observed((progress) => this.sendUnobserved(input, progress)),
       'EmailService'
@@ -196,7 +216,8 @@ export class EmailService {
       })
       throw error
     }
-    reportSend(this.observer, { channel: 'email', outcome: 'sent', seconds: seconds() })
+    const outcome = progress.stage === 'skipped' ? 'skipped' : 'sent'
+    reportSend(this.observer, { channel: 'email', outcome, seconds: seconds() })
     return accepted(result)
   }
 
@@ -212,7 +233,7 @@ export class EmailService {
     raw: EmailSendInput,
     progress: SendProgress,
     isRead = false
-  ): Promise<{ messageId: string }> {
+  ): Promise<EmailDeliveryResult> {
     const email = this.requireEmailOptions()
     // A template send has read its input already, and adds a tag of its own to the list; the bound
     // is the caller's, so the list is not read again with that tag in it.
@@ -221,6 +242,13 @@ export class EmailService {
     assertBodyParts(input.html, input.text)
     this.guardAttachmentSize(input.attachments, email.maxAttachmentBytes)
     this.guardRecipientCount(input, email.maxRecipients)
+    if (input.preference !== undefined) {
+      const refused = await own(this.skipped(input, input.preference, progress), 'EmailService')
+      if (refused) {
+        assertStandardRealmRoot('EmailService')
+        return refused
+      }
+    }
     const sendOptions = this.buildSendOptions(input, email)
     const recipient = this.maskRecipients(input.to)
     const { messageId } = await own(
@@ -238,6 +266,48 @@ export class EmailService {
     const warn = (error: unknown): void => this.auditWarning.warn(error)
     await own(auditAfterAcceptance(this.audit(row), warn, 'EmailService'), 'EmailService')
     return accepted({ messageId })
+  }
+
+  /**
+   * Asks the user's preferences about a send that carries `preference`, and records one that is
+   * refused. A template send is asked before it is rendered, on the same recipient mask.
+   *
+   * @returns The result of a refused send, or `undefined` when the send goes on.
+   */
+  private async skipped(
+    input: EmailSendInput | EmailSendTemplateInput,
+    preference: unknown,
+    progress: SendProgress
+  ): Promise<EmailDeliveryResult | undefined> {
+    const refused = await own(
+      refusalOf({
+        service: this.preferences,
+        options: this.options,
+        logger: this.logger,
+        preference,
+        tenantId: input.tenantId,
+        channel: 'email',
+        owner: 'EmailService'
+      }),
+      'EmailService'
+    )
+    if (!refused) {
+      return undefined
+    }
+    const recipient = this.maskRecipients(input.to)
+    const row = this.auditEntry(
+      'skipped',
+      providerNameOf(this.provider),
+      input.tenantId,
+      recipient,
+      refused.userId,
+      {}
+    )
+    await own(this.audit({ ...row, metadata: { event: refused.event } }), 'EmailService')
+    // Only now: a refusal whose audit write rejects the send is `rejected`, not `skipped`.
+    progress.stage = 'skipped'
+    assertStandardRealmRoot('EmailService')
+    return { messageId: '', isSkipped: true }
   }
 
   /**
@@ -335,7 +405,7 @@ export class EmailService {
    * @throws NotificationException `TEMPLATE_NOT_FOUND` (no template for the locale nor `en`),
    * `TEMPLATE_RENDER_FAILED` (the renderer threw), plus anything {@link EmailService.send} throws.
    */
-  sendTemplate(input: EmailSendTemplateInput): Promise<{ messageId: string }> {
+  sendTemplate(input: EmailSendTemplateInput): Promise<EmailDeliveryResult> {
     return ownChecked(
       this.observed((progress) => this.sendTemplateUnobserved(input, progress)),
       'EmailService'
@@ -352,13 +422,22 @@ export class EmailService {
   private async sendTemplateUnobserved(
     raw: EmailSendTemplateInput,
     progress: SendProgress
-  ): Promise<{ messageId: string }> {
+  ): Promise<EmailDeliveryResult> {
     // Read first, so nothing below touches the caller's own lists or getters.
     const input = this.readInput(raw, progress, TEMPLATE_KEYS)
     assertIdentifies('EmailService', 'tenantId', input.tenantId)
     // Refused before rendering: a template is not rendered to be thrown away.
     if (this.options.email) {
       this.guardRecipientCount(input, this.options.email.maxRecipients)
+    }
+    // A refused send renders nothing, and is refused for the same input a send is.
+    if (input.preference !== undefined) {
+      this.requireEmailOptions()
+      const refused = await own(this.skipped(input, input.preference, progress), 'EmailService')
+      if (refused) {
+        assertStandardRealmRoot('EmailService')
+        return refused
+      }
     }
     const requestedLocale = input.locale ?? this.options.global.defaultLocale
     const locale = await own(

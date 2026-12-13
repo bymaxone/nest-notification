@@ -3,33 +3,56 @@
  * @layer application
  */
 
-import { Inject, Injectable, Optional } from '@nestjs/common'
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 
+import { NOTIFICATION_ERROR_CODES } from '../../shared/constants/error-codes'
 import type { PreferenceChannel } from '../../shared/types/preference-channel.types'
 import {
+  BYMAX_NOTIFICATION_AUDIT_SINK,
   BYMAX_NOTIFICATION_OPTIONS,
   BYMAX_NOTIFICATION_PREFERENCE_STORE
 } from '../bymax-notification.constants'
 import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import { NotificationException } from '../errors/notification-exception'
-import type { INotificationPreferenceStore } from '../interfaces/notification-preference-store.interface'
+import type {
+  INotificationLogRepository,
+  NotificationLogEntry
+} from '../interfaces/notification-log-repository.interface'
+import type {
+  INotificationPreferenceStore,
+  PreferencesWrite
+} from '../interfaces/notification-preference-store.interface'
 import type {
   PreferenceCatalogue,
   PreferenceCheckInput,
   PreferenceResolveInput,
   PreferenceScope,
   PreferenceState,
-  PreferencesView
+  PreferencesView,
+  PreferenceUpdateInput
 } from '../interfaces/notification-preferences.interface'
+import { writeAudit } from '../utils/audit-write'
+import { AuditWriteWarning } from '../utils/audit-write-warning'
 import { readHostName } from '../utils/host-name'
+import { isLibraryError } from '../utils/is-library-error'
 import { assertStandardRealmRoot, checkedAwait, ownChecked } from '../utils/realm-root'
 import { assertIdentifies } from '../utils/tenant-scope'
 import { cellFor, PREFERENCE_CHANNELS } from './preference-catalogue'
 import type { ResolvedPreferenceEvent, ResolvedPreferences } from './preference-catalogue'
+import {
+  applyChanges,
+  overriddenCells,
+  readChanges,
+  readExpectedVersion
+} from './preference-changes'
+import type { ChangedCells } from './preference-changes'
 import { isEnabled, rowOf } from './preference-row'
 import type { PreferenceRow } from './preference-row'
 
 const OWNER = 'NotificationPreferencesService'
+
+/** How many times an `update` with no `expectedVersion` reads again after another write won. */
+const MAX_RETRIES = 3
 
 /** The refusal of a parameter; `field` names it and its value is not echoed. */
 function invalid(field: string): NotificationException {
@@ -51,16 +74,92 @@ function scopeOf(tenantId: unknown, userId: unknown): PreferenceScope {
   return { tenantId: tenantId as string, userId: userId as string }
 }
 
-/** Reads and reports per-user notification preferences over the configured catalogue. */
+/** The entry of one channel's changes; an unreadable row is named with no events. */
+function preferenceEntry(
+  scope: PreferenceScope,
+  channel: PreferenceChannel,
+  events: readonly string[],
+  providerName: string,
+  maskRecipient: (recipient: string) => string
+): NotificationLogEntry {
+  return {
+    timestamp: Date.now(),
+    tenantId: scope.tenantId,
+    channel,
+    verb: 'preferences_changed',
+    recipient: maskRecipient(scope.userId),
+    userId: scope.userId,
+    providerName,
+    ...(events.length === 0 ? {} : { metadata: { events: [...events] } })
+  }
+}
+
+/** The audit failure of a change that is already stored says so; any other error passes. */
+function storedButNotAudited(error: unknown): unknown {
+  if (!isCode(error, NOTIFICATION_ERROR_CODES.AUDIT_LOG_FAILED)) {
+    return error
+  }
+  return new NotificationException('PREFERENCE_AUDIT_FAILED', undefined, {
+    cause: (error as NotificationException).cause
+  })
+}
+
+function isCode(error: unknown, code: string): boolean {
+  return isLibraryError(error) && (error as NotificationException).code === code
+}
+
+function isStoreFailure(error: unknown): boolean {
+  return isCode(error, NOTIFICATION_ERROR_CODES.PREFERENCE_STORE_UNAVAILABLE)
+}
+
+/** Every channel some event lists, with no events named. */
+function everyChannel(catalogue: ResolvedPreferences): ChangedCells {
+  const listed = PREFERENCE_CHANNELS.filter((channel) =>
+    catalogue.events.some((event) => cellFor(event, channel).isAvailable)
+  )
+  return new Map(listed.map((channel) => [channel, []]))
+}
+
+/** What a row, or its absence, says over the whole catalogue. */
+function viewOf(
+  events: readonly ResolvedPreferenceEvent[],
+  row: PreferenceRow | undefined
+): PreferencesView {
+  return {
+    version: row?.version ?? 0,
+    events: events.map((event) => {
+      const state = (channel: PreferenceChannel): PreferenceState => ({
+        isEnabled: isEnabled(event, channel, row),
+        isLocked: cellFor(event, channel).isLocked,
+        isAvailable: cellFor(event, channel).isAvailable
+      })
+      return {
+        key: event.key,
+        channels: { email: state('email'), push: state('push'), in_app: state('in_app') }
+      }
+    })
+  }
+}
+
+/** Reads and changes per-user notification preferences over the configured catalogue. */
 @Injectable()
 export class NotificationPreferencesService {
+  /** @internal */
+  private readonly auditWarning = new AuditWriteWarning(
+    new Logger(NotificationPreferencesService.name),
+    'preferences'
+  )
+
   /**
    * @param options - The resolved, frozen module options.
+   * @param auditLog - The audit-log repository (no-op when none configured).
    * @param store - The configured preference store; absent without the `preferences` option.
    */
   constructor(
     @Inject(BYMAX_NOTIFICATION_OPTIONS)
     private readonly options: ResolvedNotificationOptions,
+    @Inject(BYMAX_NOTIFICATION_AUDIT_SINK)
+    private readonly auditLog: INotificationLogRepository,
     @Optional()
     @Inject(BYMAX_NOTIFICATION_PREFERENCE_STORE)
     private readonly store?: INotificationPreferenceStore | null
@@ -128,25 +227,106 @@ export class NotificationPreferencesService {
     return ownChecked(this.resolved(input), OWNER)
   }
 
+  /**
+   * Changes a user's preferences. Every change is validated before any is stored, and only values
+   * that differ from the defaults are kept. A call that changes nothing writes nothing.
+   *
+   * @param input - The user, the changes and, optionally, the version they were made on.
+   * @returns The preferences after the write.
+   * @throws NotificationException `PREFERENCES_NOT_CONFIGURED`, `INVALID_SCOPE_IDENTIFIER`,
+   * `INVALID_QUERY`, `PREFERENCE_LOCKED`, `PREFERENCE_CONFLICT`, `PREFERENCE_STORE_UNAVAILABLE`,
+   * `PREFERENCE_AUDIT_FAILED` (stored but not audited; only when `audit.swallowErrors` is `false`)
+   * or `PREFERENCE_STORED_NOT_READ` (stored, and the store failed the read that follows).
+   */
+  update(input: PreferenceUpdateInput): Promise<PreferencesView> {
+    return ownChecked(this.updated(input), OWNER)
+  }
+
+  /**
+   * Removes a user's row, so every cell is back on its default. It also removes a row that cannot
+   * be read.
+   *
+   * @param input - Whose preferences.
+   * @returns The defaults.
+   * @throws NotificationException `PREFERENCES_NOT_CONFIGURED`, `INVALID_SCOPE_IDENTIFIER`,
+   * `PREFERENCE_STORE_UNAVAILABLE`, or `PREFERENCE_AUDIT_FAILED`.
+   */
+  reset(input: PreferenceScope): Promise<PreferencesView> {
+    return ownChecked(this.restored(input), OWNER)
+  }
+
+  private async updated(input: PreferenceUpdateInput): Promise<PreferencesView> {
+    const catalogue = this.require()
+    const fields = fieldsOf(input)
+    const scope = scopeOf(fields.tenantId, fields.userId)
+    const changes = readChanges(fields.changes, catalogue)
+    const expected = readExpectedVersion(fields.expectedVersion)
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+      const row = await checkedAwait(this.load(scope, catalogue.events), OWNER)
+      if (expected !== undefined && expected !== (row?.version ?? 0)) {
+        break
+      }
+      const { overrides, changed } = applyChanges(catalogue, row, changes)
+      const value = { overrides, updatedAt: Date.now() }
+      const isStored =
+        changed.size === 0 ||
+        (await checkedAwait(this.save(scope, value, row?.version ?? null), OWNER))
+      if (isStored) {
+        await checkedAwait(this.audit(scope, changed), OWNER)
+        // Nothing was written: the row just read is the answer.
+        return changed.size === 0
+          ? viewOf(catalogue.events, row)
+          : await checkedAwait(this.readBack(scope), OWNER)
+      }
+      if (expected !== undefined) {
+        break
+      }
+    }
+    throw new NotificationException('PREFERENCE_CONFLICT')
+  }
+
+  /** The view after a write. A store that cannot answer by now does not undo it, and says so. */
+  private async readBack(scope: PreferenceScope): Promise<PreferencesView> {
+    try {
+      return await checkedAwait(this.view(scope), OWNER)
+    } catch (error) {
+      if (!isStoreFailure(error)) {
+        throw error
+      }
+      throw new NotificationException('PREFERENCE_STORED_NOT_READ', undefined, {
+        cause: (error as NotificationException).cause
+      })
+    }
+  }
+
+  private async restored(input: PreferenceScope): Promise<PreferencesView> {
+    const catalogue = this.require()
+    const fields = fieldsOf(input)
+    const scope = scopeOf(fields.tenantId, fields.userId)
+    let row: PreferenceRow | undefined
+    let isUnreadable = false
+    try {
+      row = await checkedAwait(this.load(scope, catalogue.events), OWNER)
+    } catch (error) {
+      if (!isStoreFailure(error)) {
+        throw error
+      }
+      isUnreadable = true
+    }
+    if (row !== undefined || isUnreadable) {
+      await checkedAwait(this.remove(scope), OWNER)
+      // What an unreadable row held is unknown: every channel of the catalogue is named, with no events.
+      const changed = row ? overriddenCells(catalogue, row) : everyChannel(catalogue)
+      await checkedAwait(this.audit(scope, changed), OWNER)
+    }
+    return viewOf(catalogue.events, undefined)
+  }
+
   private async view(input: PreferenceScope): Promise<PreferencesView> {
     const { events } = this.require()
     const fields = fieldsOf(input)
     const scope = scopeOf(fields.tenantId, fields.userId)
-    const row = await checkedAwait(this.load(scope, events), OWNER)
-    return {
-      version: row?.version ?? 0,
-      events: events.map((event) => {
-        const state = (channel: PreferenceChannel): PreferenceState => ({
-          isEnabled: isEnabled(event, channel, row),
-          isLocked: cellFor(event, channel).isLocked,
-          isAvailable: cellFor(event, channel).isAvailable
-        })
-        return {
-          key: event.key,
-          channels: { email: state('email'), push: state('push'), in_app: state('in_app') }
-        }
-      })
-    }
+    return viewOf(events, await checkedAwait(this.load(scope, events), OWNER))
   }
 
   private async allowed(input: PreferenceCheckInput): Promise<boolean> {
@@ -219,8 +399,48 @@ export class NotificationPreferencesService {
     } catch (cause) {
       failure = { cause }
     }
-    // The store and the getters of its answer are host code, so the realm is judged once they
-    // have run, however they ended: its refusal is never reported as the store's failure.
+    this.judge(failure)
+    return row
+  }
+
+  /** The store's compare-and-set; an answer that is not a boolean is the store's failure. */
+  private async save(
+    scope: PreferenceScope,
+    value: PreferencesWrite,
+    expectedVersion: number | null
+  ): Promise<boolean> {
+    const store = this.store as INotificationPreferenceStore
+    let answer: unknown
+    let failure: { cause: unknown } | undefined
+    try {
+      const pending = store.set(scope.tenantId, scope.userId, value, expectedVersion)
+      answer = await checkedAwait(pending, OWNER)
+      if (typeof answer !== 'boolean') {
+        throw new TypeError('The preference store did not say whether it wrote')
+      }
+    } catch (cause) {
+      failure = { cause }
+    }
+    this.judge(failure)
+    return answer === true
+  }
+
+  private async remove(scope: PreferenceScope): Promise<void> {
+    const store = this.store as INotificationPreferenceStore
+    let failure: { cause: unknown } | undefined
+    try {
+      await checkedAwait(store.delete(scope.tenantId, scope.userId), OWNER)
+    } catch (cause) {
+      failure = { cause }
+    }
+    this.judge(failure)
+  }
+
+  /**
+   * Reports a failed store call. The store is host code, so the realm is judged once it has run,
+   * however it ended: its refusal is never reported as the store's failure.
+   */
+  private judge(failure: { cause: unknown } | undefined): void {
     assertStandardRealmRoot(OWNER)
     if (failure) {
       throw new NotificationException(
@@ -229,6 +449,45 @@ export class NotificationPreferencesService {
         failure
       )
     }
-    return row
+  }
+
+  /**
+   * One entry per channel that changed, naming who and which events, never the whole matrix.
+   * The change is stored by now, so a failed write does not stop the other channels' entries.
+   *
+   * @throws NotificationException `PREFERENCE_AUDIT_FAILED` when `audit.swallowErrors` is `false`.
+   */
+  private async audit(scope: PreferenceScope, changed: ChangedCells): Promise<void> {
+    const failures: unknown[] = []
+    for (const [channel, events] of changed) {
+      try {
+        await checkedAwait(this.auditChannel(scope, channel, events), OWNER)
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    if (failures.length > 0) {
+      throw storedButNotAudited(failures[0])
+    }
+  }
+
+  /** Writes the entry of one channel; `writeAudit` decides what a failure becomes. */
+  private auditChannel(
+    scope: PreferenceScope,
+    channel: PreferenceChannel,
+    events: readonly string[]
+  ): Promise<void> {
+    const entry = (): NotificationLogEntry => {
+      const mask = this.options.audit.maskRecipient
+      return preferenceEntry(scope, channel, events, this.storeName(), mask)
+    }
+    return writeAudit(
+      () => this.auditLog.create(entry()),
+      this.options.audit.swallowErrors,
+      (error) => {
+        this.auditWarning.warn(error)
+      },
+      OWNER
+    )
   }
 }

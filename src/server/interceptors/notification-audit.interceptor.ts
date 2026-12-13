@@ -2,7 +2,8 @@
  * @fileoverview Opt-in audit interceptor for dispatch-shaped handler arguments.
  * @layer infrastructure
  *
- * Records one audit entry per intercepted dispatch — `verb: 'sent'` on success,
+ * Records one audit entry per intercepted dispatch — `verb: 'sent'` on success (`'skipped'` for a
+ * send a preference refused),
  * `verb: 'failed'` (with the error message) on rejection, then re-throws.
  *
  * Under HTTP the dispatch is the parsed request body; elsewhere (microservice, gateway,
@@ -75,6 +76,23 @@ function toErrorMessage(error: unknown): string {
 }
 
 /**
+ * Whether the handler's value is that of a send a preference refused: the dispatch result, with the
+ * mark on itself (email) or on `result` (push), or a send result alone. A value that cannot be read
+ * is the audit write's to report.
+ */
+function isSkippedSend(value: unknown): boolean {
+  try {
+    const whole = Object(value) as object
+    const inner = Object(Reflect.get(whole, 'result') ?? whole) as object
+    return [whole, inner].some(
+      (each) => Object.hasOwn(each, 'isSkipped') && Reflect.get(each, 'isSkipped') === true
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
  * Records an audit entry for a call whose HTTP request body, or whose handler argument
  * outside HTTP, is a dispatch object.
  *
@@ -133,10 +151,11 @@ export class NotificationAuditInterceptor implements NestInterceptor {
       ),
       concatMap((value) => {
         const failed = this.isFailedPush(context, value)
+        const succeeded = isSkippedSend(value) ? 'skipped' : 'sent'
         return from(
           this.recordMeta(
             context,
-            failed ? 'failed' : 'sent',
+            failed ? 'failed' : succeeded,
             failed ? 'push provider failed' : undefined
           )
         ).pipe(map(() => value))

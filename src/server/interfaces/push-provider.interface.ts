@@ -60,6 +60,8 @@ export interface PushSendResult {
       error?: string
     }
   >
+  /** Set by `PushService` when a preference refused the send; a provider never sets it. */
+  isSkipped?: true
 }
 
 /**

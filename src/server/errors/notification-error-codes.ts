@@ -174,6 +174,26 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.SERVICE_UNAVAILABLE,
     message: 'Preference store unavailable'
   },
+  PREFERENCE_LOCKED: {
+    code: NOTIFICATION_ERROR_CODES.PREFERENCE_LOCKED,
+    status: HttpStatus.CONFLICT,
+    message: 'This notification cannot be switched off'
+  },
+  PREFERENCE_CONFLICT: {
+    code: NOTIFICATION_ERROR_CODES.PREFERENCE_CONFLICT,
+    status: HttpStatus.CONFLICT,
+    message: 'The preferences were changed by another write'
+  },
+  PREFERENCE_AUDIT_FAILED: {
+    code: NOTIFICATION_ERROR_CODES.PREFERENCE_AUDIT_FAILED,
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    message: 'The preference change was stored, but its audit entry was not written'
+  },
+  PREFERENCE_STORED_NOT_READ: {
+    code: NOTIFICATION_ERROR_CODES.PREFERENCE_STORED_NOT_READ,
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    message: 'The preference change was stored, but the preferences could not be read back'
+  },
   INVALID_QUERY: {
     code: NOTIFICATION_ERROR_CODES.INVALID_QUERY,
     status: HttpStatus.BAD_REQUEST,

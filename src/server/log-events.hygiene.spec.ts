@@ -78,6 +78,24 @@ interface Row {
 }
 
 const ROWS: Record<NotificationLogEvent, Row> = {
+  NOTIFICATION_PREFERENCES_NOT_CONFIGURED: {
+    provoke: async () => {
+      const provider = makeProvider()
+      const options = resolveOptions({
+        email: { provider, defaultFrom: SENTINEL },
+        audit: { repository: dummyRepo }
+      })
+      const email = new EmailService(options, provider, makeRenderer(), makeAudit())
+      await email.send({
+        tenantId: 'tenant-1',
+        to: 'a@acme.com',
+        subject: 's',
+        html: '<p>h</p>',
+        preference: { userId: SENTINEL, event: SENTINEL }
+      })
+    },
+    errCarriesSentinel: false
+  },
   NOTIFICATION_BOOTSTRAP_OK: {
     provoke: () => {
       BymaxNotificationModule.forRoot({

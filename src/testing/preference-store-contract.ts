@@ -130,6 +130,20 @@ const update: Body = async (store, scope) => {
   check(printed(value) === printed(SECOND), 'a write must replace the overrides')
 }
 
+/** Versions start near 1.8e15 in the reference stores: a lost digit shows on a run of writes. */
+const manyUpdates: Body = async (store, scope) => {
+  let version = await created(store, scope)
+  for (const value of [SECOND, FIRST, SECOND, FIRST]) {
+    check(
+      (await store.set(scope.tenantId, scope.userId, value, version)) === true,
+      'a write with the current version was refused'
+    )
+    const next = (await row(store, scope.tenantId, scope.userId)).version
+    check(next === version + 1, 'every write must add one to the version')
+    version = next
+  }
+}
+
 const stale: Body = async (store, scope) => {
   const version = await created(store, scope)
   await store.set(scope.tenantId, scope.userId, SECOND, version)
@@ -218,6 +232,7 @@ const CASES: ReadonlyArray<readonly [string, Body]> = [
   ['creates a row and reads it back with a positive version', create],
   ['treats expectedVersion null as create-only', createOnly],
   ['replaces the row under the current version and adds one to it', update],
+  ['adds exactly one to the version on every one of several writes', manyUpdates],
   ['refuses a stale version and leaves the row alone', stale],
   ['refuses a version where there is no row', updateAbsent],
   ['never accepts a version of a deleted row on the recreated one', recreate],
