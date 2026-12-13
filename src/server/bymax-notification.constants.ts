@@ -42,3 +42,6 @@ export const BYMAX_NOTIFICATION_OBSERVER = Symbol('BYMAX_NOTIFICATION_OBSERVER')
  * still resolves to the host's own instance. Not part of the package's public API.
  */
 export const BYMAX_NOTIFICATION_AUDIT_SINK = Symbol('BYMAX_NOTIFICATION_AUDIT_SINK')
+
+/** Token for the registered `INotificationPreferenceStore`. */
+export const BYMAX_NOTIFICATION_PREFERENCE_STORE = Symbol('BYMAX_NOTIFICATION_PREFERENCE_STORE')

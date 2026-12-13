@@ -50,7 +50,10 @@ export const NOTIFICATION_ERROR_CODES = {
    * {@link EMAIL_INVALID_RECIPIENT}, which is about a malformed address rather
    * than a value that cannot scope anything.
    */
-  INVALID_SCOPE_IDENTIFIER: 'notification.invalid_scope_identifier'
+  INVALID_SCOPE_IDENTIFIER: 'notification.invalid_scope_identifier',
+  PREFERENCES_NOT_CONFIGURED: 'notification.preferences_not_configured',
+  PREFERENCE_STORE_UNAVAILABLE: 'notification.preference_store_unavailable',
+  INVALID_QUERY: 'notification.invalid_query'
 } as const
 
 /**

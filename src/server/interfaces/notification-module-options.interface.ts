@@ -13,6 +13,7 @@ import type { FactoryProvider, ModuleMetadata } from '@nestjs/common'
 import type { IEmailProvider } from './email-provider.interface'
 import type { IEmailTemplateRenderer } from './email-template-renderer.interface'
 import type { INotificationLogRepository } from './notification-log-repository.interface'
+import type { PreferencesOptions } from './notification-preferences.interface'
 import type { IOtpStorage } from './otp-storage.interface'
 import type { IPushProvider } from './push-provider.interface'
 import type { ISmsProvider } from './sms-provider.interface'
@@ -184,6 +185,8 @@ export interface BymaxNotificationModuleOptions {
   push?: PushChannelOptions
   /** Audit log — defaults to a no-op sink when absent. */
   audit?: AuditOptions
+  /** Per-user notification preferences. Omitted: `NotificationPreferencesService` refuses every call. */
+  preferences?: PreferencesOptions
 }
 
 /**

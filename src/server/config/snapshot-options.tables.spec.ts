@@ -23,12 +23,20 @@ import {
 describe('snapshot option key tables', () => {
   // The module option groups read by name; a dropped one is never read from the host.
   it('should list exactly the entries of MODULE_KEYS', () => {
-    expect(MODULE_KEYS).toStrictEqual(['global', 'email', 'otp', 'sms', 'push', 'audit'])
+    expect(MODULE_KEYS).toStrictEqual([
+      'global',
+      'email',
+      'otp',
+      'sms',
+      'push',
+      'audit',
+      'preferences'
+    ])
   })
 
   // The module group whose omission weakens the posture: a null is refused.
   it('should list exactly the entries of MODULE_WEAKER_WHEN_UNSET', () => {
-    expect(MODULE_WEAKER_WHEN_UNSET).toStrictEqual(['audit'])
+    expect(MODULE_WEAKER_WHEN_UNSET).toStrictEqual(['audit', 'preferences'])
   })
 
   // The default tag fields read by name.

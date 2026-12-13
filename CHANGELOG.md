@@ -11,6 +11,18 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Added
+
+- **Per-user notification preferences, reads.** A `preferences` module option declares the event
+  catalogue and a store; `NotificationPreferencesService` answers `describe()`, `get()`,
+  `isAllowed()` and `resolve()`. The send methods do not consult preferences.
+- `INotificationPreferenceStore` with `InMemoryNotificationPreferenceStore` and
+  `RedisNotificationPreferenceStore`, the `BYMAX_NOTIFICATION_PREFERENCE_STORE` token, the
+  `PreferenceChannel` type (also from `./shared`), and `notificationPreferenceStoreContract` in
+  `./testing`.
+- Error codes `notification.preferences_not_configured` (409),
+  `notification.preference_store_unavailable` (503) and `notification.invalid_query` (400).
+
 ## [1.6.0] - 2026-12-11
 
 ### Changed

@@ -1,0 +1,22 @@
+// Schema fragment for a relational `INotificationPreferenceStore`, one row per (tenant, user).
+//
+// `set` must be one atomic statement:
+//  - expectedVersion null  -> INSERT, answering false on a unique violation;
+//  - expectedVersion n     -> UPDATE ... SET version = n + 1 WHERE tenant_id = ? AND user_id = ?
+//                             AND version = n, answering whether one row changed.
+// A new row takes its creation time in microseconds from the database clock as its version, so a
+// version of a deleted row is never accepted by the one that replaces it.
+
+model NotificationPreference {
+  tenantId  String @map("tenant_id")
+  userId    String @map("user_id")
+  /// Only the channels that differ from the default, by event key.
+  overrides Json
+  /// Read it back as a number: values stay below 2^53.
+  version   BigInt
+  /// Epoch milliseconds.
+  updatedAt BigInt @map("updated_at")
+
+  @@id([tenantId, userId])
+  @@map("notification_preferences")
+}
