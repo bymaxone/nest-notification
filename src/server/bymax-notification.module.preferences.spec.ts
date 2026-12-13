@@ -12,6 +12,9 @@ import { NotificationException } from './errors/notification-exception'
 import type { BymaxNotificationModuleOptions } from './interfaces/notification-module-options.interface'
 import { InMemoryNotificationPreferenceStore } from './preferences/in-memory-preference.store'
 import { NotificationPreferencesService } from './preferences/notification-preferences.service'
+import { baseInput, makeProvider } from './services/__tests__/email-service.fixtures'
+import { EmailService } from './services/email.service'
+import { PushService } from './services/push.service'
 
 const events = [{ key: 'comment.created', channels: ['email' as const], defaults: {} }]
 const ASK = { tenantId: 't', userId: 'u', event: 'comment.created', channel: 'email' as const }
@@ -53,6 +56,39 @@ describe.each(FORMS)('preferences registration with %s', (_label, register) => {
     expect(moduleRef.get(BYMAX_NOTIFICATION_PREFERENCE_STORE)).toBeInstanceOf(
       InMemoryNotificationPreferenceStore
     )
+  })
+
+  it('refuses the email and the push a user switched off', async () => {
+    const mail = makeProvider()
+    const devices = jest.fn(async () => ({ results: [] }))
+    const moduleRef = await compile({
+      email: { provider: mail, defaultFrom: 'noreply@example.com' },
+      push: { provider: { ...push.provider, send: devices } },
+      preferences: {
+        store: InMemoryNotificationPreferenceStore,
+        events: [{ key: 'comment.created', channels: ['email', 'push'], defaults: {} }]
+      }
+    })
+    await moduleRef.get(NotificationPreferencesService).update({
+      tenantId: 't',
+      userId: 'u',
+      changes: [
+        { event: 'comment.created', channel: 'email', isEnabled: false },
+        { event: 'comment.created', channel: 'push', isEnabled: false }
+      ]
+    })
+    const preference = { userId: 'u', event: 'comment.created' }
+
+    await expect(
+      moduleRef.get(EmailService).send({ ...baseInput, tenantId: 't', preference })
+    ).resolves.toStrictEqual({ messageId: '', isSkipped: true })
+    await expect(
+      moduleRef
+        .get(PushService)
+        .send({ tenantId: 't', tokens: 'device', title: 'T', body: 'B', preference })
+    ).resolves.toStrictEqual({ results: [], isSkipped: true })
+    expect(mail.send).not.toHaveBeenCalled()
+    expect(devices).not.toHaveBeenCalled()
   })
 
   it('registers a service that refuses without the option', async () => {

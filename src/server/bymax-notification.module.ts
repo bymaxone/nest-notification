@@ -216,14 +216,18 @@ export class BymaxNotificationModule {
           provider: IEmailProvider | null,
           renderer: IEmailTemplateRenderer,
           auditLog: INotificationLogRepository,
+          preferences: NotificationPreferencesService,
           observer?: INotificationObserver
         ): EmailService | undefined =>
-          provider ? new EmailService(options, provider, renderer, auditLog, observer) : undefined,
+          provider
+            ? new EmailService(options, provider, renderer, auditLog, observer, preferences)
+            : undefined,
         inject: [
           BYMAX_NOTIFICATION_OPTIONS,
           BYMAX_NOTIFICATION_EMAIL_PROVIDER,
           BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
           BYMAX_NOTIFICATION_AUDIT_SINK,
+          NotificationPreferencesService,
           { token: BYMAX_NOTIFICATION_OBSERVER, optional: true }
         ]
       },
@@ -401,13 +405,15 @@ function pushServiceProvider(): FactoryProvider {
       options: ResolvedNotificationOptions,
       provider: IPushProvider | null,
       auditLog: INotificationLogRepository,
+      preferences: NotificationPreferencesService,
       observer?: INotificationObserver
     ): PushService | undefined =>
-      provider ? new PushService(options, provider, auditLog, observer) : undefined,
+      provider ? new PushService(options, provider, auditLog, observer, preferences) : undefined,
     inject: [
       BYMAX_NOTIFICATION_OPTIONS,
       BYMAX_NOTIFICATION_PUSH_PROVIDER,
       BYMAX_NOTIFICATION_AUDIT_SINK,
+      NotificationPreferencesService,
       { token: BYMAX_NOTIFICATION_OBSERVER, optional: true }
     ]
   }

@@ -245,10 +245,12 @@ export class EmailService {
     assertBodyParts(input.html, input.text)
     this.guardAttachmentSize(input.attachments, email.maxAttachmentBytes)
     this.guardRecipientCount(input, email.maxRecipients)
-    const refused = await own(this.skipped(input, progress), 'EmailService')
-    if (refused) {
-      assertStandardRealmRoot('EmailService')
-      return refused
+    if (input.preference !== undefined) {
+      const refused = await own(this.skipped(input, input.preference, progress), 'EmailService')
+      if (refused) {
+        assertStandardRealmRoot('EmailService')
+        return refused
+      }
     }
     const sendOptions = this.buildSendOptions(input, email)
     const recipient = this.maskRecipients(input.to)
@@ -277,17 +279,15 @@ export class EmailService {
    */
   private async skipped(
     input: EmailSendInput | EmailSendTemplateInput,
+    preference: unknown,
     progress: SendProgress
   ): Promise<EmailDeliveryResult | undefined> {
-    if (input.preference === undefined) {
-      return undefined
-    }
     const refused = await own(
       refusalOf({
         service: this.preferences,
         options: this.options,
         logger: this.logger,
-        preference: input.preference,
+        preference,
         tenantId: input.tenantId,
         channel: 'email',
         owner: 'EmailService'
@@ -435,7 +435,7 @@ export class EmailService {
     // A refused send renders nothing, and is refused for the same input a send is.
     if (input.preference !== undefined) {
       this.requireEmailOptions()
-      const refused = await own(this.skipped(input, progress), 'EmailService')
+      const refused = await own(this.skipped(input, input.preference, progress), 'EmailService')
       if (refused) {
         assertStandardRealmRoot('EmailService')
         return refused

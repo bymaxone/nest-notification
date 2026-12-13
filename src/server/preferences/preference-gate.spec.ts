@@ -277,6 +277,15 @@ describe('a send its preference allows', () => {
 })
 
 describe('a send without preference', () => {
+  it('calls the email provider before send() returns', async () => {
+    const { email, provider } = await setup()
+
+    const pending = email.send(baseInput)
+
+    expect(provider.send).toHaveBeenCalledTimes(1)
+    await pending
+  })
+
   it('asks nothing, whatever the store holds, and answers what it did before', async () => {
     const { email, push, store, provider, devices, entries, observer } = await setup()
     const get = down(store)
@@ -426,6 +435,8 @@ describe('NotificationAuditInterceptor on a refused send', () => {
     ['email', { messageId: '', isSkipped: true }, 'skipped'],
     ['email', { channel: 'email', messageId: 'm' }, 'sent'],
     ['otp', { channel: 'otp', result: undefined }, 'sent'],
+    ['email', { messageId: 'm', isSkipped: false }, 'sent'],
+    ['push', { channel: 'push', result: { results: [], isSkipped: false } }, 'sent'],
     ['email', undefined, 'sent'],
     [
       'email',

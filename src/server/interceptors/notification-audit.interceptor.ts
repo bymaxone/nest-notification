@@ -84,7 +84,9 @@ function isSkippedSend(value: unknown): boolean {
   try {
     const whole = Object(value) as object
     const inner = Object(Reflect.get(whole, 'result') ?? whole) as object
-    return [whole, inner].some((each) => Object.hasOwn(each, 'isSkipped'))
+    return [whole, inner].some(
+      (each) => Object.hasOwn(each, 'isSkipped') && Reflect.get(each, 'isSkipped') === true
+    )
   } catch {
     return false
   }
