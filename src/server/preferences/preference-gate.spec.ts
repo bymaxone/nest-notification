@@ -65,6 +65,18 @@ interface Setup {
   swallowErrors?: boolean
 }
 
+/** One user who switched both channels of the event off. */
+async function switchOff(preferences: NotificationPreferencesService | undefined): Promise<void> {
+  await preferences?.update({
+    tenantId: 'tenant_a',
+    userId: 'u1',
+    changes: [
+      { event: 'comment.created', channel: 'email', isEnabled: false },
+      { event: 'comment.created', channel: 'push', isEnabled: false }
+    ]
+  })
+}
+
 async function setup(options: Setup = {}) {
   const store = new InMemoryNotificationPreferenceStore()
   const audit = makeAudit()
@@ -80,15 +92,7 @@ async function setup(options: Setup = {}) {
     options.isConfigured === false
       ? undefined
       : new NotificationPreferencesService(preferenceOptions, audit, store)
-  // One user who switched both channels of the event off.
-  await preferences?.update({
-    tenantId: 'tenant_a',
-    userId: 'u1',
-    changes: [
-      { event: 'comment.created', channel: 'email', isEnabled: false },
-      { event: 'comment.created', channel: 'push', isEnabled: false }
-    ]
-  })
+  await switchOff(preferences)
   audit.create.mockClear()
   const base = makeOptions(
     {},
