@@ -12,7 +12,7 @@
  * `EMAIL_SEND_FAILED`. OTP codes ride inside the body, never in audit metadata.
  */
 
-import { HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common'
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 
 import {
   BYMAX_NOTIFICATION_EMAIL_PROVIDER,
@@ -22,7 +22,6 @@ import {
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER
 } from '../bymax-notification.constants'
 import type { ResolvedNotificationOptions } from '../config/resolved-options'
-import { CANONICAL_EMAIL_TEMPLATES } from '../constants/canonical-templates'
 import { NotificationException } from '../errors/notification-exception'
 import type { EmailSendOptions, IEmailProvider } from '../interfaces/email-provider.interface'
 import type { IEmailTemplateRenderer } from '../interfaces/email-template-renderer.interface'
@@ -34,14 +33,7 @@ import type { INotificationObserver } from '../interfaces/notification-observer.
 import { accepted, auditAfterAcceptance } from '../utils/accepted-answer'
 import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
-import { isUnavailableProviderError } from '../utils/availability'
-import type { DeliveryStatus } from '../utils/delivery-status'
-import {
-  extractDeliveryStatus,
-  isBasicStatus,
-  isEnhancedStatus,
-  withoutDeclaredValues
-} from '../utils/delivery-status'
+import { extractDeliveryStatus, withoutDeclaredValues } from '../utils/delivery-status'
 import { assertBodyParts } from '../utils/email-body'
 import { attachmentBytes, readSendInput } from '../utils/email-send-input'
 import { readHostName } from '../utils/host-name'
@@ -52,157 +44,20 @@ import { rethrowRefusal } from '../utils/provider-refusal'
 import { nullProto } from '../utils/read-options'
 import { checkedAwait, own, ownChecked } from '../utils/realm-root'
 import { countRecipients } from '../utils/recipient-list'
-import {
-  collectEchoedExcerpts,
-  collectErrorChainMessages,
-  inspectErrorChain,
-  readRedactedMessage,
-  scrubValuesFromErrorChain
-} from '../utils/redact'
+import { collectErrorChainMessages, inspectErrorChain, readRedactedMessage } from '../utils/redact'
 import { assertIdentifies } from '../utils/tenant-scope'
+import {
+  gatherRedactionValues,
+  readAttachedStatus,
+  unavailableStatus,
+  WITHHELD_PROVIDER_TEXT
+} from './email-failure'
+import type { EmailSendInput, EmailSendTemplateInput, EmailTag } from './email-inputs'
 import { SEND_KEYS, TEMPLATE_KEYS } from './email-send-keys'
+import { findTemplateLocale, renderTemplate, resolveTemplateLocale } from './email-template'
 import { templateSendInput } from './email-template-input'
 
-/** Locale used as the fallback when the requested locale has no template. */
-const FALLBACK_LOCALE = 'en'
-
-/** What to tell a host whose OTP email has no template: the OTP default is the one it never names. */
-const OTP_TEMPLATE_REMEDY =
-  "register an 'otp_code' template (for example 'otp_code::en') in your template renderer, such as " +
-  'DefaultTemplateRenderer; the OTP email can use another template through the emailTemplate ' +
-  'option of generate()'
-
-/**
- * Stands in for the provider's own message when the caller set
- * `publishProviderText: false`. A fixed label, so the audit entry records THAT
- * delivery failed without recording anything the provider wrote.
- */
-const WITHHELD_PROVIDER_TEXT = '[provider text withheld]'
-
-/** An email tag pair. */
-type EmailTag = { name: string; value: string }
-
-/** Input for {@link EmailService.send} — the caller supplies the rendered body. */
-export interface EmailSendInput {
-  tenantId: string
-  to: string | string[]
-  subject: string
-  html: string
-  text?: string
-  from?: string
-  fromName?: string
-  replyTo?: string
-  cc?: string | string[]
-  bcc?: string | string[]
-  tags?: ReadonlyArray<EmailTag>
-  attachments?: EmailSendOptions['attachments']
-  /** Associated user id, recorded in the audit entry. */
-  userId?: string
-  /**
-   * Secret values (e.g. an OTP code the body carries) redacted from the audit
-   * entry's `errorMessage` when a provider failure echoes them back.
-   *
-   * Precision where text is published on purpose — NOT a barrier. Matching is
-   * literal, so the same bytes in another transfer encoding are missed; set
-   * {@link EmailSendInput.publishProviderText} to `false` when the body must
-   * not surface at all.
-   */
-  auditRedactValues?: readonly string[]
-  /**
-   * Whether a delivery failure may surface the text the PROVIDER authored —
-   * its message, its stack, and the `cause` chain built from them. Defaults to
-   * `true`, which keeps full diagnosability for ordinary mail.
-   *
-   * Set it to `false` for a message whose body carries a credential. A relay
-   * that quotes the rejected content puts the body into its error, and a
-   * declared value cannot be relied on to remove it: redaction predicts shapes,
-   * and a body quoted in base64 matches nothing. With this `false` the failure
-   * carries no provider-authored byte — no `cause`, and no message in the audit
-   * entry — only the SMTP reply codes a fixed grammar can express, which are
-   * the same whatever the body held.
-   */
-  publishProviderText?: boolean
-}
-
-/** Input for {@link EmailService.sendTemplate} — the renderer produces the body. */
-export interface EmailSendTemplateInput {
-  tenantId: string
-  to: string | string[]
-  template: string
-  data: Record<string, unknown>
-  locale?: string
-  from?: string
-  fromName?: string
-  replyTo?: string
-  tags?: ReadonlyArray<EmailTag>
-  userId?: string
-  /**
-   * Secret values (e.g. an OTP code inside `data`) redacted from the audit
-   * entry's `errorMessage` when a provider failure echoes them back.
-   */
-  auditRedactValues?: readonly string[]
-  /**
-   * Whether a delivery failure may surface provider-authored text. Forwarded
-   * verbatim to {@link EmailService.send} — see
-   * {@link EmailSendInput.publishProviderText}, which documents why a declared
-   * value cannot substitute for it.
-   */
-  publishProviderText?: boolean
-}
-
-/**
- * Reads reply codes a provider attached to the error it threw, when it has
- * already applied the grammar itself.
- *
- * A provider that withholds its own text cannot leave the codes in the message
- * for this service to parse back out — the message is a fixed label by then —
- * so it attaches them instead. Reading is guarded: the value is consumer code.
- *
- * @param error - The failure the provider threw.
- * @returns The attached codes, or `undefined` when the provider attached none.
- */
-function readAttachedStatus(error: unknown): DeliveryStatus | undefined {
-  // No `instanceof` guard: reading a property off a primitive yields undefined
-  // rather than throwing, and the only failure mode left — a hostile getter or
-  // proxy trap — is what the catch is for. A guard here would be a branch no
-  // input can distinguish.
-  try {
-    const carrier = error as { deliveryStatus?: unknown; deliveryEnhancedStatus?: unknown }
-    // Each property is read EXACTLY ONCE and then validated from the snapshot.
-    // A stateful getter would otherwise return a well-formed code to the checks
-    // and arbitrary provider text to the assignment — validating a value that
-    // never reaches the audit entry.
-    const rawStatus: unknown = carrier.deliveryStatus
-    const rawEnhanced: unknown = carrier.deliveryEnhancedStatus
-    // Validated against the SAME grammar the extractor applies, not merely
-    // type-checked: these values come from provider code, and a provider that
-    // attached the quoted body as a "status" would otherwise have it published
-    // by the one path whose promise is that only the grammar gets out.
-    const status = typeof rawStatus === 'number' && isBasicStatus(rawStatus) ? rawStatus : undefined
-    const enhanced =
-      typeof rawEnhanced === 'string' && isEnhancedStatus(rawEnhanced) ? rawEnhanced : undefined
-    if (status === undefined && enhanced === undefined) {
-      return undefined
-    }
-    return {
-      ...(status !== undefined ? { status } : {}),
-      ...(enhanced !== undefined ? { enhanced } : {})
-    }
-  } catch {
-    // A hostile getter contributes nothing; the message grammar still applies.
-    return undefined
-  }
-}
-
-/**
- * The status override of a failed send: 503 when the provider could not be reached, timed out or
- * answered with a transient reply, nothing (the catalog's 502) when it answered and refused. A
- * caller told 503 may try again later. The rule is the service's, so a provider of the host's own
- * that throws the error its client gave it, a reply number and nothing else, is classified too.
- */
-function unavailableStatus(error: unknown): { status?: HttpStatus } {
-  return isUnavailableProviderError(error) ? { status: HttpStatus.SERVICE_UNAVAILABLE } : {}
-}
+export type { EmailSendInput, EmailSendTemplateInput } from './email-inputs'
 
 /** Nanoseconds in a second, to turn a high-resolution timer into the seconds a metric holds. */
 const NANOSECONDS_PER_SECOND = 1_000_000_000
@@ -442,11 +297,7 @@ export class EmailService {
       await own(this.failWithoutProviderText(error, input, recipient), 'EmailService')
     }
     // Declared secrets plus detected body echoes: a relay that quotes the rejected content back.
-    const secretValues = this.gatherRedactionValues(
-      chain.parts,
-      input.auditRedactValues,
-      sendOptions
-    )
+    const secretValues = gatherRedactionValues(chain.parts, input.auditRedactValues, sendOptions)
     // Read once, like the text: the audit row, the error and the cause all carry these.
     const providerName = providerNameOf(this.provider)
     const text = this.auditText(error, secretValues)
@@ -511,11 +362,11 @@ export class EmailService {
     }
     const requestedLocale = input.locale ?? this.options.global.defaultLocale
     const locale = await own(
-      this.resolveTemplateLocale(input.template, requestedLocale),
+      resolveTemplateLocale(this.renderer, input.template, requestedLocale),
       'EmailService'
     )
     const rendered = await own(
-      this.renderTemplate(input.template, input.data, locale, input.auditRedactValues),
+      renderTemplate(this.renderer, input.template, input.data, locale, input.auditRedactValues),
       'EmailService'
     )
     const tags: EmailTag[] = [...(input.tags ?? []), { name: 'template', value: input.template }]
@@ -623,22 +474,6 @@ export class EmailService {
   }
 
   /**
-   * Picks the locale that has a template: the requested one, else `en`. Answers `undefined` when
-   * neither has it. The one probe behind both a send and the startup check, so the two cannot
-   * disagree.
-   * @internal
-   */
-  private async findTemplateLocale(template: string, locale: string): Promise<string | undefined> {
-    if (await checkedAwait(this.renderer.hasTemplate(template, locale), 'EmailService')) {
-      return locale
-    }
-    if (await checkedAwait(this.renderer.hasTemplate(template, FALLBACK_LOCALE), 'EmailService')) {
-      return FALLBACK_LOCALE
-    }
-    return undefined
-  }
-
-  /**
    * Whether a send of `template` for `locale` would find it: the requested locale, else `en`,
    * probed in that order exactly as {@link EmailService.sendTemplate} does.
    *
@@ -648,43 +483,9 @@ export class EmailService {
    * @internal
    */
   async resolvesTemplate(template: string, locale: string): Promise<boolean> {
-    return (await own(this.findTemplateLocale(template, locale), 'EmailService')) !== undefined
-  }
-
-  /** Picks the locale that has a template, falling back to `en`, else throws `TEMPLATE_NOT_FOUND`. */
-  private async resolveTemplateLocale(template: string, locale: string): Promise<string> {
-    const found = await own(this.findTemplateLocale(template, locale), 'EmailService')
-    if (found !== undefined) {
-      return found
-    }
-    throw new NotificationException(
-      'TEMPLATE_NOT_FOUND',
-      template === CANONICAL_EMAIL_TEMPLATES.OTP_CODE
-        ? { template, locale, remedy: OTP_TEMPLATE_REMEDY }
-        : { template, locale }
+    return (
+      (await own(findTemplateLocale(this.renderer, template, locale), 'EmailService')) !== undefined
     )
-  }
-
-  /** Renders the template, mapping a renderer failure to `TEMPLATE_RENDER_FAILED`. */
-  private async renderTemplate(
-    template: string,
-    data: Record<string, unknown>,
-    locale: string,
-    redactValues?: readonly string[]
-  ): Promise<{ subject: string; html: string; text?: string }> {
-    try {
-      return await checkedAwait(this.renderer.render(template, data, locale), 'EmailService')
-    } catch (error) {
-      // A renderer error can echo the template data (which carries the
-      // caller's secrets); declared values are scrubbed from the cause.
-      throw new NotificationException(
-        'TEMPLATE_RENDER_FAILED',
-        { template },
-        {
-          cause: redactValues ? scrubValuesFromErrorChain(error, redactValues) : error
-        }
-      )
-    }
   }
 
   /** Builds an audit entry with the recipient already masked. */
@@ -769,32 +570,5 @@ export class EmailService {
       { providerName, ...status },
       unavailableStatus(error)
     )
-  }
-
-  /**
-   * Assembles every value to scrub from a provider failure: the caller's
-   * declared secrets plus any excerpt of the rendered body the error is
-   * ECHOING — a policy/DLP relay that quotes the rejected content puts the
-   * body (and any secret inside it) into the error without the caller having
-   * declared anything. Echo detection starts from the collected excerpts so
-   * that with nothing declared and nothing echoed the list is verifiably
-   * empty and the text is only masked.
-   */
-  private gatherRedactionValues(
-    parts: readonly string[],
-    declared: readonly string[] | undefined,
-    sendOptions: EmailSendOptions
-  ): readonly string[] {
-    // The WHOLE bounded window of the chain is inspected — message and stack at every `cause` link —
-    // because a wrapper with a generic outer message can carry the echo only in a nested cause, and
-    // discovery reading the top level alone would choose the raw-cause path with that plaintext
-    // aboard. Each field on its own: what is found is removed from each field separately, so a piece
-    // that spans two fields must be a substring of the field it came from.
-    // Array literals, not `push(...list)`: spreading a list into a call overflows the stack.
-    return [
-      ...collectEchoedExcerpts(parts, sendOptions.html),
-      ...collectEchoedExcerpts(parts, sendOptions.text),
-      ...(declared ?? [])
-    ]
   }
 }

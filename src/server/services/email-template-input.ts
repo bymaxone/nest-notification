@@ -4,10 +4,7 @@
  */
 
 import { nullProto, readTyped } from '../utils/read-options'
-import type { EmailSendInput, EmailSendTemplateInput } from './email.service'
-
-/** A tag of a message. */
-type EmailTag = { name: string; value: string }
+import type { EmailSendInput, EmailSendTemplateInput, EmailTag } from './email-inputs'
 
 /**
  * The send input a template send hands to the send itself. Each optional field is carried only when
