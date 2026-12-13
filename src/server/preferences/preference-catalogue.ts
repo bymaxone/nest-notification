@@ -96,7 +96,7 @@ function readEvent(raw: NotificationEventDefinition): NotificationEventDefinitio
  */
 export function readPreferencesOptions(preferences: PreferencesOptions): PreferencesOptions {
   const read = readOptionKeys(preferences, PREFERENCES_KEYS)
-  if (typeof read === 'object' && read !== null && Array.isArray(read.events)) {
+  if (Array.isArray(read?.events)) {
     read.events = Array.from(read.events, readEvent)
   }
   return read

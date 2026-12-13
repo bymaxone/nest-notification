@@ -79,8 +79,9 @@ export function rowOf(
 }
 
 /**
- * Whether one `(event, channel)` is on for the user: a locked pair always, a channel the event does
- * not list never, otherwise what the row says over the default.
+ * Whether one `(event, channel)` is on for the user: what the row says over the default. A locked
+ * pair is always on and an unlisted one never, because {@link rowOf} copies no choice for either and
+ * their defaults are fixed by the catalogue.
  *
  * @param event - The event of the catalogue.
  * @param channel - The channel asked about.
@@ -92,12 +93,5 @@ export function isEnabled(
   channel: PreferenceChannel,
   row: PreferenceRow | undefined
 ): boolean {
-  const { isAvailable, isLocked, defaultValue } = cellFor(event, channel)
-  if (isLocked) {
-    return true
-  }
-  if (!isAvailable) {
-    return false
-  }
-  return row?.choices.get(event.key)?.get(channel) ?? defaultValue
+  return row?.choices.get(event.key)?.get(channel) ?? cellFor(event, channel).defaultValue
 }

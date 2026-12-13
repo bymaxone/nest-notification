@@ -33,6 +33,9 @@ export interface PreferenceStoreContractCase {
 export type PreferenceStoreFactory = () =>
   INotificationPreferenceStore | Promise<INotificationPreferenceStore>
 
+// Read from the global once, when the module loads.
+const stringify = JSON.stringify
+
 /** Concurrency of the compare-and-set cases: enough to lose a race that exists. */
 const RACERS = 25
 
@@ -62,7 +65,7 @@ function check(condition: boolean, message: string): void {
 }
 
 /**
- * One line per cell, sorted, then the time: two rows that hold the same print the same, whatever
+ * One entry per cell, sorted, then the time: two rows that hold the same print the same, whatever
  * the order of their keys and whichever prototype their objects have.
  */
 function printed({ overrides, updatedAt }: PreferencesWrite): string {
@@ -71,7 +74,7 @@ function printed({ overrides, updatedAt }: PreferencesWrite): string {
       ([channel, value]) => `${key} ${channel} ${typeof value} ${String(value)}`
     )
   )
-  return [...lines.sort(), String(updatedAt)].join('\n')
+  return stringify([lines.sort(), updatedAt])
 }
 
 /** Reads the row and fails unless there is one. */
@@ -184,8 +187,8 @@ const isolation: Body = async (store, scope) => {
   check((await store.get(otherTenantId, userId)) === null, 'another tenant read the row')
   check((await store.get(tenantId, otherUserId)) === null, 'another user read the row')
   const untouched = async (after: string): Promise<void> => {
-    const value = await row(store, tenantId, userId)
-    check(value.version === version && printed(value) === printed(FIRST), after)
+    const value = await store.get(tenantId, userId)
+    check(value !== null && value.version === version && printed(value) === printed(FIRST), after)
   }
   const neighbours = [
     ['tenant', otherTenantId, userId],

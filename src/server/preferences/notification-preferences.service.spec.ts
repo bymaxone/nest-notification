@@ -262,6 +262,16 @@ describe('NotificationPreferencesService parameters', () => {
     expect(JSON.stringify(error?.getResponse())).toContain('notification.invalid_scope_identifier')
     expect(JSON.stringify(error?.getResponse())).toContain(label)
   })
+
+  it('names itself as the boundary that refused the scope', async () => {
+    await expect(codeOf(build().get({ tenantId: ' ', userId: 'u1' }))).resolves.toEqual(
+      body('notification.invalid_scope_identifier', {
+        boundary: 'NotificationPreferencesService',
+        parameter: 'tenantId',
+        reason: 'empty or whitespace-only'
+      })
+    )
+  })
 })
 
 describe('NotificationPreferencesService store failures', () => {
@@ -337,7 +347,29 @@ describe('NotificationPreferencesService store failures', () => {
     ['an event as a Map', { version: 1, overrides: { 'comment.created': new Map() } }],
     ['an event as a date', { version: 1, overrides: { 'comment.created': new Date(0) } }]
   ])('refuses a row with %s rather than answering a default', async (_label, answer) => {
-    await expect(codeOf(build(answering(answer)).isAllowed(ask))).resolves.toEqual(unavailable)
+    const error = await build(answering(answer))
+      .isAllowed(ask)
+      .then(
+        () => null,
+        (reason: NotificationException) => reason
+      )
+
+    expect(error?.getResponse()).toEqual(unavailable)
+    expect((error?.cause as Error).message).toBe(
+      'The preference store answered something that is not a row'
+    )
+  })
+
+  it.each([
+    ['a locked channel', 'security.alert', { email: 'kept' }],
+    ['a channel the event does not list', 'comment.created', { push: 'kept' }]
+  ])('does not read what a row holds for %s', async (_label, event, cells) => {
+    const store = answering({ version: 1, overrides: { [event]: cells }, updatedAt: 1 })
+
+    await expect(build(store).isAllowed({ ...SCOPE, event, channel: 'in_app' })).resolves.toEqual(
+      expect.any(Boolean)
+    )
+    await expect(build(store).get(SCOPE)).resolves.toMatchObject({ version: 1 })
   })
 
   const lazy = (name: string, holder: object): object =>

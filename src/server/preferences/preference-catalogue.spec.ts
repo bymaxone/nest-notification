@@ -44,7 +44,9 @@ describe('options.preferences validation', () => {
     ['an empty catalogue', { store, events: [] }, 'events must hold 1 to 200'],
     ['201 events', { store, events: Array.from({ length: 201 }, () => event) }, '1 to 200'],
     ['a repeated key', { store, events: [event, event] }, 'two events with one key'],
-    ['a null event', { store, events: [null] }, 'events[0]']
+    ['a null event', { store, events: [null] }, 'events[0]'],
+    ['a textual event', { store, events: ['a.b'] }, 'events[0] must be an object'],
+    ['textual events', { store, events: 'a.b' }, 'events must hold 1 to 200']
   ])('refuses %s', (_label, preferences, message) => {
     expect(() => check(preferences)).toThrow(message)
   })
@@ -70,6 +72,39 @@ describe('options.preferences validation', () => {
     ['a locked channel off', { locked: ['email'], defaults: { email: false } }, 'locked channel']
   ])('refuses %s', (_label, patch, message) => {
     expect(() => withEvent(patch)).toThrow(message)
+  })
+
+  const at = '[BymaxNotificationModule] options.preferences.events[0]'
+
+  it.each([
+    ['an unknown channel', { channels: ['sms'] }, '.channels may only hold: email, push, in_app'],
+    [
+      'an unlisted default',
+      { defaults: { push: false } },
+      '.defaults names a channel the event does not list'
+    ],
+    ['a textual default', { defaults: { email: 'no' } }, '.defaults.email must be a boolean'],
+    [
+      'a locked default off',
+      { locked: ['email'], defaults: { email: false } },
+      '.defaults.email is off on a locked channel'
+    ]
+  ])('names the path of %s', (_label, patch, problem) => {
+    expect(() => withEvent(patch)).toThrow(`${at}${problem}`)
+  })
+
+  it('copies the locked list and the defaults of an event', () => {
+    const locked = ['email']
+    const defaults = { email: true }
+    const read = snapshotOptions({
+      preferences: { store, events: [{ ...event, locked, defaults }] as never }
+    })
+
+    locked.push('push')
+    defaults.email = false
+
+    expect(read.preferences?.events[0]?.locked).toEqual(['email'])
+    expect(read.preferences?.events[0]?.defaults).toEqual({ email: true })
   })
 
   it('reads a default given as a getter, so it is not taken as absent', () => {

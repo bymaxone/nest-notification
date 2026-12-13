@@ -5,6 +5,7 @@
  */
 
 import { notificationPreferenceStoreContract } from '../../testing/preference-store-contract'
+import type { NotificationException } from '../errors/notification-exception'
 import { RedisDouble } from './__tests__/preference-redis.double'
 import { InMemoryNotificationPreferenceStore } from './in-memory-preference.store'
 import { RedisNotificationPreferenceStore } from './redis-preference.store'
@@ -13,6 +14,25 @@ const VALUE = { overrides: { 'order.shipped': { email: false } }, updatedAt: 1 }
 
 afterEach(() => {
   jest.useRealTimers()
+})
+
+describe.each([
+  ['InMemoryNotificationPreferenceStore', () => new InMemoryNotificationPreferenceStore()],
+  [
+    'RedisNotificationPreferenceStore',
+    () => new RedisNotificationPreferenceStore({ redisClient: new RedisDouble() })
+  ]
+])('%s scope refusal', (boundary, make) => {
+  it('names itself and the parameter that identifies nobody', async () => {
+    const refusal = await make()
+      .get('t', ' ')
+      .then(
+        () => null,
+        (reason: NotificationException) => reason.getResponse()
+      )
+
+    expect(refusal).toMatchObject({ error: { details: { boundary, parameter: 'userId' } } })
+  })
 })
 
 describe('InMemoryNotificationPreferenceStore', () => {
@@ -66,6 +86,15 @@ describe('RedisNotificationPreferenceStore', () => {
     const [key] = [...redis.keys()]
     expect(key).toMatch(/^app:preferences:[0-9a-f]{64}$/)
     expect(store.name).toBe('redis')
+  })
+
+  // The double ignores the text of the write, so what reaches `eval` is pinned here.
+  it('hands the compare-and-set script to eval', async () => {
+    const redis = new RedisDouble()
+    const spy = jest.spyOn(redis, 'eval')
+    await new RedisNotificationPreferenceStore({ redisClient: redis }).set('t', 'u', VALUE, null)
+
+    expect(spy.mock.calls[0]?.[0]).toContain("redis.call('HSET', KEYS[1]")
   })
 
   it('uses the notification namespace by default', async () => {
