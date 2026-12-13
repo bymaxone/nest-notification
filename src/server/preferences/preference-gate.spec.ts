@@ -10,6 +10,7 @@ import { firstValueFrom, of } from 'rxjs'
 
 import { resolveOptions, type ResolvedNotificationOptions } from '../config/resolved-options'
 import { NotificationAuditInterceptor } from '../interceptors/notification-audit.interceptor'
+import type { NotificationException } from '../errors/notification-exception'
 import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
 import type { INotificationObserver } from '../interfaces/notification-observer.interface'
 import type { INotificationPreferenceStore } from '../interfaces/notification-preference-store.interface'
@@ -31,6 +32,7 @@ import { NotificationService } from '../services/notification.service'
 import { PushService } from '../services/push.service'
 
 import { InMemoryNotificationPreferenceStore } from './in-memory-preference.store'
+import * as gate from './preference-gate'
 import { NotificationPreferencesService } from './notification-preferences.service'
 
 const EVENTS: NotificationEventDefinition[] = [
@@ -421,7 +423,10 @@ describe('a preference on a module without the preferences option', () => {
     expect(devices.send).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ event: 'NOTIFICATION_PREFERENCES_NOT_CONFIGURED' })
+      expect.objectContaining({
+        event: 'NOTIFICATION_PREFERENCES_NOT_CONFIGURED',
+        message: expect.stringContaining('[BYMAX_NOTIFICATION_PREFERENCES_NOT_CONFIGURED]')
+      })
     )
   })
 })
@@ -464,5 +469,127 @@ describe('NotificationAuditInterceptor on a refused send', () => {
     ]
   ])('records %s %j as %s', async (channel, value, verb) => {
     await expect(run(channel, value)).resolves.toBe(verb)
+  })
+})
+
+/** A promise the library cannot pin, so it names the boundary that asked. */
+const unpinnable = (): Promise<undefined> => Object.freeze(Promise.resolve(undefined))
+
+const plant = (): boolean => Reflect.set(Object.prototype, 'planted', true)
+
+const boundaryOf = (pending: Promise<unknown>): Promise<unknown> =>
+  pending.then(
+    () => 'resolved',
+    (error: NotificationException) =>
+      (error.getResponse() as { error: { details?: { boundary?: string } } }).error.details
+        ?.boundary
+  )
+
+describe('a refused send names the service that refused it', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Object.prototype, 'planted')
+    Reflect.deleteProperty(Object.prototype, 'then')
+    jest.restoreAllMocks()
+  })
+
+  it('says the preference is the field a send cannot use', async () => {
+    const { email } = await setup()
+
+    const error = await email.send({ ...baseInput, preference: 'u1' as never }).then(
+      () => null,
+      (reason: NotificationException) => reason.getResponse()
+    )
+
+    expect(error).toMatchObject({ error: { details: { field: 'preference' } } })
+  })
+
+  it.each([
+    ['the check', 'skipped', unpinnable],
+    ['the audit write', 'audit', unpinnable],
+    ['a realm changed by the audit write', 'audit', async (): Promise<void> => void plant()],
+    [
+      'a realm changed by the check',
+      'skipped',
+      async (): Promise<object> => {
+        // After the caller has its promise: a change made before would be refused there.
+        await null
+        plant()
+        return { messageId: '', isSkipped: true }
+      }
+    ]
+  ])('names EmailService when %s cannot be trusted', async (_name, method, stub) => {
+    for (const send of ['send', 'sendTemplate'] as const) {
+      const { email } = await setup()
+      Reflect.set(email, method, stub)
+
+      const boundary = boundaryOf(
+        send === 'send'
+          ? email.send({ ...baseInput, preference: PREFERENCE })
+          : email.sendTemplate({ ...template, preference: PREFERENCE })
+      )
+
+      await expect(boundary).resolves.toBe('EmailService')
+      Reflect.deleteProperty(Object.prototype, 'planted')
+    }
+  })
+
+  it('names EmailService when the answer of the preference cannot be pinned', async () => {
+    const { email, preferences } = await setup()
+    jest.spyOn(preferences!, 'isAllowed').mockReturnValue(unpinnable() as never)
+
+    await expect(boundaryOf(email.send({ ...baseInput, preference: PREFERENCE }))).resolves.toBe(
+      'EmailService'
+    )
+  })
+
+  it('names EmailService when the gate itself cannot be pinned', async () => {
+    const { email } = await setup()
+    jest.spyOn(gate, 'refusalOf').mockReturnValue(unpinnable())
+
+    await expect(boundaryOf(email.send({ ...baseInput, preference: PREFERENCE }))).resolves.toBe(
+      'EmailService'
+    )
+  })
+
+  it('refuses a push whose realm changed during the check, before its answer is resolved', async () => {
+    const { push } = await setup()
+    // The answer changes the realm the first time it is resolved and puts it back the second: only
+    // a check made between the two sees the change.
+    let reads = 0
+    const answer = Object.defineProperty({ results: [], isSkipped: true }, 'then', {
+      get: () => {
+        reads += 1
+        if (reads === 1) plant()
+        else Reflect.deleteProperty(Object.prototype, 'planted')
+        return undefined
+      }
+    })
+    Reflect.set(push, 'skipped', async () => {
+      await null
+      return answer
+    })
+
+    await expect(boundaryOf(push.send({ ...PUSH, preference: PREFERENCE }))).resolves.toBe(
+      'PushService'
+    )
+  })
+
+  it('refuses a push before its answer is resolved on a realm the audit write changed', async () => {
+    const { push } = await setup()
+    // The accessor removes itself on its first read: only a check made before the answer is
+    // resolved still sees it.
+    Reflect.set(push, 'audit', async () => {
+      Object.defineProperty(Object.prototype, 'then', {
+        configurable: true,
+        get: () => {
+          Reflect.deleteProperty(Object.prototype, 'then')
+          return undefined
+        }
+      })
+    })
+
+    await expect(boundaryOf(push.send({ ...PUSH, preference: PREFERENCE }))).resolves.toBe(
+      'PushService'
+    )
   })
 })

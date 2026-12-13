@@ -4,6 +4,8 @@
  * @layer test
  */
 
+import { Logger } from '@nestjs/common'
+
 import { NotificationException } from '../errors/notification-exception'
 import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
 import type { PreferencesWrite } from '../interfaces/notification-preference-store.interface'
@@ -627,6 +629,73 @@ describe('NotificationPreferencesService writes under a polluted realm root', ()
     sink.create.mockImplementation(async () => {
       plant()
     })
+
+    const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+    expect(error.code).toBe('notification.invalid_scope_identifier')
+  })
+})
+
+describe('NotificationPreferencesService failures reported as they are', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(Object.prototype, 'planted')
+    jest.restoreAllMocks()
+  })
+
+  it('writes once when a version was expected and the store did not write', async () => {
+    const { service, store } = build()
+    const set = jest.spyOn(store, 'set').mockResolvedValue(false)
+
+    const error = await rejectionOf(
+      service.update({ ...SCOPE, expectedVersion: 0, changes: [OFF_PUSH] })
+    )
+
+    expect(error.code).toBe('notification.preference_conflict')
+    expect(set).toHaveBeenCalledTimes(1)
+  })
+
+  it('says what is wrong with a store that answers no boolean', async () => {
+    const { service, store } = build()
+    jest.spyOn(store, 'set').mockResolvedValue('yes' as never)
+
+    const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+    expect((error.cause as Error).message).toBe('The preference store did not say whether it wrote')
+  })
+
+  it('warns about a failed audit write it swallows', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const { service, sink } = build()
+    sink.create.mockRejectedValue(new Error('audit down'))
+
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+
+    expect(JSON.stringify(warn.mock.calls)).toContain('BYMAX_NOTIFICATION_AUDIT_WRITE_FAILED')
+  })
+
+  it('keeps the refusal of a realm an audit write changed after it was called', async () => {
+    const { service, sink } = build({ swallowErrors: false })
+    sink.create.mockImplementation(async () => {
+      await null
+      Reflect.set(Object.prototype, 'planted', true)
+    })
+
+    const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+    expect(error.code).toBe('notification.invalid_scope_identifier')
+  })
+
+  it('keeps the refusal of a realm the read that answers a write changed', async () => {
+    const { service, store } = build()
+    const get = store.get.bind(store)
+    jest
+      .spyOn(store, 'get')
+      .mockImplementationOnce(get)
+      .mockImplementation(async () => {
+        await null
+        Reflect.set(Object.prototype, 'planted', true)
+        return null
+      })
 
     const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
 

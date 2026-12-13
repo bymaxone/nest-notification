@@ -128,6 +128,17 @@ describe('RedisNotificationPreferenceStore', () => {
     await expect(store.get('t', 'u')).rejects.toThrow()
   })
 
+  it('does not quote a row that is not JSON when it rejects it', async () => {
+    const redis = new RedisDouble()
+    const store = new RedisNotificationPreferenceStore({ redisClient: redis })
+    await store.set('t', 'u', VALUE, null)
+    redis.corrupt([...redis.keys()][0] as string, 'not json')
+
+    await expect(store.get('t', 'u')).rejects.toThrow(
+      new SyntaxError('The stored preferences are not valid JSON')
+    )
+  })
+
   it('does not show the Redis client to a serializer', () => {
     const store = new RedisNotificationPreferenceStore({ redisClient: new RedisDouble() })
 

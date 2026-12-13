@@ -279,7 +279,7 @@ export class PushService {
     reportSend(this.observer, {
       channel: 'push',
       // A send that returned is `sent` unless it got no further than a failure or a refusal.
-      outcome: progress.stage === 'accepted' ? 'sent' : outcomeOf(progress, undefined),
+      outcome: outcomeOf(progress, undefined),
       seconds: seconds()
     })
     // An answer the provider gave is returned whatever the realm holds by now.
