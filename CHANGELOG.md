@@ -37,7 +37,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - `NotificationLogEntry.channel` is a `NotificationLogChannel`, which adds `'in_app'`, and
   `NotificationLogVerb` and `NotificationSendOutcome` have new members: an exhaustive `switch` over
   any of them needs the new cases.
-- `NotificationAuditInterceptor` records `skipped`, not `sent`, for a send a preference refused.
+- `NotificationAuditInterceptor` records `skipped`, not `sent`, for a returned preference refusal.
 
 #### Apply to a derived backend
 
