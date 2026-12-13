@@ -428,30 +428,41 @@ export class NotificationPreferencesService {
 
   /**
    * One entry per channel that changed, naming who and which events, never the whole matrix.
+   * The change is stored by now, so a failed write does not stop the other channels' entries.
    *
    * @throws NotificationException `PREFERENCE_AUDIT_FAILED` when `audit.swallowErrors` is `false`.
    */
   private async audit(scope: PreferenceScope, changed: ChangedCells): Promise<void> {
+    const failures: unknown[] = []
     for (const [channel, events] of changed) {
-      const entry = (): NotificationLogEntry => {
-        const mask = this.options.audit.maskRecipient
-        return preferenceEntry(scope, channel, events, this.storeName(), mask)
-      }
       try {
-        await checkedAwait(
-          writeAudit(
-            () => this.auditLog.create(entry()),
-            this.options.audit.swallowErrors,
-            (error) => {
-              this.auditWarning.warn(error)
-            },
-            OWNER
-          ),
-          OWNER
-        )
+        await checkedAwait(this.auditChannel(scope, channel, events), OWNER)
       } catch (error) {
-        throw storedButNotAudited(error)
+        failures.push(error)
       }
     }
+    if (failures.length > 0) {
+      throw storedButNotAudited(failures[0])
+    }
+  }
+
+  /** Writes the entry of one channel; `writeAudit` decides what a failure becomes. */
+  private auditChannel(
+    scope: PreferenceScope,
+    channel: PreferenceChannel,
+    events: readonly string[]
+  ): Promise<void> {
+    const entry = (): NotificationLogEntry => {
+      const mask = this.options.audit.maskRecipient
+      return preferenceEntry(scope, channel, events, this.storeName(), mask)
+    }
+    return writeAudit(
+      () => this.auditLog.create(entry()),
+      this.options.audit.swallowErrors,
+      (error) => {
+        this.auditWarning.warn(error)
+      },
+      OWNER
+    )
   }
 }

@@ -111,6 +111,16 @@ describe('NotificationPreferencesService.update', () => {
     )
   })
 
+  it('tries the entry of every changed channel before it reports a failed audit', async () => {
+    const { service, sink } = build({ swallowErrors: false })
+    sink.create.mockRejectedValueOnce(new Error('sink down'))
+
+    await expect(
+      answerOf(service.update({ ...SCOPE, changes: [OFF_PUSH, ON_EMAIL] }))
+    ).resolves.toEqual(body('notification.preference_audit_failed'))
+    expect(entries(sink).map((entry) => entry.channel)).toEqual(['email', 'push'])
+  })
+
   it('stores only what differs from the defaults and answers the new view', async () => {
     const { service, store } = build()
 

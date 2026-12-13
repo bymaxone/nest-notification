@@ -207,6 +207,8 @@ export class PushService {
    * not serve is a result with a `reason`, not a thrown error, so one bad token never fails its batch.
    * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` (a malformed input), `PUSH_SEND_FAILED`
    * (nothing was sent; 503 when the provider was unreachable), or `AUDIT_LOG_FAILED`.
+   * With `preference` and the `preferences` option, also `INVALID_QUERY` (an unknown event) and
+   * `PREFERENCE_STORE_UNAVAILABLE`.
    */
   send(input: PushSendInput): Promise<PushSendResult> {
     return ownChecked(
