@@ -212,18 +212,23 @@ export class NotificationPreferencesService {
     events: readonly ResolvedPreferenceEvent[]
   ): Promise<PreferenceRow | undefined> {
     const store = this.store as INotificationPreferenceStore
+    let row: PreferenceRow | undefined
+    let failure: { cause: unknown } | undefined
     try {
-      const answer: unknown = await checkedAwait(store.get(scope.tenantId, scope.userId), OWNER)
-      const row = rowOf(answer, events)
-      // The store and the getters of its answer are host code; the row decides whether to send.
-      assertStandardRealmRoot(OWNER)
-      return row
-    } catch (error) {
+      row = rowOf(await checkedAwait(store.get(scope.tenantId, scope.userId), OWNER), events)
+    } catch (cause) {
+      failure = { cause }
+    }
+    // The store and the getters of its answer are host code, so the realm is judged once they
+    // have run, however they ended: its refusal is never reported as the store's failure.
+    assertStandardRealmRoot(OWNER)
+    if (failure) {
       throw new NotificationException(
         'PREFERENCE_STORE_UNAVAILABLE',
         { providerName: this.storeName() },
-        { cause: error }
+        failure
       )
     }
+    return row
   }
 }

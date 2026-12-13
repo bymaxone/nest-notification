@@ -38,16 +38,15 @@ const PACKAGE = openPackage(ROOT)
 // The .mjs ships unminified with JSDoc, so every line of runtime code and every contract case
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
-// Budgets: server 60_477 B, testing 5_469 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
+// Budgets: server 60_541 B, testing 5_469 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
 // observability 3_523 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
 // Observability 3_523 B is 30 B over 3_493 B: the metrics client has a longer import specifier.
-// Server 60_477 B is 30 B over 60_447 B: notification preferences (catalogue validation,
-// the service's reads and the two reference stores with their scripts).
-// Testing 5_469 B is 30 B over 5_439 B: the preference store contract beside the OTP one.
+// Server 60_541 B is 30 B over 60_511 B.
+// Testing 5_469 B is 30 B over 5_439 B.
 const BUDGETS = [
-  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 60_477 },
+  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 60_541 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
   { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 5_469 },

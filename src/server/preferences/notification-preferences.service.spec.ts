@@ -367,6 +367,49 @@ describe('NotificationPreferencesService store failures', () => {
     expect(read).toHaveBeenCalledTimes(1)
   })
 
+  const plant = (): boolean => Reflect.set(Object.prototype, 'planted', true)
+  const pollutedBy = (label: string, get: () => Promise<never>): [string, () => Promise<never>] => [
+    label,
+    get
+  ]
+
+  it.each([
+    pollutedBy('rejects after an await', async () => {
+      await Promise.resolve()
+      plant()
+      throw new Error('down')
+    }),
+    pollutedBy('answers after an await', async () => {
+      await Promise.resolve()
+      plant()
+      return null as never
+    }),
+    pollutedBy('answers a row whose getter pollutes', async () => {
+      return Object.defineProperty({ overrides: {} }, 'version', {
+        get: () => (plant(), 1)
+      }) as never
+    }),
+    pollutedBy('answers a row whose getter pollutes and throws', async () => {
+      return Object.defineProperty({ overrides: {} }, 'version', {
+        get: () => {
+          plant()
+          throw new Error('lazy load failed')
+        }
+      }) as never
+    })
+  ])('keeps the realm refusal when the store %s', async (_label, get) => {
+    const store = answering(null)
+    store.get.mockImplementation(get)
+
+    try {
+      await expect(codeOf(build(store).isAllowed(ask))).resolves.toEqual(
+        body('notification.invalid_scope_identifier')
+      )
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'planted')
+    }
+  })
+
   it('rejects resolve as a whole when a channel needs the store', async () => {
     const store = answering(null)
     store.get.mockRejectedValue(new Error('down'))
