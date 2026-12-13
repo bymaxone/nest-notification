@@ -1,0 +1,538 @@
+/**
+ * @fileoverview Holds the writes of `NotificationPreferencesService`: what `update` and `reset`
+ * validate, store and audit, how a concurrent write is answered and what a failure becomes.
+ * @layer test
+ */
+
+import { NotificationException } from '../errors/notification-exception'
+import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
+import type { PreferencesWrite } from '../interfaces/notification-preference-store.interface'
+import type {
+  NotificationEventDefinition,
+  PreferenceChange,
+  PreferencesView
+} from '../interfaces/notification-preferences.interface'
+import { resolveOptions } from '../config/resolved-options'
+
+import { InMemoryNotificationPreferenceStore } from './in-memory-preference.store'
+import { NotificationPreferencesService } from './notification-preferences.service'
+
+const EVENTS: NotificationEventDefinition[] = [
+  { key: 'comment.created', channels: ['email', 'push', 'in_app'], defaults: { email: false } },
+  { key: 'security.alert', channels: ['email', 'push'], defaults: {}, locked: ['email'] },
+  { key: '__proto__', channels: ['push'], defaults: {} }
+]
+
+const SCOPE = { tenantId: 't1', userId: 'u1' }
+
+const OFF_PUSH: PreferenceChange = { event: 'comment.created', channel: 'push', isEnabled: false }
+const ON_EMAIL: PreferenceChange = { event: 'comment.created', channel: 'email', isEnabled: true }
+
+type Sink = { name: string; create: jest.Mock<Promise<void>, [NotificationLogEntry]> }
+
+const makeSink = (): Sink => ({
+  name: 'sink',
+  create: jest.fn(async (_entry: NotificationLogEntry): Promise<void> => undefined)
+})
+
+interface Built {
+  service: NotificationPreferencesService
+  store: InMemoryNotificationPreferenceStore
+  sink: Sink
+}
+
+function build(
+  options: {
+    swallowErrors?: boolean
+    events?: NotificationEventDefinition[]
+    store?: InMemoryNotificationPreferenceStore
+  } = {}
+): Built {
+  const store = options.store ?? new InMemoryNotificationPreferenceStore()
+  const sink = makeSink()
+  const resolved = resolveOptions({
+    preferences: { events: options.events ?? EVENTS, store: store as never },
+    audit: { repository: sink, swallowErrors: options.swallowErrors ?? true }
+  })
+  return { service: new NotificationPreferencesService(resolved, sink, store), store, sink }
+}
+
+/** The cells a view reports as enabled, as `event:channel`. */
+const enabled = (view: PreferencesView): string[] =>
+  view.events.flatMap((event) =>
+    Object.entries(event.channels)
+      .filter(([, state]) => state.isEnabled)
+      .map(([channel]) => `${event.key}:${channel}`)
+  )
+
+const rejectionOf = async (pending: Promise<unknown>): Promise<NotificationException> => {
+  const error = await pending.then(
+    () => null,
+    (reason: unknown) => reason
+  )
+  expect(error).toBeInstanceOf(NotificationException)
+  return error as NotificationException
+}
+
+const answerOf = async (pending: Promise<unknown>): Promise<unknown> =>
+  (await rejectionOf(pending)).getResponse()
+
+const body = (code: string, details?: object): object => ({
+  error: expect.objectContaining({ code, ...(details ? { details } : {}) })
+})
+
+const entries = (sink: Sink): NotificationLogEntry[] => sink.create.mock.calls.map(([e]) => e)
+
+describe('NotificationPreferencesService.update', () => {
+  it('stores only what differs from the defaults and answers the new view', async () => {
+    const { service, store } = build()
+
+    const view = await service.update({
+      ...SCOPE,
+      changes: [OFF_PUSH, ON_EMAIL, { event: '__proto__', channel: 'push', isEnabled: true }]
+    })
+
+    const row = await store.get('t1', 'u1')
+    expect(Object.entries(row?.overrides ?? {})).toEqual([
+      ['comment.created', { email: true, push: false }]
+    ])
+    expect(view.version).toBe(row?.version)
+    expect(view.version).toBeGreaterThan(0)
+    expect(row?.updatedAt).toBeGreaterThan(0)
+    expect(enabled(view)).toContain('comment.created:email')
+    expect(enabled(view)).not.toContain('comment.created:push')
+  })
+
+  it('keeps an event named __proto__ as a key of the row', async () => {
+    const { service, store } = build()
+
+    await service.update({
+      ...SCOPE,
+      changes: [{ event: '__proto__', channel: 'push', isEnabled: false }]
+    })
+
+    const row = await store.get('t1', 'u1')
+    expect(Object.keys(row?.overrides ?? {})).toEqual(['__proto__'])
+  })
+
+  it('drops an override once a cell is back on its default', async () => {
+    const { service, store } = build()
+    await service.update({ ...SCOPE, changes: [OFF_PUSH, ON_EMAIL] })
+
+    await service.update({ ...SCOPE, changes: [{ ...OFF_PUSH, isEnabled: true }] })
+
+    expect((await store.get('t1', 'u1'))?.overrides).toEqual({
+      'comment.created': { email: true }
+    })
+  })
+
+  it('takes the later of two changes of one cell', async () => {
+    const { service, sink } = build()
+
+    const view = await service.update({
+      ...SCOPE,
+      changes: [OFF_PUSH, { ...OFF_PUSH, isEnabled: true }]
+    })
+
+    expect(view.version).toBe(0)
+    expect(sink.create).not.toHaveBeenCalled()
+  })
+
+  it('writes and audits nothing when nothing changes', async () => {
+    const { service, store, sink } = build()
+    const set = jest.spyOn(store, 'set')
+
+    const view = await service.update({ ...SCOPE, changes: [{ ...OFF_PUSH, isEnabled: true }] })
+
+    expect(view.version).toBe(0)
+    expect(set).not.toHaveBeenCalled()
+    expect(sink.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses to switch off a locked pair and stores none of the call', async () => {
+    const { service, store } = build()
+
+    const answer = await answerOf(
+      service.update({
+        ...SCOPE,
+        changes: [OFF_PUSH, { event: 'security.alert', channel: 'email', isEnabled: false }]
+      })
+    )
+
+    expect(answer).toEqual(
+      body('notification.preference_locked', { event: 'security.alert', channel: 'email' })
+    )
+    expect(await store.get('t1', 'u1')).toBeNull()
+  })
+
+  it('accepts a locked pair that is kept on', async () => {
+    const { service } = build()
+
+    const view = await service.update({
+      ...SCOPE,
+      changes: [{ event: 'security.alert', channel: 'email', isEnabled: true }]
+    })
+
+    expect(view.version).toBe(0)
+  })
+
+  it.each([
+    ['input', null],
+    ['input', 'u1'],
+    ['changes', { ...SCOPE }],
+    ['changes', { ...SCOPE, changes: 'all' }],
+    ['changes', { ...SCOPE, changes: [] }],
+    ['changes', { ...SCOPE, changes: Array.from({ length: 601 }, () => OFF_PUSH) }],
+    ['changes', { ...SCOPE, changes: [null] }],
+    ['changes', { ...SCOPE, changes: ['off'] }],
+    ['changes.event', { ...SCOPE, changes: [{ ...OFF_PUSH, event: 'nope' }] }],
+    ['changes.event', { ...SCOPE, changes: [{ ...OFF_PUSH, event: 7 }] }],
+    ['changes.channel', { ...SCOPE, changes: [{ ...OFF_PUSH, channel: 'sms' }] }],
+    [
+      'changes.channel',
+      { ...SCOPE, changes: [{ event: 'security.alert', channel: 'in_app', isEnabled: false }] }
+    ],
+    ['changes.isEnabled', { ...SCOPE, changes: [{ ...OFF_PUSH, isEnabled: 'no' }] }],
+    ['expectedVersion', { ...SCOPE, changes: [OFF_PUSH], expectedVersion: -1 }],
+    ['expectedVersion', { ...SCOPE, changes: [OFF_PUSH], expectedVersion: 1.5 }],
+    ['expectedVersion', { ...SCOPE, changes: [OFF_PUSH], expectedVersion: '0' }]
+  ])('refuses a malformed %s and writes nothing', async (field, input) => {
+    const { service, store } = build()
+    const set = jest.spyOn(store, 'set')
+
+    expect(await answerOf(service.update(input as never))).toEqual(
+      body('notification.invalid_query', { field })
+    )
+    expect(set).not.toHaveBeenCalled()
+  })
+
+  it('accepts exactly 600 changes', async () => {
+    const { service } = build()
+
+    const view = await service.update({
+      ...SCOPE,
+      changes: Array.from({ length: 600 }, () => OFF_PUSH)
+    })
+
+    expect(enabled(view)).not.toContain('comment.created:push')
+  })
+
+  it('validates the scope like every other identifier', async () => {
+    const { service } = build()
+
+    expect(
+      await answerOf(service.update({ tenantId: ' ', userId: 'u1', changes: [OFF_PUSH] }))
+    ).toEqual(body('notification.invalid_scope_identifier'))
+    expect(
+      await answerOf(service.update({ tenantId: 't1', userId: '', changes: [OFF_PUSH] }))
+    ).toEqual(body('notification.invalid_scope_identifier'))
+  })
+
+  it('writes on the version the caller saw', async () => {
+    const { service } = build()
+    const first = await service.update({ ...SCOPE, changes: [OFF_PUSH], expectedVersion: 0 })
+
+    const second = await service.update({
+      ...SCOPE,
+      changes: [ON_EMAIL],
+      expectedVersion: first.version
+    })
+
+    expect(second.version).toBe(first.version + 1)
+  })
+
+  it('refuses a stale expectedVersion, even for a call that changes nothing', async () => {
+    const { service, sink } = build()
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+    sink.create.mockClear()
+
+    expect(
+      await answerOf(service.update({ ...SCOPE, changes: [OFF_PUSH], expectedVersion: 0 }))
+    ).toEqual(body('notification.preference_conflict'))
+    expect(sink.create).not.toHaveBeenCalled()
+  })
+
+  it('answers a conflict when another write lands between the read and the write', async () => {
+    const { service, store } = build()
+    const first = await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+    const set = store.set.bind(store)
+    const spy = jest.spyOn(store, 'set').mockImplementationOnce(async (...args) => {
+      await set('t1', 'u1', { overrides: {}, updatedAt: 1 }, first.version)
+      return set(...args)
+    })
+
+    const answer = await answerOf(
+      service.update({ ...SCOPE, changes: [ON_EMAIL], expectedVersion: first.version })
+    )
+
+    expect(answer).toEqual(body('notification.preference_conflict'))
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads again after losing a race when no version was expected, keeping both writes', async () => {
+    const { service, store } = build()
+    const set = store.set.bind(store)
+    const other: PreferencesWrite = {
+      overrides: { 'comment.created': { in_app: false } },
+      updatedAt: 1
+    }
+    jest.spyOn(store, 'set').mockImplementationOnce(async (...args) => {
+      await set('t1', 'u1', other, null)
+      return set(...args)
+    })
+
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+
+    expect((await store.get('t1', 'u1'))?.overrides).toEqual({
+      'comment.created': { push: false, in_app: false }
+    })
+  })
+
+  it('gives up with a conflict after three retries', async () => {
+    const { service, store, sink } = build()
+    const set = jest.spyOn(store, 'set').mockResolvedValue(false)
+
+    expect(await answerOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))).toEqual(
+      body('notification.preference_conflict')
+    )
+    expect(set).toHaveBeenCalledTimes(4)
+    expect(sink.create).not.toHaveBeenCalled()
+  })
+
+  it('ignores a removed event on read and drops it on the next write', async () => {
+    const before = build()
+    await before.service.update({
+      ...SCOPE,
+      changes: [{ event: 'security.alert', channel: 'push', isEnabled: false }, OFF_PUSH]
+    })
+    const after = build({ events: EVENTS.slice(0, 1), store: before.store })
+
+    await after.service.update({ ...SCOPE, changes: [ON_EMAIL] })
+
+    expect((await before.store.get('t1', 'u1'))?.overrides).toEqual({
+      'comment.created': { email: true, push: false }
+    })
+  })
+
+  it('keeps the same user id apart under two tenants', async () => {
+    const { service } = build()
+
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+
+    const other = await service.get({ tenantId: 't2', userId: 'u1' })
+    expect(other.version).toBe(0)
+    expect(enabled(other)).toContain('comment.created:push')
+  })
+
+  it.each([
+    [
+      'rejects',
+      async () => {
+        throw new Error('down')
+      }
+    ],
+    ['answers something else', async () => 'OK' as never]
+  ])('reports a store whose set %s as unavailable', async (_name, implementation) => {
+    const { service, store, sink } = build()
+    jest.spyOn(store, 'set').mockImplementation(implementation)
+
+    const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+    expect(error.code).toBe('notification.preference_store_unavailable')
+    expect(error.cause).toBeInstanceOf(Error)
+    expect(sink.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('NotificationPreferencesService audit', () => {
+  it('writes one entry per changed channel, naming the events and never the matrix', async () => {
+    const { service, sink } = build()
+
+    await service.update({
+      ...SCOPE,
+      changes: [
+        OFF_PUSH,
+        ON_EMAIL,
+        { event: 'security.alert', channel: 'push', isEnabled: false },
+        { event: 'comment.created', channel: 'in_app', isEnabled: false }
+      ]
+    })
+
+    expect(entries(sink)).toHaveLength(3)
+    expect(entries(sink)).toEqual(
+      expect.arrayContaining(
+        [
+          ['email', ['comment.created']],
+          ['push', ['comment.created', 'security.alert']],
+          ['in_app', ['comment.created']]
+        ].map(([channel, events]) =>
+          expect.objectContaining({
+            tenantId: 't1',
+            channel,
+            verb: 'preferences_changed',
+            recipient: 'u1',
+            userId: 'u1',
+            providerName: 'memory',
+            metadata: { events },
+            timestamp: expect.any(Number)
+          })
+        )
+      )
+    )
+  })
+
+  it('keeps the change and answers the view when a failed audit write is swallowed', async () => {
+    const { service, sink } = build()
+    sink.create.mockRejectedValue(new Error('audit down'))
+
+    const view = await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+
+    expect(enabled(view)).not.toContain('comment.created:push')
+  })
+
+  it('says the change was stored when a failed audit write is not swallowed', async () => {
+    const { service, store, sink } = build({ swallowErrors: false })
+    const down = new Error('audit down')
+    sink.create.mockRejectedValue(down)
+
+    const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+    expect(error.code).toBe('notification.preference_audit_failed')
+    expect((error.cause as Error).message).toBe('audit down')
+    expect((await store.get('t1', 'u1'))?.overrides).toEqual({
+      'comment.created': { push: false }
+    })
+  })
+})
+
+describe('NotificationPreferencesService.reset', () => {
+  it('deletes the row, answers the defaults and audits what changed back', async () => {
+    const { service, store, sink } = build()
+    await service.update({ ...SCOPE, changes: [OFF_PUSH, ON_EMAIL] })
+    sink.create.mockClear()
+
+    const view = await service.reset(SCOPE)
+
+    expect(await store.get('t1', 'u1')).toBeNull()
+    expect(view.version).toBe(0)
+    expect(enabled(view)).toContain('comment.created:push')
+    expect(enabled(view)).not.toContain('comment.created:email')
+    expect(
+      entries(sink)
+        .map((e) => [e.channel, e.metadata])
+        .sort()
+    ).toEqual([
+      ['email', { events: ['comment.created'] }],
+      ['push', { events: ['comment.created'] }]
+    ])
+  })
+
+  it('writes and audits nothing for a user with no row', async () => {
+    const { service, store, sink } = build()
+    const remove = jest.spyOn(store, 'delete')
+
+    const view = await service.reset(SCOPE)
+
+    expect(view.version).toBe(0)
+    expect(remove).not.toHaveBeenCalled()
+    expect(sink.create).not.toHaveBeenCalled()
+  })
+
+  it('removes a row that cannot be read, naming every channel and no event', async () => {
+    const { service, store, sink } = build()
+    jest.spyOn(store, 'get').mockRejectedValueOnce(new Error('not JSON'))
+    const remove = jest.spyOn(store, 'delete')
+
+    await service.reset(SCOPE)
+
+    expect(remove).toHaveBeenCalledWith('t1', 'u1')
+    expect(entries(sink).map((e) => e.channel)).toEqual(['email', 'push', 'in_app'])
+    expect(entries(sink).every((e) => e.metadata === undefined)).toBe(true)
+  })
+
+  it('names only the channels some event lists', async () => {
+    const { service, store, sink } = build({
+      events: [{ key: 'a', channels: ['push'], defaults: {} }]
+    })
+    jest.spyOn(store, 'get').mockRejectedValueOnce(new Error('not JSON'))
+
+    await service.reset(SCOPE)
+
+    expect(entries(sink).map((e) => e.channel)).toEqual(['push'])
+  })
+
+  it('reports a failed delete as unavailable and audits nothing', async () => {
+    const { service, store, sink } = build()
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+    sink.create.mockClear()
+    jest.spyOn(store, 'delete').mockRejectedValue(new Error('down'))
+
+    const error = await rejectionOf(service.reset(SCOPE))
+
+    expect(error.code).toBe('notification.preference_store_unavailable')
+    expect(sink.create).not.toHaveBeenCalled()
+  })
+
+  it('says the row was removed when the audit write fails and is not swallowed', async () => {
+    const { service, store, sink } = build({ swallowErrors: false })
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+    sink.create.mockRejectedValue(new Error('audit down'))
+
+    const error = await rejectionOf(service.reset(SCOPE))
+
+    expect(error.code).toBe('notification.preference_audit_failed')
+    expect(await store.get('t1', 'u1')).toBeNull()
+  })
+
+  it('passes on an error of the read that is not the store failing', async () => {
+    const { service } = build()
+
+    expect(await answerOf(service.reset({ tenantId: 't1', userId: '' }))).toEqual(
+      body('notification.invalid_scope_identifier')
+    )
+    expect(await answerOf(service.reset(null as never))).toEqual(
+      body('notification.invalid_query', { field: 'input' })
+    )
+  })
+
+  it.each(['update', 'reset'] as const)('refuses %s without the preferences option', async (m) => {
+    const service = new NotificationPreferencesService(resolveOptions({}), makeSink(), null)
+
+    expect(await answerOf(service[m]({ ...SCOPE, changes: [OFF_PUSH] }))).toEqual(
+      body('notification.preferences_not_configured')
+    )
+  })
+})
+
+describe('NotificationPreferencesService writes under a polluted realm root', () => {
+  const plant = (): boolean => Reflect.set(Object.prototype, 'planted', true)
+
+  afterEach(() => {
+    Reflect.deleteProperty(Object.prototype, 'planted')
+  })
+
+  it('does not take a refusal of the read for an unreadable row', async () => {
+    const { service, store } = build()
+    const remove = jest.spyOn(store, 'delete')
+    jest.spyOn(store, 'get').mockImplementation(async () => {
+      plant()
+      return null
+    })
+
+    const error = await rejectionOf(service.reset(SCOPE))
+
+    expect(error.code).toBe('notification.invalid_scope_identifier')
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('keeps the refusal of an audit write, which is not an audit failure', async () => {
+    const { service, sink } = build({ swallowErrors: false })
+    sink.create.mockImplementation(async () => {
+      plant()
+    })
+
+    const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+    expect(error.code).toBe('notification.invalid_scope_identifier')
+  })
+})

@@ -14,6 +14,7 @@ import type { PeerCertificate } from 'node:tls'
 import type { Redis } from 'ioredis'
 
 import type {
+  EmailDeliveryResult,
   IOtpStorage,
   IEmailProvider,
   IEmailTemplateRenderer,
@@ -187,12 +188,15 @@ type _LogCreate = Expect<Equal<Parameters<typeof _logRepository.create>[0], Noti
 type _LogEntryHasNoCode = Expect<
   Equal<'code' extends keyof NotificationLogEntry ? true : false, false>
 >
-// `EmailService.send` resolves only the provider's `messageId`: delivery failures
-// surface as a thrown `NotificationException`, never as a status field the caller
-// might forget to read.
-type _EmailSend = Expect<Equal<ReturnType<typeof _email.send>, Promise<{ messageId: string }>>>
+// `EmailService.send` resolves the provider's `messageId`, or `isSkipped` for a send the caller's
+// own `preference` refused: delivery failures surface as a thrown `NotificationException`, never as
+// a status field the caller might forget to read.
+type _EmailSend = Expect<Equal<ReturnType<typeof _email.send>, Promise<EmailDeliveryResult>>>
 type _EmailSendTemplate = Expect<
-  Equal<ReturnType<typeof _email.sendTemplate>, Promise<{ messageId: string }>>
+  Equal<ReturnType<typeof _email.sendTemplate>, Promise<EmailDeliveryResult>>
+>
+type _EmailDeliveryResult = Expect<
+  Equal<EmailDeliveryResult, { messageId: string; isSkipped?: true }>
 >
 
 // ---------------------------------------------------------------------------

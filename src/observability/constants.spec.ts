@@ -17,7 +17,7 @@ describe('the closed value sets a label draws from', () => {
   })
 
   it('should list the outcomes a send ends in', () => {
-    expect([...NOTIFICATION_SEND_OUTCOMES]).toEqual(['sent', 'failed', 'rejected'])
+    expect([...NOTIFICATION_SEND_OUTCOMES]).toEqual(['sent', 'failed', 'rejected', 'skipped'])
   })
 
   it('should list the events a code goes through', () => {

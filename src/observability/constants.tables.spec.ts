@@ -26,7 +26,7 @@ describe('observability constants tables', () => {
   // Each list is a label-value set; a missing or extra member changes a metric's cardinality.
   it('should list exactly the send channels, send outcomes and OTP events', () => {
     expect(NOTIFICATION_SEND_CHANNELS).toStrictEqual(['email', 'push'])
-    expect(NOTIFICATION_SEND_OUTCOMES).toStrictEqual(['sent', 'failed', 'rejected'])
+    expect(NOTIFICATION_SEND_OUTCOMES).toStrictEqual(['sent', 'failed', 'rejected', 'skipped'])
     expect(NOTIFICATION_OTP_EVENTS).toStrictEqual(['issued', 'verified', 'failed', 'locked'])
   })
 })

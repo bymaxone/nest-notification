@@ -52,6 +52,15 @@ const SET_LUA = `
   return 1
 `
 
+/** The stored body. The parser's own message quotes the data, so it is replaced. */
+function bodyOf(data: string): Omit<StoredPreferences, 'version'> {
+  try {
+    return parse(data) as Omit<StoredPreferences, 'version'>
+  } catch {
+    throw new SyntaxError('The stored preferences are not valid JSON')
+  }
+}
+
 /**
  * Preference store over Redis. The keys have no expiry: run the instance with
  * `maxmemory-policy noeviction`, or an evicted row puts its user back on the defaults.
@@ -83,7 +92,7 @@ export class RedisNotificationPreferenceStore implements INotificationPreference
     if (version === null) {
       return null
     }
-    const body = parse(data as string) as Omit<StoredPreferences, 'version'>
+    const body = bodyOf(data as string)
     return { overrides: body.overrides, updatedAt: body.updatedAt, version: Number(version) }
   }
 

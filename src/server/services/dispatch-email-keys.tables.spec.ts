@@ -21,7 +21,8 @@ describe('DISPATCH_EMAIL_KEYS', () => {
       'fromName',
       'replyTo',
       'tags',
-      'userId'
+      'userId',
+      'preference'
     ])
   })
 })

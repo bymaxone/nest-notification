@@ -14,6 +14,7 @@ import type { OnModuleInit } from '@nestjs/common'
 import type { NotificationChannel } from '../../shared/types/notification-channel.types'
 import { NOTIFICATION_LOG_EVENTS } from '../constants/log-events.constants'
 import { NotificationException } from '../errors/notification-exception'
+import type { NotificationPreferenceRef } from '../interfaces/notification-preferences.interface'
 import type { OtpVerifyResult } from '../interfaces/otp-storage.interface'
 import type { PushSendResult } from '../interfaces/push-provider.interface'
 import { accepted, isAccepted } from '../utils/accepted-answer'
@@ -24,7 +25,7 @@ import { PUSH_KEYS } from '../utils/push-send-input'
 import { assertStandardRealmRoot, own, ownChecked, pinOnce } from '../utils/realm-root'
 import { DISPATCH_EMAIL_KEYS } from './dispatch-email-keys'
 import { EmailService } from './email.service'
-import type { EmailSendInput, EmailSendTemplateInput } from './email.service'
+import type { EmailSendInput, EmailDeliveryResult, EmailSendTemplateInput } from './email.service'
 import { OtpService } from './otp.service'
 import type { OtpGenerateResult } from './otp.service'
 import { PushService } from './push.service'
@@ -47,6 +48,8 @@ export interface EmailDispatchPayload {
   replyTo?: string
   tags?: ReadonlyArray<EmailTag>
   userId?: string
+  /** Send only if this user's preferences allow this event. */
+  preference?: NotificationPreferenceRef
 }
 
 /** OTP dispatch payload — `action` selects generate (default) / verify / consume. */
@@ -89,7 +92,7 @@ export type DispatchInput =
 
 /** Discriminated dispatch result, one variant per channel. */
 export type DispatchResult =
-  | { channel: 'email'; messageId: string }
+  | { channel: 'email'; messageId: string; isSkipped?: true }
   | { channel: 'otp'; result: OtpGenerateResult | OtpVerifyResult | void }
   | { channel: 'push'; result: PushSendResult }
 
@@ -136,8 +139,11 @@ export class NotificationService implements OnModuleInit {
       throw refuseInput('NotificationService', 'channel', 'expected email, otp or push')
     }
     if (channel === 'email') {
-      const messageId = await own(this.dispatchEmail(tenantId, payload), 'NotificationService')
-      return accepted({ channel: 'email', messageId })
+      const sent = await own(this.dispatchEmail(tenantId, payload), 'NotificationService')
+      const { messageId } = sent
+      // Asked as its own field: a key planted on the realm root is not an answer.
+      const skipped = Object.hasOwn(sent, 'isSkipped') ? { isSkipped: true as const } : {}
+      return accepted({ channel: 'email', messageId, ...skipped })
     }
     if (channel === 'push') {
       const result = await own(this.dispatchPush(tenantId, payload), 'NotificationService')
@@ -257,7 +263,10 @@ export class NotificationService implements OnModuleInit {
   }
 
   /** Routes an email dispatch to `sendTemplate` (template) or `send` (raw body). */
-  private async dispatchEmail(tenantId: string, raw: EmailDispatchPayload): Promise<string> {
+  private async dispatchEmail(
+    tenantId: string,
+    raw: EmailDispatchPayload
+  ): Promise<EmailDeliveryResult> {
     const email = this.getEmail()
     // A payload that is not a value at all is refused here; any other kind is answered below as a
     // payload with no body, the answer an existing caller already gets.
@@ -268,11 +277,11 @@ export class NotificationService implements OnModuleInit {
     const payload = copyFields(raw, DISPATCH_EMAIL_KEYS)
     if (payload.template !== undefined) {
       const input = this.toTemplateInput(tenantId, payload.template, payload)
-      return (await pinOnce(email.sendTemplate(input), 'NotificationService')).messageId
+      return await pinOnce(email.sendTemplate(input), 'NotificationService')
     }
     if (payload.subject !== undefined && payload.html !== undefined) {
       const input = this.toSendInput(tenantId, payload.subject, payload.html, payload)
-      return (await pinOnce(email.send(input), 'NotificationService')).messageId
+      return await pinOnce(email.send(input), 'NotificationService')
     }
     throw new NotificationException('EMAIL_MISSING_BODY', {
       hint: 'payload requires either `template` OR `{ subject, html }`'
@@ -290,7 +299,7 @@ export class NotificationService implements OnModuleInit {
     }
     // Each field is read once, by name, so a getter or a non-enumerable field counts as it does in
     // `PushService.send`; the tenant is the request's, never the payload's.
-    const copy = copyFields(payload, [...PUSH_KEYS, 'userId'])
+    const copy = copyFields(payload, [...PUSH_KEYS, 'userId', 'preference'])
     const result = await pinOnce(push.send({ ...copy, tenantId }), 'NotificationService')
     // A push a provider accepted is not refused after the fact.
     if (isAccepted(result)) {
@@ -387,13 +396,16 @@ export class NotificationService implements OnModuleInit {
   /** The optional envelope fields shared by both email paths. */
   private commonEmailFields(
     payload: EmailDispatchPayload
-  ): Partial<Pick<EmailSendInput, 'from' | 'fromName' | 'replyTo' | 'tags' | 'userId'>> {
+  ): Partial<
+    Pick<EmailSendInput, 'from' | 'fromName' | 'replyTo' | 'tags' | 'userId' | 'preference'>
+  > {
     return {
       ...(payload.from !== undefined ? { from: payload.from } : {}),
       ...(payload.fromName !== undefined ? { fromName: payload.fromName } : {}),
       ...(payload.replyTo !== undefined ? { replyTo: payload.replyTo } : {}),
       ...(payload.tags !== undefined ? { tags: payload.tags } : {}),
-      ...(payload.userId !== undefined ? { userId: payload.userId } : {})
+      ...(payload.userId !== undefined ? { userId: payload.userId } : {}),
+      ...(payload.preference !== undefined ? { preference: payload.preference } : {})
     }
   }
 }

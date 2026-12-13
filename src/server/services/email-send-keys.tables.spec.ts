@@ -25,7 +25,8 @@ describe('email send key lists', () => {
       'attachments',
       'userId',
       'auditRedactValues',
-      'publishProviderText'
+      'publishProviderText',
+      'preference'
     ])
   })
 
@@ -42,7 +43,8 @@ describe('email send key lists', () => {
       'tags',
       'userId',
       'auditRedactValues',
-      'publishProviderText'
+      'publishProviderText',
+      'preference'
     ])
   })
 })

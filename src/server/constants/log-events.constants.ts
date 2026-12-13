@@ -35,7 +35,9 @@ export const NOTIFICATION_LOG_EVENTS = {
   /** The SMTP transport could not be closed. */
   SMTP_CLOSE_FAILED: 'NOTIFICATION_SMTP_CLOSE_FAILED',
   /** The no-op email provider recorded a send, with the recipient masked. */
-  NOOP_EMAIL: 'NOTIFICATION_NOOP_EMAIL'
+  NOOP_EMAIL: 'NOTIFICATION_NOOP_EMAIL',
+  /** A send carried `preference` and the module has no `preferences` option; it was sent. */
+  PREFERENCES_NOT_CONFIGURED: 'NOTIFICATION_PREFERENCES_NOT_CONFIGURED'
 } as const
 
 /** One of the values of {@link NOTIFICATION_LOG_EVENTS}. */

@@ -103,7 +103,7 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
       'The executable contract of a consumer storage: it awaits the storage under test in a spec run by the consumer, and reaches no production bundle.'
   },
   'testing/preference-store-contract.ts': {
-    count: 43,
+    count: 46,
     reason:
       'The executable contract of a consumer store: it awaits the store under test in a spec run by the consumer, and reaches no production bundle.'
   },

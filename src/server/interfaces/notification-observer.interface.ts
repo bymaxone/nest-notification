@@ -14,7 +14,7 @@ export type NotificationObservedChannel = 'email' | 'otp' | 'push'
  * anything else outside the library's own checks) did not, and `rejected` when the library refused
  * it before the provider was called.
  */
-export type NotificationSendOutcome = 'sent' | 'failed' | 'rejected'
+export type NotificationSendOutcome = 'sent' | 'failed' | 'rejected' | 'skipped'
 
 /** One OTP event: a code issued, a code accepted, a wrong or missing code, or a recipient locked out. */
 export type NotificationOtpEventName = 'issued' | 'verified' | 'failed' | 'locked'

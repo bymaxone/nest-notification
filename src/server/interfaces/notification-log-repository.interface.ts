@@ -10,7 +10,17 @@ import type { NotificationChannel } from '../../shared/types/notification-channe
 
 /** Event verb recorded on a {@link NotificationLogEntry}. */
 export type NotificationLogVerb =
-  'sent' | 'generated' | 'verified' | 'failed' | 'cooldown_blocked' | 'max_attempts_exceeded'
+  | 'sent'
+  | 'generated'
+  | 'verified'
+  | 'failed'
+  | 'cooldown_blocked'
+  | 'max_attempts_exceeded'
+  | 'skipped'
+  | 'preferences_changed'
+
+/** The channel of an entry: a delivery channel, or `in_app`, which only preferences name. */
+export type NotificationLogChannel = NotificationChannel | 'in_app'
 
 /** A single audit-log entry. */
 export interface NotificationLogEntry {
@@ -36,7 +46,7 @@ export interface NotificationLogEntry {
    */
   tenantId: string
   /** Channel the event occurred on. */
-  channel: NotificationChannel
+  channel: NotificationLogChannel
   /** What happened. */
   verb: NotificationLogVerb
   /** Recipient identifier (email/phone/userId) — masked when the consumer configures a masker. */

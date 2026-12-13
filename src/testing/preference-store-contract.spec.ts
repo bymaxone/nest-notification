@@ -113,6 +113,37 @@ describe('notificationPreferenceStoreContract', () => {
     await expect(failures(table({}))).resolves.toEqual([])
   })
 
+  it('fails a store that stops counting after the first replacement', async () => {
+    const starts = new Map<string, number>()
+    const failed = await failures(
+      broken((inner) => ({
+        get: async (tenantId, userId) => {
+          const row = await inner.get(tenantId, userId)
+          if (row === null) return null
+          const start = starts.get(`${tenantId}/${userId}`) ?? row.version
+          starts.set(`${tenantId}/${userId}`, start)
+          return { ...row, version: Math.min(row.version, start + 1) }
+        }
+      }))
+    )
+
+    expect(failed).toContain('adds exactly one to the version on every one of several writes')
+  })
+
+  it('fails a store that refuses a later write of the current version', async () => {
+    let replaced = 0
+    const failed = await failures(
+      broken((inner) => ({
+        set: async (tenantId, userId, value, expected) =>
+          expected !== null && (replaced += 1) > 3
+            ? false
+            : inner.set(tenantId, userId, value, expected)
+      }))
+    )
+
+    expect(failed).toContain('adds exactly one to the version on every one of several writes')
+  })
+
   it('fails a store whose new rows restart at version 1', async () => {
     await expect(failures(table({ first: () => 1 }))).resolves.toContain(
       'never accepts a version of a deleted row on the recreated one'
@@ -191,6 +222,7 @@ describe('notificationPreferenceStoreContract', () => {
     create: 'creates a row and reads it back with a positive version',
     createOnly: 'treats expectedVersion null as create-only',
     update: 'replaces the row under the current version and adds one to it',
+    manyUpdates: 'adds exactly one to the version on every one of several writes',
     stale: 'refuses a stale version and leaves the row alone',
     updateAbsent: 'refuses a version where there is no row',
     recreate: 'never accepts a version of a deleted row on the recreated one',
@@ -353,6 +385,7 @@ describe('notificationPreferenceStoreContract', () => {
       'a store that loses every row',
       broken(() => ({ get: async () => null })),
       {
+        manyUpdates: 'get answered null for a row that was written',
         create: 'get answered null for a row that was written',
         createOnly: 'get answered null for a row that was written',
         update: 'get answered null for a row that was written',
@@ -366,6 +399,7 @@ describe('notificationPreferenceStoreContract', () => {
       'a store that answers a row nobody wrote',
       broken(() => ({ get: async () => ({ overrides: {}, updatedAt: 0, version: 1 }) })),
       {
+        manyUpdates: 'a write with the current version was refused',
         absent: 'get answered a row nobody wrote',
         create: 'get did not answer what was written',
         createOnly: 'a refused create changed the row',
@@ -382,6 +416,7 @@ describe('notificationPreferenceStoreContract', () => {
       'a store that refuses every write',
       broken(() => ({ set: async () => false })),
       {
+        manyUpdates: 'a create was refused',
         create: 'a create was refused',
         createOnly: 'a create was refused',
         update: 'a create was refused',
@@ -471,6 +506,7 @@ describe('notificationPreferenceStoreContract', () => {
       'a store that denies a create it made',
       broken(denies(isCreate)),
       {
+        manyUpdates: 'a create was refused',
         create: 'a create was refused',
         createOnly: 'a create was refused',
         update: 'a create was refused',
@@ -485,6 +521,7 @@ describe('notificationPreferenceStoreContract', () => {
       'a store that denies an update it made',
       broken(denies(isUpdate)),
       {
+        manyUpdates: 'a write with the current version was refused',
         update: 'a write with the current version was refused',
         racedUpdate: 'of 25 concurrent writes exactly one must win'
       }
@@ -520,7 +557,10 @@ describe('notificationPreferenceStoreContract', () => {
       broken(
         answers((row) => ({ ...row, version: row.version + (row.updatedAt === 2000 ? 1 : 0) }))
       ),
-      { update: 'a write must add one to the version' }
+      {
+        update: 'a write must add one to the version',
+        manyUpdates: 'every write must add one to the version'
+      }
     ],
     [
       'a store that does not delete',

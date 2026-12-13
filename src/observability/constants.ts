@@ -16,7 +16,7 @@ export const NOTIFICATION_METRIC_NAMES = {
 export const NOTIFICATION_SEND_CHANNELS = ['email', 'push'] as const
 
 /** How a send ends. */
-export const NOTIFICATION_SEND_OUTCOMES = ['sent', 'failed', 'rejected'] as const
+export const NOTIFICATION_SEND_OUTCOMES = ['sent', 'failed', 'rejected', 'skipped'] as const
 
 /** What happens to a code. */
 export const NOTIFICATION_OTP_EVENTS = ['issued', 'verified', 'failed', 'locked'] as const
