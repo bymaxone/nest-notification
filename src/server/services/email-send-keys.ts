@@ -4,7 +4,7 @@
  * @layer domain
  */
 
-import type { EmailSendInput, EmailSendTemplateInput } from './email.service'
+import type { EmailSendInput, EmailSendTemplateInput } from './email-inputs'
 
 /**
  * Every field of {@link EmailSendInput}, read by name: a send whose fields come from a class

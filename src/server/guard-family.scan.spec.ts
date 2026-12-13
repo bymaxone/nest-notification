@@ -196,9 +196,14 @@ const SEALS =
 
 const RETURN_EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
   'server/services/email.service.ts': {
-    count: 7,
+    count: 3,
     reason:
-      'Returns of the provider result and of strings after awaits whose callee asserts the realm last, or of a promise that always rejects; sendUnobserved and the public methods assert before they resolve with an object.'
+      'Returns of the provider result after awaits whose callee asserts the realm last, or of a promise that always rejects; sendUnobserved and the public methods assert before they resolve with an object.'
+  },
+  'server/services/email-template.ts': {
+    count: 4,
+    reason:
+      'Returns of locale strings and of the renderer answer through checkedAwait, which asserts the realm last; the caller reads its fields by name into a null-prototype object.'
   },
   'server/services/notification.service.ts': {
     count: 4,

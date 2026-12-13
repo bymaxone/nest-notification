@@ -1,0 +1,77 @@
+/**
+ * @fileoverview What a caller gives the email service: the input of a send and of a template send.
+ * @layer application
+ */
+
+import type { EmailSendOptions } from '../interfaces/email-provider.interface'
+
+/** An email tag pair. */
+export type EmailTag = { name: string; value: string }
+
+/** Input for `EmailService.send` — the caller supplies the rendered body. */
+export interface EmailSendInput {
+  tenantId: string
+  to: string | string[]
+  subject: string
+  html: string
+  text?: string
+  from?: string
+  fromName?: string
+  replyTo?: string
+  cc?: string | string[]
+  bcc?: string | string[]
+  tags?: ReadonlyArray<EmailTag>
+  attachments?: EmailSendOptions['attachments']
+  /** Associated user id, recorded in the audit entry. */
+  userId?: string
+  /**
+   * Secret values (e.g. an OTP code the body carries) redacted from the audit
+   * entry's `errorMessage` when a provider failure echoes them back.
+   *
+   * Precision where text is published on purpose — NOT a barrier. Matching is
+   * literal, so the same bytes in another transfer encoding are missed; set
+   * {@link EmailSendInput.publishProviderText} to `false` when the body must
+   * not surface at all.
+   */
+  auditRedactValues?: readonly string[]
+  /**
+   * Whether a delivery failure may surface the text the PROVIDER authored —
+   * its message, its stack, and the `cause` chain built from them. Defaults to
+   * `true`, which keeps full diagnosability for ordinary mail.
+   *
+   * Set it to `false` for a message whose body carries a credential. A relay
+   * that quotes the rejected content puts the body into its error, and a
+   * declared value cannot be relied on to remove it: redaction predicts shapes,
+   * and a body quoted in base64 matches nothing. With this `false` the failure
+   * carries no provider-authored byte — no `cause`, and no message in the audit
+   * entry — only the SMTP reply codes a fixed grammar can express, which are
+   * the same whatever the body held.
+   */
+  publishProviderText?: boolean
+}
+
+/** Input for `EmailService.sendTemplate` — the renderer produces the body. */
+export interface EmailSendTemplateInput {
+  tenantId: string
+  to: string | string[]
+  template: string
+  data: Record<string, unknown>
+  locale?: string
+  from?: string
+  fromName?: string
+  replyTo?: string
+  tags?: ReadonlyArray<EmailTag>
+  userId?: string
+  /**
+   * Secret values (e.g. an OTP code inside `data`) redacted from the audit
+   * entry's `errorMessage` when a provider failure echoes them back.
+   */
+  auditRedactValues?: readonly string[]
+  /**
+   * Whether a delivery failure may surface provider-authored text. Forwarded
+   * verbatim to `EmailService.send` — see
+   * {@link EmailSendInput.publishProviderText}, which documents why a declared
+   * value cannot substitute for it.
+   */
+  publishProviderText?: boolean
+}
