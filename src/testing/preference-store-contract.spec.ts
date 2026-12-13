@@ -40,6 +40,41 @@ const failures = async (factory: () => INotificationPreferenceStore): Promise<st
   return failed
 }
 
+type Operation = 'create' | 'update' | 'delete'
+type Axis = 'tenant' | 'user'
+
+/**
+ * A store whose one operation also lands on the rows that differ from the target on one axis:
+ * another tenant's row of the same user, or another user's row in the same tenant.
+ */
+const bleeding =
+  (operation: Operation, axis: Axis) =>
+  (inner: InMemoryNotificationPreferenceStore): Overrides => {
+    const seen: Array<readonly [string, string]> = []
+    const neighbours = (tenantId: string, userId: string): Array<readonly [string, string]> =>
+      seen.filter(([t, u]) =>
+        axis === 'tenant' ? t !== tenantId && u === userId : t === tenantId && u !== userId
+      )
+    return {
+      set: async (tenantId, userId, value, expected) => {
+        seen.push([tenantId, userId])
+        if (operation === (expected === null ? 'create' : 'update')) {
+          for (const [t, u] of neighbours(tenantId, userId)) {
+            const row = await inner.get(t, u)
+            if (row) await inner.set(t, u, value, row.version)
+          }
+        }
+        return inner.set(tenantId, userId, value, expected)
+      },
+      delete: async (tenantId, userId) => {
+        if (operation === 'delete') {
+          for (const [t, u] of neighbours(tenantId, userId)) await inner.delete(t, u)
+        }
+        await inner.delete(tenantId, userId)
+      }
+    }
+  }
+
 /** A store of its own, with the rule under test as a parameter. */
 const table = (options: {
   key?: (tenantId: string, userId: string) => string
@@ -116,6 +151,19 @@ describe('notificationPreferenceStoreContract', () => {
     expect(failed).toContain('treats expectedVersion null as create-only')
     expect(failed).toContain('refuses a stale version and leaves the row alone')
     expect(failed).toContain('refuses a version where there is no row')
+  })
+
+  it.each<[Operation, Axis]>([
+    ['create', 'tenant'],
+    ['create', 'user'],
+    ['update', 'tenant'],
+    ['update', 'user'],
+    ['delete', 'tenant'],
+    ['delete', 'user']
+  ])('fails a store whose %s reaches the row of another %s', async (operation, axis) => {
+    await expect(failures(broken(bleeding(operation, axis)))).resolves.toContain(
+      'keeps tenants and users apart'
+    )
   })
 
   it.each<[string, (inner: InMemoryNotificationPreferenceStore) => Overrides, string]>([

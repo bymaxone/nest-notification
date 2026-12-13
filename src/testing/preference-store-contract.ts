@@ -180,13 +180,26 @@ const racedUpdate: Body = async (store, scope) => {
 
 const isolation: Body = async (store, scope) => {
   const { tenantId, otherTenantId, userId, otherUserId } = scope
-  await created(store, scope)
+  const version = await created(store, scope)
   check((await store.get(otherTenantId, userId)) === null, 'another tenant read the row')
   check((await store.get(tenantId, otherUserId)) === null, 'another user read the row')
-  await store.set(otherTenantId, userId, SECOND, null)
-  await store.delete(otherTenantId, userId)
-  const value = await row(store, tenantId, userId)
-  check(printed(value) === printed(FIRST), 'another tenant wrote or deleted the row')
+  const untouched = async (after: string): Promise<void> => {
+    const value = await row(store, tenantId, userId)
+    check(value.version === version && printed(value) === printed(FIRST), after)
+  }
+  const neighbours = [
+    ['tenant', otherTenantId, userId],
+    ['user', tenantId, otherUserId]
+  ] as const
+  for (const [axis, tenant, user] of neighbours) {
+    await store.set(tenant, user, SECOND, null)
+    await untouched(`a create for another ${axis} reached the row`)
+    const other = await row(store, tenant, user)
+    await store.set(tenant, user, SECOND, other.version)
+    await untouched(`an update for another ${axis} reached the row`)
+    await store.delete(tenant, user)
+    await untouched(`a delete for another ${axis} reached the row`)
+  }
 }
 
 const boundaries: Body = async (store, { tenantId }) => {
