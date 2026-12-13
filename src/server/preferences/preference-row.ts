@@ -5,15 +5,12 @@
 
 import type { PreferenceChannel } from '../../shared/types/preference-channel.types'
 import type { StoredPreferences } from '../interfaces/notification-preference-store.interface'
-import { isPlainOrClassInstance, readName } from '../utils/read-options'
+import { isPlainOrClassInstance, namesOf, readName } from '../utils/read-options'
 import { EVENT_KEY, PREFERENCE_CHANNELS, cellFor } from './preference-catalogue'
 import type { ResolvedPreferenceEvent } from './preference-catalogue'
 
 /** What the row says for the channels of one event. */
 type Choices = ReadonlyMap<PreferenceChannel, boolean>
-
-// Read from the global once, when the module loads.
-const keysOf = Object.keys
 
 /** A row as the service uses it: a copy of what was asked for, so the answer is read once. */
 export interface PreferenceRow {
@@ -63,10 +60,16 @@ function booleansOf(held: unknown): Choices {
   return choices
 }
 
-/** Every entry of a row that a write keeps, the events this catalogue does not know included. */
-function carriedOf(rows: object): PreferenceRow['carried'] {
+/**
+ * Every entry of a row that a write keeps: the names the row holds, and the catalogue's events, so
+ * whatever a read honours is kept.
+ */
+function carriedOf(
+  rows: object,
+  events: readonly ResolvedPreferenceEvent[]
+): PreferenceRow['carried'] {
   const carried = new Map<string, Choices>()
-  for (const key of keysOf(rows)) {
+  for (const key of new Set([...namesOf(rows), ...events.map((event) => event.key)])) {
     const choices = EVENT_KEY.test(key) ? booleansOf(readName(rows, key)) : undefined
     if (choices !== undefined && choices.size > 0) {
       carried.set(key, choices)
@@ -109,7 +112,7 @@ export function rowOf(
       choices.set(event.key, choicesOf(record(held), event))
     }
   }
-  return { version, choices, carried: isForWrite ? carriedOf(rows) : new Map() }
+  return { version, choices, carried: isForWrite ? carriedOf(rows, events) : new Map() }
 }
 
 /**

@@ -155,4 +155,30 @@ describe('NotificationPreferencesService writes over a shared row', () => {
     })
     await expect(store.get('t1', 'u1')).resolves.toEqual(held)
   })
+
+  it.each([
+    [
+      'a class instance with a getter per event',
+      (): object =>
+        new (class {
+          get x(): object {
+            return { email: false }
+          }
+        })()
+    ],
+    [
+      'a non-enumerable own key',
+      (): object => Object.defineProperty({}, 'x', { value: { email: false } })
+    ]
+  ])('keeps a choice a read honours when the store answers %s', async (_, overrides) => {
+    const store = new InMemoryNotificationPreferenceStore()
+    jest
+      .spyOn(store, 'get')
+      .mockResolvedValue({ overrides: overrides() as never, version: 1, updatedAt: 1 })
+    const set = jest.spyOn(store, 'set').mockResolvedValue(true)
+
+    await instance(store, [KNOWN]).update({ ...SCOPE, changes: [OFF_X_PUSH] })
+
+    expect(set.mock.calls[0]?.[2].overrides).toEqual({ x: { email: false, push: false } })
+  })
 })
