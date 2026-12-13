@@ -10,7 +10,7 @@
 model NotificationPreference {
   tenantId  String @map("tenant_id")
   userId    String @map("user_id")
-  /// Only the channels that differ from the default, by event key.
+  /// By event key, the channels the user set. Keep entries the catalogue does not know.
   overrides Json
   /// Read it back as a number: values stay below 2^53.
   version   BigInt

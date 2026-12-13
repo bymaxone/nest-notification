@@ -28,10 +28,20 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - Error codes `notification.preferences_not_configured` (409),
   `notification.preference_store_unavailable` (503), `notification.invalid_query` (400),
   `notification.preference_locked` (409), `notification.preference_conflict` (409),
+  `notification.preference_row_full` (409),
   `notification.preference_audit_failed` (500) and
   `notification.preference_stored_not_read` (500).
 - The send outcome `skipped`, the audit verbs `skipped` and `preferences_changed`, and the log event
   `NOTIFICATION_PREFERENCES_NOT_CONFIGURED`.
+- A write stores the unlocked cells it is given, as given, and keeps every other stored choice until
+  a `reset`, including those for events and channels the running catalogue does not know. A row
+  holds at most 400 events.
+
+### Known limitations
+
+- A `reset` that races an `update`, or a store reply lost after the write was applied, can leave a
+  stored preference change without its audit entry
+  ([#313](https://github.com/bymaxone/nest-notification/issues/313)).
 
 ### Changed
 

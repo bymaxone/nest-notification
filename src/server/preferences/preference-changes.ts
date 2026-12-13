@@ -9,7 +9,7 @@ import type { StoredPreferences } from '../interfaces/notification-preference-st
 import type { PreferenceChange } from '../interfaces/notification-preferences.interface'
 import { copyByName } from '../utils/bounded-list'
 import { nullProto } from '../utils/read-options'
-import { PREFERENCE_CHANNELS, cellFor } from './preference-catalogue'
+import { MAX_ROW_EVENTS, PREFERENCE_CHANNELS, cellFor } from './preference-catalogue'
 import type { ResolvedPreferences } from './preference-catalogue'
 import { isEnabled } from './preference-row'
 import type { PreferenceRow } from './preference-row'
@@ -28,9 +28,12 @@ export type ChangedCells = ReadonlyMap<PreferenceChannel, readonly string[]>
 
 /** What applying changes to a row gives. */
 export interface AppliedChanges {
-  /** What the row is to hold: the cells that differ from their defaults. */
+  /** What the row is to hold: what it held, with the cells the user set. */
   overrides: StoredPreferences['overrides']
+  /** The cells whose answer changes. */
   changed: ChangedCells
+  /** Whether a stored cell differs, so there is something to write. */
+  isDirty: boolean
 }
 
 function invalid(field: string): NotificationException {
@@ -105,12 +108,16 @@ export function readExpectedVersion(value: unknown): number | undefined {
 }
 
 /**
- * Applies changes over a row. Only the catalogue's events are kept, so a removed event is dropped.
+ * Applies changes over a row. A cell the user sets is stored as set, its default's value included,
+ * so a later change of the default does not reverse it. Every other stored cell stays as it is, so a
+ * write keeps the choices for events and channels this catalogue does not know. A locked pair is
+ * never written: it can only be asked to be on, and what was stored before the lock comes back.
  *
  * @param catalogue - The configured events.
  * @param row - The row read from the store, if any.
  * @param changes - The validated changes; a later one of a cell wins.
- * @returns What to store and which cells changed.
+ * @returns What to store, which cells changed, and whether there is anything to write.
+ * @throws NotificationException `PREFERENCE_ROW_FULL` when the row to write holds too many events.
  */
 export function applyChanges(
   catalogue: ResolvedPreferences,
@@ -119,25 +126,30 @@ export function applyChanges(
 ): AppliedChanges {
   const wanted = new Map(changes.map((c) => [`${c.event} ${c.channel}`, c.isEnabled]))
   const changed = new Map<PreferenceChannel, string[]>()
-  const overrides: [string, Partial<Record<PreferenceChannel, boolean>>][] = []
+  const stored = new Map(row?.carried)
+  let isDirty = false
   for (const event of catalogue.events) {
-    const differing: [PreferenceChannel, boolean][] = []
     for (const channel of PREFERENCE_CHANNELS) {
-      const before = isEnabled(event, channel, row)
-      const after = wanted.get(`${event.key} ${channel}`) ?? before
-      if (after !== before) {
+      const value = wanted.get(`${event.key} ${channel}`)
+      if (value === undefined || cellFor(event, channel).isLocked) {
+        continue
+      }
+      if (value !== isEnabled(event, channel, row)) {
         changed.set(channel, [...(changed.get(channel) ?? []), event.key])
       }
-      if (after !== cellFor(event, channel).defaultValue) {
-        differing.push([channel, after])
+      const held = stored.get(event.key)
+      if (held?.get(channel) !== value) {
+        stored.set(event.key, new Map(held).set(channel, value))
+        isDirty = true
       }
     }
-    if (differing.length > 0) {
-      overrides.push([event.key, Object.fromEntries(differing)])
-    }
   }
+  if (isDirty && stored.size > MAX_ROW_EVENTS) {
+    throw new NotificationException('PREFERENCE_ROW_FULL', { limit: MAX_ROW_EVENTS })
+  }
+  const entries = [...stored].map(([key, choices]) => [key, Object.fromEntries(choices)] as const)
   // `fromEntries` defines each key as the object's own, `__proto__` included.
-  return { overrides: nullProto(Object.fromEntries(overrides)), changed }
+  return { overrides: nullProto(Object.fromEntries(entries)), changed, isDirty }
 }
 
 /**
