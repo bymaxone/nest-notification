@@ -13,3 +13,8 @@ export type {
   OtpStorageContractOptions,
   OtpStorageFactory
 } from './otp-storage-contract'
+export { notificationPreferenceStoreContract } from './preference-store-contract'
+export type {
+  PreferenceStoreContractCase,
+  PreferenceStoreFactory
+} from './preference-store-contract'

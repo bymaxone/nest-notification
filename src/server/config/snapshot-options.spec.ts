@@ -348,7 +348,8 @@ describe('snapshotOptions', () => {
         otp: {} as never,
         sms: {} as never,
         push: {} as never,
-        audit: {} as never
+        audit: {} as never,
+        preferences: {} as never
       } satisfies Required<BymaxNotificationModuleOptions>
 
       expect(snapshotOptions(options as never)).toEqual(options)

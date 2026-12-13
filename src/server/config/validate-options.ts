@@ -15,6 +15,7 @@ import type {
   OtpChannelOptions,
   PushChannelOptions
 } from '../interfaces/notification-module-options.interface'
+import { validatePreferencesOptions } from '../preferences/preference-catalogue'
 import { MIN_CODE_SECRET_BYTES } from '../utils/code-digest'
 import { isPlainOrClassInstance } from '../utils/read-options'
 import { purposeProblem } from '../utils/tenant-scope'
@@ -32,15 +33,8 @@ import {
 // Read from the global once, when the module loads: this serialises a name for a message.
 const stringify = JSON.stringify
 
-/**
- * Validates module options, throwing on the first problem found.
- *
- * @param options - The consumer-supplied module options.
- * @throws Error When no channel is configured, a channel is malformed, or an
- * unsupported (`sms`) channel is requested.
- * @throws NotificationException With `OTP_INVALID_LENGTH` when `otp.defaultLength` is out of range.
- */
-export function validateOptions(options: BymaxNotificationModuleOptions): void {
+/** Refuses options, or a section read before any other check, that is not an object. */
+function assertSections(options: BymaxNotificationModuleOptions): void {
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
     throw new Error('[BymaxNotificationModule] options must be an object')
   }
@@ -54,6 +48,18 @@ export function validateOptions(options: BymaxNotificationModuleOptions): void {
   ) {
     throw new Error('[BymaxNotificationModule] options.global must be an object')
   }
+}
+
+/**
+ * Validates module options, throwing on the first problem found.
+ *
+ * @param options - The consumer-supplied module options.
+ * @throws Error When no channel is configured, a channel is malformed, or an
+ * unsupported (`sms`) channel is requested.
+ * @throws NotificationException With `OTP_INVALID_LENGTH` when `otp.defaultLength` is out of range.
+ */
+export function validateOptions(options: BymaxNotificationModuleOptions): void {
+  assertSections(options)
   if (!options.email && !options.otp && !options.sms && !options.push) {
     throw new Error(
       '[BymaxNotificationModule] At least one channel must be configured (email, otp, sms, or push)'
@@ -85,6 +91,10 @@ export function validateOptions(options: BymaxNotificationModuleOptions): void {
 
   if (options.audit) {
     validateAuditOptions(options.audit)
+  }
+
+  if (options.preferences !== undefined) {
+    validatePreferencesOptions(options.preferences)
   }
 }
 

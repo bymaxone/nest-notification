@@ -35,6 +35,31 @@ export {
   type OtpDispatchPayload
 } from './services/notification.service'
 
+// Notification preferences
+export { NotificationPreferencesService } from './preferences/notification-preferences.service'
+export { InMemoryNotificationPreferenceStore } from './preferences/in-memory-preference.store'
+export {
+  RedisNotificationPreferenceStore,
+  type RedisNotificationPreferenceStoreOptions,
+  type RedisPreferenceLike
+} from './preferences/redis-preference.store'
+export type {
+  INotificationPreferenceStore,
+  PreferencesWrite,
+  StoredPreferences
+} from './interfaces/notification-preference-store.interface'
+export type {
+  NotificationEventDefinition,
+  PreferenceCatalogue,
+  PreferenceCheckInput,
+  PreferenceResolveInput,
+  PreferenceScope,
+  PreferenceState,
+  PreferencesOptions,
+  PreferencesView
+} from './interfaces/notification-preferences.interface'
+export type { PreferenceChannel } from '../shared/types/preference-channel.types'
+
 // Interceptors
 export { NotificationAuditInterceptor } from './interceptors/notification-audit.interceptor'
 
@@ -45,6 +70,7 @@ export {
   BYMAX_NOTIFICATION_OTP_STORAGE,
   BYMAX_NOTIFICATION_SMS_PROVIDER,
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
+  BYMAX_NOTIFICATION_PREFERENCE_STORE,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
   BYMAX_NOTIFICATION_LOG_REPOSITORY,
   BYMAX_NOTIFICATION_OBSERVER

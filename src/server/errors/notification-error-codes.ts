@@ -164,6 +164,21 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.NOT_IMPLEMENTED,
     message: 'Channel not enabled in module config'
   },
+  PREFERENCES_NOT_CONFIGURED: {
+    code: NOTIFICATION_ERROR_CODES.PREFERENCES_NOT_CONFIGURED,
+    status: HttpStatus.CONFLICT,
+    message: 'Notification preferences are not configured'
+  },
+  PREFERENCE_STORE_UNAVAILABLE: {
+    code: NOTIFICATION_ERROR_CODES.PREFERENCE_STORE_UNAVAILABLE,
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'Preference store unavailable'
+  },
+  INVALID_QUERY: {
+    code: NOTIFICATION_ERROR_CODES.INVALID_QUERY,
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Invalid parameter'
+  },
   INVALID_SCOPE_IDENTIFIER: {
     code: NOTIFICATION_ERROR_CODES.INVALID_SCOPE_IDENTIFIER,
     status: HttpStatus.BAD_REQUEST,

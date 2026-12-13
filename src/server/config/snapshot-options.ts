@@ -22,6 +22,7 @@ import type {
   OtpPurposeConfig,
   PushChannelOptions
 } from '../interfaces/notification-module-options.interface'
+import { readPreferencesOptions } from '../preferences/preference-catalogue'
 import {
   isPlainOrClassInstance,
   namesOf,
@@ -40,12 +41,17 @@ export const MODULE_KEYS = [
   'otp',
   'sms',
   'push',
-  'audit'
+  'audit',
+  'preferences'
 ] as const satisfies readonly (keyof BymaxNotificationModuleOptions)[]
 
-/** The group whose omission turns the audit trail off: a `null` is refused, not read as omitted. */
+/**
+ * The groups whose omission is the weaker posture (no audit trail, no preference checked): a `null`
+ * is refused, not read as omitted.
+ */
 export const MODULE_WEAKER_WHEN_UNSET = [
-  'audit'
+  'audit',
+  'preferences'
 ] as const satisfies readonly (keyof BymaxNotificationModuleOptions)[]
 
 /** Every key of a default tag. */
@@ -174,6 +180,9 @@ export function snapshotOptions(
   }
   if (read.audit !== undefined) {
     read.audit = readOptionKeys(read.audit, AUDIT_KEYS, AUDIT_WEAKER_WHEN_UNSET)
+  }
+  if (read.preferences !== undefined) {
+    read.preferences = readPreferencesOptions(read.preferences)
   }
   if (read.otp !== undefined) {
     const otp = readOptionKeys(read.otp, OTP_KEYS, WEAKER_WHEN_UNSET)

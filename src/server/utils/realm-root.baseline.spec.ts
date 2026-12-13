@@ -208,6 +208,11 @@ const PROMISE_EXEMPT: Readonly<Record<string, { count: number; reason: string }>
     reason:
       'The executable contract of a consumer storage, run by the consumer in a spec; it reaches no production bundle and decides no verdict of the library.'
   },
+  'src/testing/preference-store-contract.ts': {
+    count: 1,
+    reason:
+      'The executable contract of a consumer store, run by the consumer in a spec; it reaches no production bundle and decides no verdict of the library.'
+  },
   'src/server/utils/observe.ts': {
     count: 1,
     reason:

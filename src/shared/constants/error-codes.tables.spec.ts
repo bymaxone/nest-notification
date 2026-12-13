@@ -37,7 +37,10 @@ describe('NOTIFICATION_ERROR_CODES', () => {
       PUSH_SEND_FAILED: 'notification.push_send_failed',
       AUDIT_LOG_FAILED: 'notification.audit_log_failed',
       CHANNEL_DISABLED: 'notification.channel_disabled',
-      INVALID_SCOPE_IDENTIFIER: 'notification.invalid_scope_identifier'
+      INVALID_SCOPE_IDENTIFIER: 'notification.invalid_scope_identifier',
+      PREFERENCES_NOT_CONFIGURED: 'notification.preferences_not_configured',
+      PREFERENCE_STORE_UNAVAILABLE: 'notification.preference_store_unavailable',
+      INVALID_QUERY: 'notification.invalid_query'
     })
   })
 })

@@ -144,6 +144,21 @@ const EXPECTED_CATALOG = {
     code: 'notification.invalid_scope_identifier',
     status: HttpStatus.BAD_REQUEST,
     message: 'A tenant, recipient or purpose identifier is not valid'
+  },
+  PREFERENCES_NOT_CONFIGURED: {
+    code: 'notification.preferences_not_configured',
+    status: HttpStatus.CONFLICT,
+    message: 'Notification preferences are not configured'
+  },
+  PREFERENCE_STORE_UNAVAILABLE: {
+    code: 'notification.preference_store_unavailable',
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'Preference store unavailable'
+  },
+  INVALID_QUERY: {
+    code: 'notification.invalid_query',
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Invalid parameter'
   }
 }
 

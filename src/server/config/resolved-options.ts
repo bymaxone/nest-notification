@@ -28,6 +28,8 @@ import type {
   OtpPurposeConfig,
   PushChannelOptions
 } from '../interfaces/notification-module-options.interface'
+import { resolveCatalogue } from '../preferences/preference-catalogue'
+import type { ResolvedPreferences } from '../preferences/preference-catalogue'
 import { createCodeDigester } from '../utils/code-digest'
 import { asProviderValue, nullProto } from '../utils/read-options'
 
@@ -91,6 +93,8 @@ export interface ResolvedNotificationOptions {
   otp?: ResolvedOtpOptions
   push?: ResolvedPushOptions
   audit: ResolvedAuditOptions
+  /** Present only when `preferences` is configured. */
+  preferences?: ResolvedPreferences
 }
 
 /**
@@ -109,7 +113,8 @@ export function resolveOptions(
     audit: nullProto(resolveAudit(options)),
     ...(options.email ? { email: nullProto(resolveEmail(options.email)) } : {}),
     ...(options.otp ? { otp: nullProto(resolveOtp(options.otp)) } : {}),
-    ...(options.push ? { push: nullProto(resolvePush(options.push)) } : {})
+    ...(options.push ? { push: nullProto(resolvePush(options.push)) } : {}),
+    ...(options.preferences ? { preferences: resolveCatalogue(options.preferences.events) } : {})
   })
   return deepFreeze(asProviderValue(resolved))
 }

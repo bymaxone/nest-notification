@@ -28,6 +28,7 @@ import {
   BYMAX_NOTIFICATION_OBSERVER,
   BYMAX_NOTIFICATION_OPTIONS,
   BYMAX_NOTIFICATION_OTP_STORAGE,
+  BYMAX_NOTIFICATION_PREFERENCE_STORE,
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER
 } from './bymax-notification.constants'
@@ -44,8 +45,10 @@ import type {
   BymaxNotificationModuleOptions
 } from './interfaces/notification-module-options.interface'
 import type { INotificationObserver } from './interfaces/notification-observer.interface'
+import type { INotificationPreferenceStore } from './interfaces/notification-preference-store.interface'
 import type { IOtpStorage } from './interfaces/otp-storage.interface'
 import type { IPushProvider } from './interfaces/push-provider.interface'
+import { NotificationPreferencesService } from './preferences/notification-preferences.service'
 import { DefaultTemplateRenderer } from './providers/default-template-renderer'
 import { EscapingLogRepository } from './providers/escaping-log-repository'
 import { NoOpNotificationLogRepository } from './providers/no-op-notification-log.repository'
@@ -186,9 +189,11 @@ export class BymaxNotificationModule {
         BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
         BYMAX_NOTIFICATION_OTP_STORAGE,
         BYMAX_NOTIFICATION_PUSH_PROVIDER,
+        BYMAX_NOTIFICATION_PREFERENCE_STORE,
         EmailService,
         OtpService,
         PushService,
+        NotificationPreferencesService,
         NotificationService
       ]
     }
@@ -241,8 +246,19 @@ export class BymaxNotificationModule {
         ]
       },
       pushServiceProvider(),
+      NotificationPreferencesService,
       NotificationService
     ]
+  }
+
+  /** The preference store of the async path: `null` without the `preferences` option. */
+  private static asyncPreferenceStoreProvider(): FactoryProvider {
+    return {
+      provide: BYMAX_NOTIFICATION_PREFERENCE_STORE,
+      useFactory: (raw: BymaxNotificationModuleOptions): INotificationPreferenceStore | null =>
+        raw.preferences ? instantiate(raw.preferences.store) : null,
+      inject: [RAW_NOTIFICATION_OPTIONS]
+    }
   }
 
   /**
@@ -298,7 +314,8 @@ export class BymaxNotificationModule {
         useFactory: (raw: BymaxNotificationModuleOptions): IPushProvider | null =>
           raw.push ? instantiate(raw.push.provider) : null,
         inject: [RAW_NOTIFICATION_OPTIONS]
-      }
+      },
+      BymaxNotificationModule.asyncPreferenceStoreProvider()
     ]
   }
 
@@ -324,6 +341,11 @@ export class BymaxNotificationModule {
     if (resolved.push && options.push) {
       providers.push(resolveAsProvider(BYMAX_NOTIFICATION_PUSH_PROVIDER, options.push.provider))
     }
+    if (resolved.preferences && options.preferences) {
+      providers.push(
+        resolveAsProvider(BYMAX_NOTIFICATION_PREFERENCE_STORE, options.preferences.store)
+      )
+    }
     return providers
   }
 
@@ -345,7 +367,7 @@ export class BymaxNotificationModule {
     if (resolved.push) {
       services.push(PushService)
     }
-    services.push(NotificationService)
+    services.push(NotificationPreferencesService, NotificationService)
     return services
   }
 }
