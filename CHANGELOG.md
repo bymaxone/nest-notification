@@ -33,9 +33,9 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `notification.preference_stored_not_read` (500).
 - The send outcome `skipped`, the audit verbs `skipped` and `preferences_changed`, and the log event
   `NOTIFICATION_PREFERENCES_NOT_CONFIGURED`.
-- A write stores the cells it is given, as given, and keeps every other stored choice until a
-  `reset`, including those for events and channels the running catalogue does not know. A row holds
-  at most 400 events.
+- A write stores the unlocked cells it is given, as given, and keeps every other stored choice until
+  a `reset`, including those for events and channels the running catalogue does not know. A row
+  holds at most 400 events.
 
 ### Known limitations
 
