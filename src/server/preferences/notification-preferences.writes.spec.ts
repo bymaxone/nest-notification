@@ -123,7 +123,7 @@ describe('NotificationPreferencesService.update', () => {
     expect(entries(sink).map((entry) => entry.channel)).toEqual(['email', 'push'])
   })
 
-  it('stores only what differs from the defaults and answers the new view', async () => {
+  it('stores the cells the user set and answers the new view', async () => {
     const { service, store } = build()
 
     const view = await service.update({
@@ -133,7 +133,8 @@ describe('NotificationPreferencesService.update', () => {
 
     const row = await store.get('t1', 'u1')
     expect(Object.entries(row?.overrides ?? {})).toEqual([
-      ['comment.created', { email: true, push: false }]
+      ['comment.created', { email: true, push: false }],
+      ['__proto__', { push: true }]
     ])
     expect(view.version).toBe(row?.version)
     expect(view.version).toBeGreaterThan(0)
@@ -154,14 +155,14 @@ describe('NotificationPreferencesService.update', () => {
     expect(Object.keys(row?.overrides ?? {})).toEqual(['__proto__'])
   })
 
-  it('drops an override once a cell is back on its default', async () => {
+  it('keeps a cell the user set back to its default', async () => {
     const { service, store } = build()
     await service.update({ ...SCOPE, changes: [OFF_PUSH, ON_EMAIL] })
 
     await service.update({ ...SCOPE, changes: [{ ...OFF_PUSH, isEnabled: true }] })
 
     expect((await store.get('t1', 'u1'))?.overrides).toEqual({
-      'comment.created': { email: true }
+      'comment.created': { email: true, push: true }
     })
   })
 
@@ -173,18 +174,20 @@ describe('NotificationPreferencesService.update', () => {
       changes: [OFF_PUSH, { ...OFF_PUSH, isEnabled: true }]
     })
 
-    expect(view.version).toBe(0)
+    expect(view.version).toBeGreaterThan(0)
+    expect(enabled(view)).toContain('comment.created:push')
     expect(sink.create).not.toHaveBeenCalled()
   })
 
-  it('writes and audits nothing when nothing changes', async () => {
+  it('stores a cell set to its default once, and audits nothing', async () => {
     const { service, store, sink } = build()
     const set = jest.spyOn(store, 'set')
 
+    const first = await service.update({ ...SCOPE, changes: [{ ...OFF_PUSH, isEnabled: true }] })
     const view = await service.update({ ...SCOPE, changes: [{ ...OFF_PUSH, isEnabled: true }] })
 
-    expect(view.version).toBe(0)
-    expect(set).not.toHaveBeenCalled()
+    expect(view.version).toBe(first.version)
+    expect(set).toHaveBeenCalledTimes(1)
     expect(sink.create).not.toHaveBeenCalled()
   })
 
@@ -338,7 +341,7 @@ describe('NotificationPreferencesService.update', () => {
     expect(sink.create).not.toHaveBeenCalled()
   })
 
-  it('ignores a removed event on read and drops it on the next write', async () => {
+  it('keeps the choices of an event removed from the catalogue', async () => {
     const before = build()
     await before.service.update({
       ...SCOPE,
@@ -349,7 +352,8 @@ describe('NotificationPreferencesService.update', () => {
     await after.service.update({ ...SCOPE, changes: [ON_EMAIL] })
 
     expect((await before.store.get('t1', 'u1'))?.overrides).toEqual({
-      'comment.created': { email: true, push: false }
+      'comment.created': { email: true, push: false },
+      'security.alert': { push: false }
     })
   })
 

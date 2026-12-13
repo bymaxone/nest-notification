@@ -21,7 +21,11 @@ export const PREFERENCE_CHANNELS = [
 /** The most events a catalogue holds. */
 export const MAX_EVENTS = 200
 
-const EVENT_KEY = /^[a-z0-9_.-]{1,64}$/
+/** What an event key is made of. A stored row's key outside it is not carried into a write. */
+export const EVENT_KEY = /^[a-z0-9_.-]{1,64}$/
+
+/** The most events a written row holds: room to replace a whole catalogue. */
+export const MAX_ROW_EVENTS = 2 * MAX_EVENTS
 
 /** Every key of the `preferences` section. */
 export const PREFERENCES_KEYS = [

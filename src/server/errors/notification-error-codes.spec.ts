@@ -170,6 +170,11 @@ const EXPECTED_CATALOG = {
     status: HttpStatus.CONFLICT,
     message: 'The preferences were changed by another write'
   },
+  PREFERENCE_ROW_FULL: {
+    code: 'notification.preference_row_full',
+    status: HttpStatus.CONFLICT,
+    message: 'The stored preferences hold too many events to take this change'
+  },
   PREFERENCE_AUDIT_FAILED: {
     code: 'notification.preference_audit_failed',
     status: HttpStatus.INTERNAL_SERVER_ERROR,

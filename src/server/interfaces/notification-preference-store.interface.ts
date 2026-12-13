@@ -7,7 +7,10 @@ import type { PreferenceChannel } from '../../shared/types/preference-channel.ty
 
 /** What a user has switched away from the defaults. */
 export interface StoredPreferences {
-  /** By event key, only the channels whose value differs from the default. */
+  /**
+   * By event key, the channels the user set, as set. An entry for an event or a channel the
+   * catalogue does not know is kept and ignored while unknown.
+   */
   overrides: Record<string, Partial<Record<PreferenceChannel, boolean>>>
   /** Assigned by the store, for optimistic concurrency. A positive safe integer. */
   version: number

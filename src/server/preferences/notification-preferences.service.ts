@@ -228,13 +228,15 @@ export class NotificationPreferencesService {
   }
 
   /**
-   * Changes a user's preferences. Every change is validated before any is stored, and only values
-   * that differ from the defaults are kept. A call that changes nothing writes nothing.
+   * Changes a user's preferences. Every change is validated before any is stored. Each cell given
+   * is stored as given and every other stored choice is kept, so a call whose cells are already
+   * stored writes nothing.
    *
    * @param input - The user, the changes and, optionally, the version they were made on.
    * @returns The preferences after the write.
    * @throws NotificationException `PREFERENCES_NOT_CONFIGURED`, `INVALID_SCOPE_IDENTIFIER`,
-   * `INVALID_QUERY`, `PREFERENCE_LOCKED`, `PREFERENCE_CONFLICT`, `PREFERENCE_STORE_UNAVAILABLE`,
+   * `INVALID_QUERY`, `PREFERENCE_LOCKED`, `PREFERENCE_CONFLICT`, `PREFERENCE_ROW_FULL`,
+   * `PREFERENCE_STORE_UNAVAILABLE`,
    * `PREFERENCE_AUDIT_FAILED` (stored but not audited; only when `audit.swallowErrors` is `false`)
    * or `PREFERENCE_STORED_NOT_READ` (stored, and the store failed the read that follows).
    */
@@ -262,19 +264,18 @@ export class NotificationPreferencesService {
     const changes = readChanges(fields.changes, catalogue)
     const expected = readExpectedVersion(fields.expectedVersion)
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
-      const row = await checkedAwait(this.load(scope, catalogue.events), OWNER)
+      const row = await checkedAwait(this.load(scope, catalogue.events, true), OWNER)
       if (expected !== undefined && expected !== (row?.version ?? 0)) {
         break
       }
-      const { overrides, changed } = applyChanges(catalogue, row, changes)
+      const { overrides, changed, isDirty } = applyChanges(catalogue, row, changes)
       const value = { overrides, updatedAt: Date.now() }
       const isStored =
-        changed.size === 0 ||
-        (await checkedAwait(this.save(scope, value, row?.version ?? null), OWNER))
+        !isDirty || (await checkedAwait(this.save(scope, value, row?.version ?? null), OWNER))
       if (isStored) {
         await checkedAwait(this.audit(scope, changed), OWNER)
         // Nothing was written: the row just read is the answer.
-        return changed.size === 0
+        return !isDirty
           ? viewOf(catalogue.events, row)
           : await checkedAwait(this.readBack(scope), OWNER)
       }
@@ -389,13 +390,15 @@ export class NotificationPreferencesService {
   /** Reads the user's row; any failure of the store becomes `PREFERENCE_STORE_UNAVAILABLE`. */
   private async load(
     scope: PreferenceScope,
-    events: readonly ResolvedPreferenceEvent[]
+    events: readonly ResolvedPreferenceEvent[],
+    isForWrite = false
   ): Promise<PreferenceRow | undefined> {
     const store = this.store as INotificationPreferenceStore
     let row: PreferenceRow | undefined
     let failure: { cause: unknown } | undefined
     try {
-      row = rowOf(await checkedAwait(store.get(scope.tenantId, scope.userId), OWNER), events)
+      const answer = await checkedAwait(store.get(scope.tenantId, scope.userId), OWNER)
+      row = rowOf(answer, events, isForWrite)
     } catch (cause) {
       failure = { cause }
     }

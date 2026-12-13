@@ -442,7 +442,7 @@ if (error.code === NOTIFICATION_ERROR_CODES.OTP_MAX_ATTEMPTS_EXCEEDED) {
 
 ### 8. Notification preferences
 
-Let each user choose which events reach them on which channel. You declare the events once, a stored row holds only what a user changed, and `NotificationPreferencesService` answers over that.
+Let each user choose which events reach them on which channel. You declare the events once, a stored row holds only what a user set, and `NotificationPreferencesService` answers over that.
 
 ```typescript
 BymaxNotificationModule.forRoot({
@@ -523,7 +523,17 @@ export class PreferenceChangesController {
 }
 ```
 
-Every change is validated before any is stored: an event or a channel the catalogue does not list is `notification.invalid_query`, and switching off a `locked` pair is `notification.preference_locked`. Only values that differ from the defaults are kept, and an event you removed from the catalogue is dropped on the next write. With `expectedVersion` (the `version` of the view the user edited) a write made on a stale view is `notification.preference_conflict`; without it the changes are applied over the row as it is by then. An `update` that changes nothing writes nothing. Both calls write one audit entry per channel that changed (`verb: 'preferences_changed'`) to `audit.repository`; a `reset` of an unreadable row writes one for each listed channel. With `audit.swallowErrors: false`, a failed audit write is `notification.preference_audit_failed`: the change **is** stored, and sending it again with the old `expectedVersion` answers `notification.preference_conflict`. An `update` that stored its changes and then cannot read them back is `notification.preference_stored_not_read`: the change **is** stored, so read it with `get` instead of sending it again.
+Every change is validated before any is stored: an event or a channel the catalogue does not list is `notification.invalid_query`, and switching off a `locked` pair is `notification.preference_locked`. With `expectedVersion` (the `version` of the view the user edited) a write made on a stale view is `notification.preference_conflict`; without it the changes are applied over the row as it is by then. An `update` whose cells are already stored writes nothing. Both calls write one audit entry per channel that changed (`verb: 'preferences_changed'`) to `audit.repository`; a `reset` of an unreadable row writes one for each listed channel. With `audit.swallowErrors: false`, a failed audit write is `notification.preference_audit_failed`: the change **is** stored, and sending it again with the old `expectedVersion` answers `notification.preference_conflict`. An `update` that stored its changes and then cannot read them back is `notification.preference_stored_not_read`: the change **is** stored, so read it with `get` instead of sending it again.
+
+**What a stored row keeps.** `update` stores each cell it is given, as given, even when the value equals the current default, so a later change of a default does not reverse what the user chose. A form that sends the whole matrix therefore fixes every cell it sends; send only what the user touched if the others should follow your defaults.
+
+Every other stored choice stays as it is until a `reset`:
+
+- A choice for an event or a channel this catalogue does not know is kept and ignored while unknown, then applies again when it is known. A rolling deploy, or an event you remove and bring back, therefore loses nothing.
+- A locked pair is never written, and the choice stored before the lock applies again after an unlock.
+- A key reused for a different event inherits the old choice, so do not reuse event keys.
+
+A row holds at most 400 events, twice what a catalogue can. An `update` that would take it past that is `notification.preference_row_full` and stores nothing; `reset` clears the row. Only boolean choices of the `email`, `push` and `in_app` channels, under well-formed event keys, are carried into a write.
 
 **Sending.** Name the user and the event on a send, and the library makes it only when the preference allows:
 
@@ -1383,7 +1393,7 @@ Type-only exports: they carry no runtime code. The hooks that use them are descr
 | `PreferenceChange`                        | One cell an `update` changes.             | `event`, `channel`, `isEnabled`.                                                                                                                                                        |
 | `NotificationPreferenceRef`               | The `preference` of a send.               | `userId` and `event`, a catalogue key. An unknown event is `notification.invalid_query`.                                                                                                |
 | `INotificationPreferenceStore`            | The store port.                           | `name`, `get`, `set(tenantId, userId, value, expectedVersion)` (atomic compare-and-set, `null` creates only) and `delete`. The store assigns the version.                               |
-| `StoredPreferences`                       | A stored row.                             | `overrides` (only the changed channels, by event key), `version` (positive safe integer), `updatedAt` (epoch ms).                                                                       |
+| `StoredPreferences`                       | A stored row.                             | `overrides` (the channels the user set, by event key), `version` (positive safe integer), `updatedAt` (epoch ms).                                                                       |
 | `PreferencesWrite`                        | What `set` receives.                      | `StoredPreferences` without `version`.                                                                                                                                                  |
 | `RedisNotificationPreferenceStoreOptions` | Options of the Redis store.               | `redisClient` and optional `namespace` (default `'notification'`).                                                                                                                      |
 | `RedisPreferenceLike`                     | The Redis surface that store needs.       | `eval` and `del`; an ioredis client fits.                                                                                                                                               |
@@ -1480,6 +1490,7 @@ Codes never change once published; default messages are English, so localize on 
 | `notification.preference_store_unavailable`      | 503    | `NotificationPreferencesService`, and a send with `preference` — the preference store threw, rejected or answered something that is not a row                                                                                                                 |
 | `notification.preference_locked`                 | 409    | `NotificationPreferencesService` — `update` asked to switch off a locked pair                                                                                                                                                                                 |
 | `notification.preference_conflict`               | 409    | `NotificationPreferencesService` — another write came first; read again and retry                                                                                                                                                                             |
+| `notification.preference_row_full`               | 409    | `NotificationPreferencesService` — `update` would take the stored row past 400 events; `reset` clears it                                                                                                                                                      |
 | `notification.preference_audit_failed`           | 500    | `NotificationPreferencesService` — the change was stored and its audit entry was not (only with `audit.swallowErrors: false`)                                                                                                                                 |
 | `notification.preference_stored_not_read`        | 500    | `NotificationPreferencesService.update` — the change was stored and could not be read back                                                                                                                                                                    |
 | `notification.invalid_query`                     | 400    | `NotificationPreferencesService`, and a send with `preference` — an input, event or channel that is not valid; `details.field` names it                                                                                                                       |

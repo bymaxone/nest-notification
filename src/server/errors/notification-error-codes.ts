@@ -184,6 +184,11 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.CONFLICT,
     message: 'The preferences were changed by another write'
   },
+  PREFERENCE_ROW_FULL: {
+    code: NOTIFICATION_ERROR_CODES.PREFERENCE_ROW_FULL,
+    status: HttpStatus.CONFLICT,
+    message: 'The stored preferences hold too many events to take this change'
+  },
   PREFERENCE_AUDIT_FAILED: {
     code: NOTIFICATION_ERROR_CODES.PREFERENCE_AUDIT_FAILED,
     status: HttpStatus.INTERNAL_SERVER_ERROR,

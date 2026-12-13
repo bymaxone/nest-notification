@@ -6,16 +6,21 @@
 import type { PreferenceChannel } from '../../shared/types/preference-channel.types'
 import type { StoredPreferences } from '../interfaces/notification-preference-store.interface'
 import { isPlainOrClassInstance, readName } from '../utils/read-options'
-import { PREFERENCE_CHANNELS, cellFor } from './preference-catalogue'
+import { EVENT_KEY, PREFERENCE_CHANNELS, cellFor } from './preference-catalogue'
 import type { ResolvedPreferenceEvent } from './preference-catalogue'
 
 /** What the row says for the channels of one event. */
 type Choices = ReadonlyMap<PreferenceChannel, boolean>
 
+// Read from the global once, when the module loads.
+const keysOf = Object.keys
+
 /** A row as the service uses it: a copy of what was asked for, so the answer is read once. */
 export interface PreferenceRow {
   version: number
   choices: ReadonlyMap<string, Choices>
+  /** What a write keeps: every stored choice, whether this catalogue can change it or not. */
+  carried: ReadonlyMap<string, Choices>
 }
 
 /** The refusal of an answer of the wrong kind; the caller reports it as the store's failure. */
@@ -44,17 +49,46 @@ function choicesOf(held: object, event: ResolvedPreferenceEvent): Choices {
   return choices
 }
 
+/** The boolean choices of the library's channels; anything else an entry holds is not kept. */
+function booleansOf(held: unknown): Choices {
+  const choices = new Map<PreferenceChannel, boolean>()
+  if (typeof held === 'object' && held !== null && !Array.isArray(held)) {
+    for (const channel of PREFERENCE_CHANNELS) {
+      const value: unknown = readName(held, channel)
+      if (typeof value === 'boolean') {
+        choices.set(channel, value)
+      }
+    }
+  }
+  return choices
+}
+
+/** Every entry of a row that a write keeps, the events this catalogue does not know included. */
+function carriedOf(rows: object): PreferenceRow['carried'] {
+  const carried = new Map<string, Choices>()
+  for (const key of keysOf(rows)) {
+    const choices = EVENT_KEY.test(key) ? booleansOf(readName(rows, key)) : undefined
+    if (choices !== undefined && choices.size > 0) {
+      carried.set(key, choices)
+    }
+  }
+  return carried
+}
+
 /**
  * The row a store answered `get` with, copied for the events asked about.
  *
  * @param answer - What the store answered.
- * @param events - The events of the catalogue to copy; what the row holds beyond them is not read.
+ * @param events - The events of the catalogue to copy.
+ * @param isForWrite - Whether to copy what a write keeps too; without it, what the row holds beyond
+ * `events` is not read.
  * @returns The row, or `undefined` when the user has none.
  * @throws TypeError For anything that is not `null` or a row; a getter of the answer may throw its own.
  */
 export function rowOf(
   answer: unknown,
-  events: readonly ResolvedPreferenceEvent[]
+  events: readonly ResolvedPreferenceEvent[],
+  isForWrite: boolean
 ): PreferenceRow | undefined {
   if (answer === null) {
     return undefined
@@ -75,7 +109,7 @@ export function rowOf(
       choices.set(event.key, choicesOf(record(held), event))
     }
   }
-  return { version, choices }
+  return { version, choices, carried: isForWrite ? carriedOf(rows) : new Map() }
 }
 
 /**
