@@ -228,9 +228,9 @@ export class NotificationPreferencesService {
   }
 
   /**
-   * Changes a user's preferences. Every change is validated before any is stored. Each cell given
-   * is stored as given and every other stored choice is kept, so a call whose cells are already
-   * stored writes nothing.
+   * Changes a user's preferences. Every change is validated before any is stored. Each unlocked
+   * cell given is stored as given and every other stored choice is kept, so a call whose cells are
+   * already stored writes nothing.
    *
    * @param input - The user, the changes and, optionally, the version they were made on.
    * @returns The preferences after the write.

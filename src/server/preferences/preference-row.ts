@@ -114,7 +114,7 @@ export function rowOf(
 
 /**
  * Whether one `(event, channel)` is on for the user: what the row says over the default. A locked
- * pair is always on and an unlisted one never, because {@link rowOf} copies no choice for either and
+ * pair is always on and an unlisted one never, because {@link rowOf} puts no choice for either in `choices` and
  * their defaults are fixed by the catalogue.
  *
  * @param event - The event of the catalogue.

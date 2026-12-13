@@ -5,7 +5,7 @@
 
 import type { PreferenceChannel } from '../../shared/types/preference-channel.types'
 
-/** What a user has switched away from the defaults. */
+/** What a user has set. */
 export interface StoredPreferences {
   /**
    * By event key, the channels the user set, as set. An entry for an event or a channel the
