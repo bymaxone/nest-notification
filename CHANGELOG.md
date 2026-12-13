@@ -11,6 +11,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-14
+
 ### Added
 
 - **Per-user notification preferences, reads.** A `preferences` module option declares the event
@@ -32,7 +34,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `notification.preference_audit_failed` (500) and
   `notification.preference_stored_not_read` (500).
 - The send outcome `skipped`, the audit verbs `skipped` and `preferences_changed`, and the log event
-  `NOTIFICATION_PREFERENCES_NOT_CONFIGURED`.
+  `NOTIFICATION_PREFERENCES_NOT_CONFIGURED`: a send with `preference` on a module without the
+  `preferences` option goes out unchecked and logs it once.
 - A write stores the unlocked cells it is given, as given, and keeps every other stored choice until
   a `reset`, including those for events and channels the running catalogue does not know. A row
   holds at most 400 events.
@@ -2542,7 +2545,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/bymaxone/nest-notification/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/bymaxone/nest-notification/compare/v1.5.20...v1.6.0
 [1.5.20]: https://github.com/bymaxone/nest-notification/compare/v1.5.18...v1.5.20
 [1.5.19]: https://github.com/bymaxone/nest-notification/compare/v1.5.18...5c11105
