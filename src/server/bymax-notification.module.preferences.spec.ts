@@ -12,8 +12,10 @@ import { NotificationException } from './errors/notification-exception'
 import type { BymaxNotificationModuleOptions } from './interfaces/notification-module-options.interface'
 import { InMemoryNotificationPreferenceStore } from './preferences/in-memory-preference.store'
 import { NotificationPreferencesService } from './preferences/notification-preferences.service'
-import { baseInput, makeProvider } from './services/__tests__/email-service.fixtures'
+import { InMemoryOtpStorage } from './providers/in-memory-otp.storage'
+import { baseInput, makeProvider, makeRenderer } from './services/__tests__/email-service.fixtures'
 import { EmailService } from './services/email.service'
+import { OtpService } from './services/otp.service'
 import { PushService } from './services/push.service'
 
 const events = [{ key: 'comment.created', channels: ['email' as const], defaults: {} }]
@@ -89,6 +91,34 @@ describe.each(FORMS)('preferences registration with %s', (_label, register) => {
     ).resolves.toStrictEqual({ results: [], isSkipped: true })
     expect(mail.send).not.toHaveBeenCalled()
     expect(devices).not.toHaveBeenCalled()
+  })
+
+  it('sends an emailed code to a user who switched the email channel off', async () => {
+    const mail = makeProvider()
+    const moduleRef = await compile({
+      email: {
+        provider: mail,
+        defaultFrom: 'noreply@example.com',
+        templateRenderer: makeRenderer()
+      },
+      otp: { storage: new InMemoryOtpStorage() },
+      preferences: { store: InMemoryNotificationPreferenceStore, events }
+    })
+    await moduleRef.get(NotificationPreferencesService).update({
+      tenantId: 't',
+      userId: 'u',
+      changes: [{ event: 'comment.created', channel: 'email', isEnabled: false }]
+    })
+
+    await moduleRef.get(OtpService).generate({
+      tenantId: 't',
+      recipient: 'jane@acme.com',
+      purpose: 'login',
+      userId: 'u',
+      deliverVia: 'email'
+    })
+
+    expect(mail.send).toHaveBeenCalledTimes(1)
   })
 
   it('registers a service that refuses without the option', async () => {

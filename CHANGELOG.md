@@ -27,8 +27,9 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `./testing`.
 - Error codes `notification.preferences_not_configured` (409),
   `notification.preference_store_unavailable` (503), `notification.invalid_query` (400),
-  `notification.preference_locked` (409), `notification.preference_conflict` (409) and
-  `notification.preference_audit_failed` (500).
+  `notification.preference_locked` (409), `notification.preference_conflict` (409),
+  `notification.preference_audit_failed` (500) and
+  `notification.preference_stored_not_read` (500).
 - The send outcome `skipped`, the audit verbs `skipped` and `preferences_changed`, and the log event
   `NOTIFICATION_PREFERENCES_NOT_CONFIGURED`.
 
@@ -47,6 +48,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `NotificationLogVerb`, `NotificationSendOutcome` or the error codes.
 - With `audit.swallowErrors: false`, `PREFERENCE_AUDIT_FAILED` means the change was stored: do not
   retry it with the old `expectedVersion`.
+- `PREFERENCE_STORED_NOT_READ` also means the change was stored: read it with `get`.
 
 ## [1.6.0] - 2026-12-11
 

@@ -541,6 +541,66 @@ describe('NotificationPreferencesService.reset', () => {
   })
 })
 
+describe('NotificationPreferencesService writes and the read that answers them', () => {
+  it('says the change was stored when the read after the write fails', async () => {
+    const { service, store, sink } = build()
+    const get = store.get.bind(store)
+    jest.spyOn(store, 'get').mockImplementationOnce(get).mockRejectedValue(new Error('down'))
+
+    const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+    expect(error.code).toBe('notification.preference_stored_not_read')
+    expect(error.getStatus()).toBe(500)
+    expect((error.cause as Error).message).toBe('down')
+    expect(entries(sink).map((e) => e.channel)).toEqual(['push'])
+    expect((await get('t1', 'u1'))?.overrides).toEqual({ 'comment.created': { push: false } })
+  })
+
+  it('passes on a failure of that read that is not the store failing', async () => {
+    const { service, store } = build()
+    const get = store.get.bind(store)
+    jest
+      .spyOn(store, 'get')
+      .mockImplementationOnce(get)
+      .mockImplementation(async () => {
+        Reflect.set(Object.prototype, 'planted', true)
+        return null
+      })
+
+    try {
+      const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+      expect(error.code).not.toBe('notification.preference_stored_not_read')
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'planted')
+    }
+  })
+
+  it('answers an update that changes nothing from the row it has read', async () => {
+    const { service, store } = build()
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+    const get = jest.spyOn(store, 'get')
+
+    const view = await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+
+    expect(view.version).toBeGreaterThan(0)
+    expect(enabled(view)).not.toContain('comment.created:push')
+    expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers a reset with the defaults without reading again', async () => {
+    const { service, store } = build()
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+    const get = jest.spyOn(store, 'get')
+
+    const view = await service.reset(SCOPE)
+
+    expect(view.version).toBe(0)
+    expect(enabled(view)).toContain('comment.created:push')
+    expect(get).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('NotificationPreferencesService writes under a polluted realm root', () => {
   const plant = (): boolean => Reflect.set(Object.prototype, 'planted', true)
 

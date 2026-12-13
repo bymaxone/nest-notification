@@ -174,6 +174,11 @@ const EXPECTED_CATALOG = {
     code: 'notification.preference_audit_failed',
     status: HttpStatus.INTERNAL_SERVER_ERROR,
     message: 'The preference change was stored, but its audit entry was not written'
+  },
+  PREFERENCE_STORED_NOT_READ: {
+    code: 'notification.preference_stored_not_read',
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    message: 'The preference change was stored, but the preferences could not be read back'
   }
 }
 

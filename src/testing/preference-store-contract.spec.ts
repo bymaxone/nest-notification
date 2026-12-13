@@ -120,8 +120,9 @@ describe('notificationPreferenceStoreContract', () => {
         get: async (tenantId, userId) => {
           const row = await inner.get(tenantId, userId)
           if (row === null) return null
-          const start = starts.get(`${tenantId}/${userId}`) ?? row.version
-          starts.set(`${tenantId}/${userId}`, start)
+          const key = JSON.stringify([tenantId, userId])
+          const start = starts.get(key) ?? row.version
+          starts.set(key, start)
           return { ...row, version: Math.min(row.version, start + 1) }
         }
       }))

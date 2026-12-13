@@ -89,9 +89,6 @@ interface SendProgress {
  * @returns The outcome.
  */
 function sendOutcomeOf(progress: SendProgress, error: unknown): NotificationSendOutcome {
-  if (progress.stage === 'skipped') {
-    return 'skipped'
-  }
   if (progress.stage === 'accepted') {
     return 'sent'
   }
@@ -297,7 +294,6 @@ export class EmailService {
     if (!refused) {
       return undefined
     }
-    progress.stage = 'skipped'
     const recipient = this.maskRecipients(input.to)
     const row = this.auditEntry(
       'skipped',
@@ -308,6 +304,8 @@ export class EmailService {
       {}
     )
     await own(this.audit({ ...row, metadata: { event: refused.event } }), 'EmailService')
+    // Only now: a refusal whose audit write rejects the send is `rejected`, not `skipped`.
+    progress.stage = 'skipped'
     assertStandardRealmRoot('EmailService')
     return { messageId: '', isSkipped: true }
   }

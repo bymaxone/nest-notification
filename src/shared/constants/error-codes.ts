@@ -56,7 +56,8 @@ export const NOTIFICATION_ERROR_CODES = {
   INVALID_QUERY: 'notification.invalid_query',
   PREFERENCE_LOCKED: 'notification.preference_locked',
   PREFERENCE_CONFLICT: 'notification.preference_conflict',
-  PREFERENCE_AUDIT_FAILED: 'notification.preference_audit_failed'
+  PREFERENCE_AUDIT_FAILED: 'notification.preference_audit_failed',
+  PREFERENCE_STORED_NOT_READ: 'notification.preference_stored_not_read'
 } as const
 
 /**

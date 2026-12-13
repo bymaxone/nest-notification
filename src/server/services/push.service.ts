@@ -362,7 +362,6 @@ export class PushService {
     if (!refused) {
       return undefined
     }
-    progress.stage = 'skipped'
     await own(
       this.audit({
         timestamp: Date.now(),
@@ -376,6 +375,8 @@ export class PushService {
       }),
       OWNER
     )
+    // Only now: a refusal whose audit write rejects the send is `rejected`, not `skipped`.
+    progress.stage = 'skipped'
     assertStandardRealmRoot(OWNER)
     return { results: [], isSkipped: true }
   }

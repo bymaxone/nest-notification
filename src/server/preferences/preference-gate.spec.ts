@@ -223,6 +223,21 @@ describe('a send its preference refuses', () => {
       code: 'notification.audit_log_failed'
     })
   })
+
+  it('counts a refusal whose audit write rejects the send as rejected, not skipped', async () => {
+    const { email, push, audit, observer } = await setup({ swallowErrors: false })
+    audit.create.mockRejectedValue(new Error('audit down'))
+
+    await expect(email.send({ ...baseInput, preference: PREFERENCE })).rejects.toThrow()
+    await expect(email.sendTemplate({ ...template, preference: PREFERENCE })).rejects.toThrow()
+    await expect(push.send({ ...PUSH, preference: PREFERENCE })).rejects.toThrow()
+
+    expect(observer.onSend.mock.calls.map(([report]) => [report.channel, report.outcome])).toEqual([
+      ['email', 'rejected'],
+      ['email', 'rejected'],
+      ['push', 'rejected']
+    ])
+  })
 })
 
 describe('a send its preference allows', () => {

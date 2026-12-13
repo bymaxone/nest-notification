@@ -120,6 +120,27 @@ function everyChannel(catalogue: ResolvedPreferences): ChangedCells {
   return new Map(listed.map((channel) => [channel, []]))
 }
 
+/** What a row, or its absence, says over the whole catalogue. */
+function viewOf(
+  events: readonly ResolvedPreferenceEvent[],
+  row: PreferenceRow | undefined
+): PreferencesView {
+  return {
+    version: row?.version ?? 0,
+    events: events.map((event) => {
+      const state = (channel: PreferenceChannel): PreferenceState => ({
+        isEnabled: isEnabled(event, channel, row),
+        isLocked: cellFor(event, channel).isLocked,
+        isAvailable: cellFor(event, channel).isAvailable
+      })
+      return {
+        key: event.key,
+        channels: { email: state('email'), push: state('push'), in_app: state('in_app') }
+      }
+    })
+  }
+}
+
 /** Reads and changes per-user notification preferences over the configured catalogue. */
 @Injectable()
 export class NotificationPreferencesService {
@@ -213,8 +234,9 @@ export class NotificationPreferencesService {
    * @param input - The user, the changes and, optionally, the version they were made on.
    * @returns The preferences after the write.
    * @throws NotificationException `PREFERENCES_NOT_CONFIGURED`, `INVALID_SCOPE_IDENTIFIER`,
-   * `INVALID_QUERY`, `PREFERENCE_LOCKED`, `PREFERENCE_CONFLICT`, `PREFERENCE_STORE_UNAVAILABLE`, or
-   * `PREFERENCE_AUDIT_FAILED` (stored but not audited; only when `audit.swallowErrors` is `false`).
+   * `INVALID_QUERY`, `PREFERENCE_LOCKED`, `PREFERENCE_CONFLICT`, `PREFERENCE_STORE_UNAVAILABLE`,
+   * `PREFERENCE_AUDIT_FAILED` (stored but not audited; only when `audit.swallowErrors` is `false`)
+   * or `PREFERENCE_STORED_NOT_READ` (stored, and the store failed the read that follows).
    */
   update(input: PreferenceUpdateInput): Promise<PreferencesView> {
     return ownChecked(this.updated(input), OWNER)
@@ -251,13 +273,30 @@ export class NotificationPreferencesService {
         (await checkedAwait(this.save(scope, value, row?.version ?? null), OWNER))
       if (isStored) {
         await checkedAwait(this.audit(scope, changed), OWNER)
-        return await checkedAwait(this.view(scope), OWNER)
+        // Nothing was written: the row just read is the answer.
+        return changed.size === 0
+          ? viewOf(catalogue.events, row)
+          : await checkedAwait(this.readBack(scope), OWNER)
       }
       if (expected !== undefined) {
         break
       }
     }
     throw new NotificationException('PREFERENCE_CONFLICT')
+  }
+
+  /** The view after a write. A store that cannot answer by now does not undo it, and says so. */
+  private async readBack(scope: PreferenceScope): Promise<PreferencesView> {
+    try {
+      return await checkedAwait(this.view(scope), OWNER)
+    } catch (error) {
+      if (!isStoreFailure(error)) {
+        throw error
+      }
+      throw new NotificationException('PREFERENCE_STORED_NOT_READ', undefined, {
+        cause: (error as NotificationException).cause
+      })
+    }
   }
 
   private async restored(input: PreferenceScope): Promise<PreferencesView> {
@@ -280,28 +319,14 @@ export class NotificationPreferencesService {
       const changed = row ? overriddenCells(catalogue, row) : everyChannel(catalogue)
       await checkedAwait(this.audit(scope, changed), OWNER)
     }
-    return await checkedAwait(this.view(scope), OWNER)
+    return viewOf(catalogue.events, undefined)
   }
 
   private async view(input: PreferenceScope): Promise<PreferencesView> {
     const { events } = this.require()
     const fields = fieldsOf(input)
     const scope = scopeOf(fields.tenantId, fields.userId)
-    const row = await checkedAwait(this.load(scope, events), OWNER)
-    return {
-      version: row?.version ?? 0,
-      events: events.map((event) => {
-        const state = (channel: PreferenceChannel): PreferenceState => ({
-          isEnabled: isEnabled(event, channel, row),
-          isLocked: cellFor(event, channel).isLocked,
-          isAvailable: cellFor(event, channel).isAvailable
-        })
-        return {
-          key: event.key,
-          channels: { email: state('email'), push: state('push'), in_app: state('in_app') }
-        }
-      })
-    }
+    return viewOf(events, await checkedAwait(this.load(scope, events), OWNER))
   }
 
   private async allowed(input: PreferenceCheckInput): Promise<boolean> {
