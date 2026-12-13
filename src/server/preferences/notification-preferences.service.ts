@@ -79,14 +79,15 @@ function preferenceEntry(
   scope: PreferenceScope,
   channel: PreferenceChannel,
   events: readonly string[],
-  providerName: string
+  providerName: string,
+  maskRecipient: (recipient: string) => string
 ): NotificationLogEntry {
   return {
     timestamp: Date.now(),
     tenantId: scope.tenantId,
     channel,
     verb: 'preferences_changed',
-    recipient: scope.userId,
+    recipient: maskRecipient(scope.userId),
     userId: scope.userId,
     providerName,
     ...(events.length === 0 ? {} : { metadata: { events: [...events] } })
@@ -432,11 +433,14 @@ export class NotificationPreferencesService {
    */
   private async audit(scope: PreferenceScope, changed: ChangedCells): Promise<void> {
     for (const [channel, events] of changed) {
-      const entry = preferenceEntry(scope, channel, events, this.storeName())
+      const entry = (): NotificationLogEntry => {
+        const mask = this.options.audit.maskRecipient
+        return preferenceEntry(scope, channel, events, this.storeName(), mask)
+      }
       try {
         await checkedAwait(
           writeAudit(
-            () => this.auditLog.create(entry),
+            () => this.auditLog.create(entry()),
             this.options.audit.swallowErrors,
             (error) => {
               this.auditWarning.warn(error)

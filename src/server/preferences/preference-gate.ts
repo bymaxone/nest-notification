@@ -67,6 +67,6 @@ function warnNotConfigured(options: ResolvedNotificationOptions, logger: Logger)
     logger,
     'warn',
     NOTIFICATION_LOG_EVENTS.PREFERENCES_NOT_CONFIGURED,
-    "[BYMAX_NOTIFICATION_PREFERENCES_NOT_CONFIGURED] A send carried `preference`, but the module has no 'preferences' option, so it was sent without the check."
+    "[BYMAX_NOTIFICATION_PREFERENCES_NOT_CONFIGURED] A send carried `preference`, but the module has no 'preferences' option, so it goes out without the check."
   )
 }

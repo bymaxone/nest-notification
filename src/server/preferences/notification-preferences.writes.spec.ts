@@ -44,6 +44,7 @@ interface Built {
 function build(
   options: {
     swallowErrors?: boolean
+    maskRecipient?: (recipient: string) => string
     events?: NotificationEventDefinition[]
     store?: InMemoryNotificationPreferenceStore
   } = {}
@@ -52,7 +53,11 @@ function build(
   const sink = makeSink()
   const resolved = resolveOptions({
     preferences: { events: options.events ?? EVENTS, store: store as never },
-    audit: { repository: sink, swallowErrors: options.swallowErrors ?? true }
+    audit: {
+      repository: sink,
+      swallowErrors: options.swallowErrors ?? true,
+      ...(options.maskRecipient ? { maskRecipient: options.maskRecipient } : {})
+    }
   })
   return { service: new NotificationPreferencesService(resolved, sink, store), store, sink }
 }
@@ -84,6 +89,28 @@ const body = (code: string, details?: object): object => ({
 const entries = (sink: Sink): NotificationLogEntry[] => sink.create.mock.calls.map(([e]) => e)
 
 describe('NotificationPreferencesService.update', () => {
+  it('passes the audited recipient through the masker and keeps the userId', async () => {
+    const { service, sink } = build({ maskRecipient: () => 'masked' })
+
+    await service.update({ ...SCOPE, changes: [OFF_PUSH] })
+
+    expect(entries(sink)).toEqual([expect.objectContaining({ recipient: 'masked', userId: 'u1' })])
+  })
+
+  it('treats a masker that throws as a failed audit of a change that is stored', async () => {
+    const maskRecipient = (): string => {
+      throw new Error('mask down')
+    }
+    const { service, store } = build({ maskRecipient, swallowErrors: false })
+
+    await expect(answerOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))).resolves.toEqual(
+      body('notification.preference_audit_failed')
+    )
+    await expect(store.get('t1', 'u1')).resolves.toEqual(
+      expect.objectContaining({ version: expect.any(Number) })
+    )
+  })
+
   it('stores only what differs from the defaults and answers the new view', async () => {
     const { service, store } = build()
 
