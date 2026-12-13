@@ -293,12 +293,27 @@ describe('NotificationPreferencesService store failures', () => {
     await expect(codeOf(build(store).get(SCOPE))).resolves.toEqual(unavailable)
   })
 
-  it('passes a library error of the store through', async () => {
-    const own = new NotificationException('OTP_STORAGE_FAILED')
+  it('reports a library error of the store as the store being unavailable', async () => {
     const store = answering(null)
-    store.get.mockRejectedValue(own)
+    store.get.mockRejectedValue(new NotificationException('OTP_STORAGE_FAILED'))
 
-    await expect(build(store).isAllowed(ask)).rejects.toBe(own)
+    await expect(codeOf(build(store).isAllowed(ask))).resolves.toEqual(unavailable)
+  })
+
+  it('keeps the realm refusal when the store leaves Object.prototype polluted', async () => {
+    const store = answering(null)
+    store.get.mockImplementation(async () => {
+      Reflect.set(Object.prototype, 'planted', true)
+      throw new Error('down')
+    })
+
+    try {
+      await expect(codeOf(build(store).isAllowed(ask))).resolves.toEqual(
+        body('notification.invalid_scope_identifier')
+      )
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'planted')
+    }
   })
 
   it.each([
@@ -315,9 +330,41 @@ describe('NotificationPreferencesService store failures', () => {
     ['a null event', { version: 1, overrides: { 'comment.created': null } }],
     ['a textual event', { version: 1, overrides: { 'comment.created': 'off' } }],
     ['a textual cell', { version: 1, overrides: { 'comment.created': { email: 'false' } } }],
-    ['a null cell', { version: 1, overrides: { 'comment.created': { email: null } } }]
+    ['a null cell', { version: 1, overrides: { 'comment.created': { email: null } } }],
+    ['overrides as a Map', { version: 1, overrides: new Map() }],
+    ['overrides as a date', { version: 1, overrides: new Date(0) }],
+    ['an event as a list', { version: 1, overrides: { 'comment.created': ['email'] } }],
+    ['an event as a Map', { version: 1, overrides: { 'comment.created': new Map() } }],
+    ['an event as a date', { version: 1, overrides: { 'comment.created': new Date(0) } }]
   ])('refuses a row with %s rather than answering a default', async (_label, answer) => {
     await expect(codeOf(build(answering(answer)).isAllowed(ask))).resolves.toEqual(unavailable)
+  })
+
+  const lazy = (name: string, holder: object): object =>
+    Object.defineProperty(holder, name, {
+      enumerable: true,
+      get: () => {
+        throw new Error('lazy load failed')
+      }
+    })
+
+  it.each([
+    ['the version', lazy('version', { overrides: {} })],
+    ['the overrides', lazy('overrides', { version: 1 })],
+    ['an event', { version: 1, overrides: lazy('comment.created', {}) }],
+    ['a channel', { version: 1, overrides: { 'comment.created': lazy('email', {}) } }]
+  ])('reports a row whose %s cannot be read as unavailable', async (_label, answer) => {
+    await expect(codeOf(build(answering(answer)).isAllowed(ask))).resolves.toEqual(unavailable)
+  })
+
+  it('reads each event of the answered row once', async () => {
+    const read = jest.fn(() => ({ email: true, in_app: false }))
+    const overrides = Object.defineProperty({}, 'comment.created', { get: read })
+
+    await expect(
+      build(answering({ version: 1, overrides })).resolve({ ...SCOPE, event: 'comment.created' })
+    ).resolves.toEqual({ email: true, push: false, in_app: false })
+    expect(read).toHaveBeenCalledTimes(1)
   })
 
   it('rejects resolve as a whole when a channel needs the store', async () => {

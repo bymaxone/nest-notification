@@ -22,7 +22,6 @@ import type {
   PreferencesView
 } from '../interfaces/notification-preferences.interface'
 import { readHostName } from '../utils/host-name'
-import { isLibraryError } from '../utils/is-library-error'
 import { assertStandardRealmRoot, checkedAwait, ownChecked } from '../utils/realm-root'
 import { assertIdentifies } from '../utils/tenant-scope'
 import { cellFor, PREFERENCE_CHANNELS } from './preference-catalogue'
@@ -133,13 +132,12 @@ export class NotificationPreferencesService {
     const { events } = this.require()
     const fields = fieldsOf(input)
     const scope = scopeOf(fields.tenantId, fields.userId)
-    const row = await checkedAwait(this.load(scope), OWNER)
-    const name = this.storeName()
+    const row = await checkedAwait(this.load(scope, events), OWNER)
     return {
       version: row?.version ?? 0,
       events: events.map((event) => {
         const state = (channel: PreferenceChannel): PreferenceState => ({
-          isEnabled: isEnabled(event, channel, row, name),
+          isEnabled: isEnabled(event, channel, row),
           isLocked: cellFor(event, channel).isLocked,
           isAvailable: cellFor(event, channel).isAvailable
         })
@@ -161,9 +159,9 @@ export class NotificationPreferencesService {
       throw invalid('channel')
     }
     const row = this.needsRow(event, channel)
-      ? await checkedAwait(this.load(scope), OWNER)
+      ? await checkedAwait(this.load(scope, [event]), OWNER)
       : undefined
-    return isEnabled(event, channel, row, this.storeName())
+    return isEnabled(event, channel, row)
   }
 
   private async resolved(
@@ -174,12 +172,11 @@ export class NotificationPreferencesService {
     const scope = scopeOf(fields.tenantId, fields.userId)
     const event = this.eventOf(catalogue, fields.event)
     const needed = PREFERENCE_CHANNELS.some((channel) => this.needsRow(event, channel))
-    const row = needed ? await checkedAwait(this.load(scope), OWNER) : undefined
-    const name = this.storeName()
+    const row = needed ? await checkedAwait(this.load(scope, [event]), OWNER) : undefined
     return {
-      email: isEnabled(event, 'email', row, name),
-      push: isEnabled(event, 'push', row, name),
-      in_app: isEnabled(event, 'in_app', row, name)
+      email: isEnabled(event, 'email', row),
+      push: isEnabled(event, 'push', row),
+      in_app: isEnabled(event, 'in_app', row)
     }
   }
 
@@ -209,24 +206,24 @@ export class NotificationPreferencesService {
     return readHostName(() => this.store?.name)
   }
 
-  /** Reads the user's row; a failure of the store becomes `PREFERENCE_STORE_UNAVAILABLE`. */
-  private async load(scope: PreferenceScope): Promise<PreferenceRow | undefined> {
+  /** Reads the user's row; any failure of the store becomes `PREFERENCE_STORE_UNAVAILABLE`. */
+  private async load(
+    scope: PreferenceScope,
+    events: readonly ResolvedPreferenceEvent[]
+  ): Promise<PreferenceRow | undefined> {
     const store = this.store as INotificationPreferenceStore
-    let answer: unknown
     try {
-      answer = await checkedAwait(store.get(scope.tenantId, scope.userId), OWNER)
+      const answer: unknown = await checkedAwait(store.get(scope.tenantId, scope.userId), OWNER)
+      const row = rowOf(answer, events)
+      // The store and the getters of its answer are host code; the row decides whether to send.
+      assertStandardRealmRoot(OWNER)
+      return row
     } catch (error) {
-      if (isLibraryError(error)) {
-        throw error
-      }
       throw new NotificationException(
         'PREFERENCE_STORE_UNAVAILABLE',
         { providerName: this.storeName() },
         { cause: error }
       )
     }
-    // The store is host code and ran since the last check; its answer decides whether to send.
-    assertStandardRealmRoot(OWNER)
-    return rowOf(answer, this.storeName())
   }
 }

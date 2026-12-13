@@ -37,7 +37,7 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
   'server/preferences/redis-preference.store.ts': {
     count: 3,
     reason:
-      'Awaits of the host Redis client inside the reference store; every call reaches NotificationPreferencesService, which pins and checks what the store answers.'
+      'Awaits of the host Redis client inside the reference store; NotificationPreferencesService calls only get, and pins and checks what it answers. set and delete have no library caller.'
   },
   'server/providers/redis-otp.storage.ts': {
     count: 14,
