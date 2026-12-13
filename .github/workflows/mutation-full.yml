@@ -35,9 +35,9 @@ jobs:
     with:
       node-version: '26'
       # The ceiling is per shard job, and a run it cancels leaves no score and no baseline for the
-      # week. A shard has not been timed on this configuration, which restarts the test runner every
-      # two mutants, so the value is loose on purpose and under the 360 minute job cap.
-      timeout-minutes: 350
+      # week. The slowest of the six shards took 221 minutes on a cold run, and twice that is past
+      # the 360 minute job cap, so the ceiling is the cap.
+      timeout-minutes: 360
       # A unit test the cold run did not run fails the job: the score cannot notice a test the
       # related-test lookup never selected. The specs that run no mutated source are listed with
       # their reason in scripts/mutation-inventory.exempt.json.
