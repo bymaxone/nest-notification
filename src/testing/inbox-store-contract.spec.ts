@@ -63,6 +63,30 @@ const asking = (change: (params: InboxStoreListParams) => InboxStoreListParams) 
     list: (tenantId, userId, params) => inner.list(tenantId, userId, change(params))
   }))
 
+/** A store whose next page takes only items created before the cursor's. */
+const pagingByInstant = broken((inner) => ({
+  list: async (tenantId, userId, params) => {
+    const held = await inner.list(tenantId, userId, {
+      limit: 100,
+      isUnreadOnly: params.isUnreadOnly,
+      notBefore: params.notBefore
+    })
+    const cursor = held.find((item) => item.id === params.beforeId)
+    if (cursor === undefined) return inner.list(tenantId, userId, params)
+    return held.filter((item) => item.createdAt < cursor.createdAt).slice(0, params.limit)
+  }
+}))
+
+/** A store that, past the last page of one item, answers the newest again. */
+const startingOver = broken((inner) => ({
+  list: async (tenantId, userId, params) => {
+    const held = await inner.list(tenantId, userId, params)
+    if (held.length > 0 || params.limit !== 1) return held
+    const { isUnreadOnly, notBefore } = params
+    return inner.list(tenantId, userId, { limit: 1, isUnreadOnly, notBefore })
+  }
+}))
+
 /** Changes one field of the only item that carries a target. */
 const garbling = (change: Record<string, unknown>) =>
   listing((held) =>
@@ -357,6 +381,18 @@ const BROKEN: Array<[string, () => IInboxStore, string, string]> = [
   [
     'ends the list where two items share an instant',
     listing((held, params) => (params.limit === 1 && params.beforeId !== undefined ? [] : held)),
+    TIES_CASE,
+    'pages of one creation instant skipped or repeated an item'
+  ],
+  [
+    'pages by creation instant',
+    pagingByInstant,
+    TIES_CASE,
+    'pages of one creation instant skipped or repeated an item'
+  ],
+  [
+    'starts over after the last page',
+    startingOver,
     TIES_CASE,
     'pages of one creation instant skipped or repeated an item'
   ],
