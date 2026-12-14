@@ -127,6 +127,14 @@ async function absentFields(store: IInboxStore, scope: Scope): Promise<void> {
   )
 }
 
+// The longest id the service reads; a store that cuts it short would answer an id nobody gave.
+async function longestId(store: IInboxStore, scope: Scope): Promise<void> {
+  const id = `${'i'.repeat(127)}1`
+  await store.append(item(scope, 1, { id }), 100, DAY_SECONDS)
+  const [held] = await page(store, scope)
+  check(held?.id === id, 'an id of 128 characters was not kept whole')
+}
+
 async function orderAndPages(store: IInboxStore, scope: Scope): Promise<void> {
   for (const n of [2, 5, 1, 4, 3]) {
     await store.append(item(scope, n), 100, DAY_SECONDS)
@@ -251,6 +259,7 @@ async function isolation(store: IInboxStore, scope: Scope): Promise<void> {
 const CASES: ReadonlyArray<readonly [string, Body]> = [
   ['answers an appended item with every field', roundTrip],
   ['leaves an optional field it was not given absent', absentFields],
+  ['keeps an id of 128 characters whole', longestId],
   ['lists newest first, in pages below an id', orderAndPages],
   ['keeps the newest maxItems of a pair', trimming],
   ['trims atomically under concurrent appends', concurrentTrimming],

@@ -12,7 +12,7 @@
 model NotificationInboxItem {
   tenantId  String   @map("tenant_id") @db.VarChar(128)
   userId    String   @map("user_id") @db.VarChar(128)
-  id        String   @db.VarChar(64)
+  id        String   @db.VarChar(128)
   createdAt BigInt   @map("created_at")
   readAt    BigInt?  @map("read_at")
   type      String   @db.VarChar(128)

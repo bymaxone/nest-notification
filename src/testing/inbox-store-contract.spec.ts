@@ -71,6 +71,11 @@ const BROKEN: Array<[string, () => IInboxStore, string]> = [
     'leaves an optional field it was not given absent'
   ],
   [
+    'cuts an id to 64 characters',
+    appending((item) => ({ ...item, id: item.id.slice(0, 64) })),
+    'keeps an id of 128 characters whole'
+  ],
+  [
     'ignores beforeId',
     broken((inner) => ({
       list: (tenantId, userId, { beforeId: _before, ...params }) =>
