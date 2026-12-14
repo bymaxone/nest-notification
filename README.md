@@ -563,7 +563,7 @@ The library puts no timeout on the store. Bound it in your Redis client (ioredis
 
 ### 9. In-app inbox
 
-Keep a list of in-app notifications for each user. Configure a store and `InboxService` reads it; every call is scoped to one tenant and user.
+Keep a list of in-app notifications for each user. Configure a store and `InboxService` reads it; every read is scoped to one tenant and user.
 
 ```typescript
 BymaxNotificationModule.forRoot({
@@ -604,9 +604,9 @@ export class InboxController {
 
 Items are written with the store's `append`; `id`s must sort in the order the items were created, because the list is ordered by them.
 
-A user keeps the newest `maxItemsPerUser` items (default 200, at most 1,000), and an item does not exist once it is older than `retentionSeconds` (default 90 days). A value outside these bounds stops the module at startup.
+`append` keeps the newest items up to the `maxItems` it is given, so pass it `maxItemsPerUser` (default 200, at most 1,000); to `InboxService`, an item does not exist once it is older than `retentionSeconds` (default 90 days). A value outside these bounds stops the module at startup.
 
-**Stores.** `RedisInboxStore` keeps three keys per user, in one cluster slot, that expire one retention after the user's last item; run that Redis with `maxmemory-policy noeviction`, or an evicted key loses items or their read state. `InMemoryInboxStore` is for development and tests. For a database, implement `IInboxStore` (see the [relational schema](./docs/schemas/inbox-item.prisma)) and run [the contract](#testing-your-own-inbox-store-testing) against it. The library puts no timeout on the store: bound it in your Redis client or in your own store.
+**Stores.** `RedisInboxStore` keeps a user's keys in one cluster slot, and they expire one retention after the user's last item; run that Redis with `maxmemory-policy noeviction`, or an evicted key loses items or their read state. `InMemoryInboxStore` is for development and tests. For a database, implement `IInboxStore` (see the [relational schema](./docs/schemas/inbox-item.prisma)) and run [the contract](#testing-your-own-inbox-store-testing) against it. The library puts no timeout on the store: bound it in your Redis client or in your own store.
 
 ---
 
