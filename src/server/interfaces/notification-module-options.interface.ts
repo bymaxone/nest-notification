@@ -12,6 +12,7 @@ import type { FactoryProvider, ModuleMetadata } from '@nestjs/common'
 
 import type { IEmailProvider } from './email-provider.interface'
 import type { IEmailTemplateRenderer } from './email-template-renderer.interface'
+import type { InboxOptions } from './inbox.interface'
 import type { INotificationLogRepository } from './notification-log-repository.interface'
 import type { PreferencesOptions } from './notification-preferences.interface'
 import type { IOtpStorage } from './otp-storage.interface'
@@ -187,6 +188,8 @@ export interface BymaxNotificationModuleOptions {
   audit?: AuditOptions
   /** Per-user notification preferences. Omitted: `NotificationPreferencesService` refuses every call. */
   preferences?: PreferencesOptions
+  /** In-app inbox. Omitted: `InboxService` refuses every call but `describeConfig`. */
+  inbox?: InboxOptions
 }
 
 /**

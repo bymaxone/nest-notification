@@ -30,7 +30,8 @@ describe('snapshot option key tables', () => {
       'sms',
       'push',
       'audit',
-      'preferences'
+      'preferences',
+      'inbox'
     ])
   })
 

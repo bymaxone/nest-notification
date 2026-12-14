@@ -45,3 +45,6 @@ export const BYMAX_NOTIFICATION_AUDIT_SINK = Symbol('BYMAX_NOTIFICATION_AUDIT_SI
 
 /** Token for the registered `INotificationPreferenceStore`. */
 export const BYMAX_NOTIFICATION_PREFERENCE_STORE = Symbol('BYMAX_NOTIFICATION_PREFERENCE_STORE')
+
+/** Token for the registered `IInboxStore`. */
+export const BYMAX_NOTIFICATION_INBOX_STORE = Symbol('BYMAX_NOTIFICATION_INBOX_STORE')

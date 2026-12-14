@@ -1,0 +1,25 @@
+// Reference schema for an `IInboxStore` over a relational database. Not shipped as code and not
+// imported by the library: copy it into your own schema.
+//
+// `append` inserts the item, then removes the pair's expired rows and the ones past `maxItems`, in
+// one transaction that serialises the appends of a pair (for example
+// `pg_advisory_xact_lock(hashtext(tenant_id || chr(31) || user_id))`).
+// `list` pages with `id < beforeId`, `created_at >= notBefore`, ordered by `id DESC`; compare `id`
+// byte by byte (`COLLATE "C"` in PostgreSQL).
+// Leave `body` and `target` out of an answered item when the column is null.
+// `markRead` and `markAllRead` update only rows whose `read_at` is null, and answer the row count.
+
+model NotificationInboxItem {
+  tenantId  String   @map("tenant_id") @db.VarChar(128)
+  userId    String   @map("user_id") @db.VarChar(128)
+  id        String   @db.VarChar(128)
+  createdAt BigInt   @map("created_at")
+  readAt    BigInt?  @map("read_at")
+  type      String   @db.VarChar(128)
+  title     String
+  body      String?
+  target    Json?
+
+  @@id([tenantId, userId, id])
+  @@map("notification_inbox_items")
+}

@@ -349,7 +349,8 @@ describe('snapshotOptions', () => {
         sms: {} as never,
         push: {} as never,
         audit: {} as never,
-        preferences: {} as never
+        preferences: {} as never,
+        inbox: {} as never
       } satisfies Required<BymaxNotificationModuleOptions>
 
       expect(snapshotOptions(options as never)).toEqual(options)
@@ -413,5 +414,16 @@ describe('snapshotOptions', () => {
 
       expect(snapshotOptions({ audit } as never).audit).toEqual(audit)
     })
+  })
+})
+
+describe('snapshotOptions inbox section', () => {
+  it('copies the section, so it is not read again from the host object', () => {
+    const inbox = { store: {} as never, maxItemsPerUser: 5 }
+
+    const own = snapshotOptions({ inbox } as never)
+    inbox.maxItemsPerUser = 9
+
+    expect(own.inbox?.maxItemsPerUser).toBe(5)
   })
 })

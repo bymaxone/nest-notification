@@ -34,6 +34,11 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
     reason:
       'Awaits the inner sink for the audit writer, which pins and checks the call that reaches it (writeAudit).'
   },
+  'server/inbox/redis-inbox.store.ts': {
+    count: 5,
+    reason:
+      'Awaits of the host Redis client inside the reference store; InboxService calls only list and countUnread, and pins and checks what they answer. The other methods have no library caller.'
+  },
   'server/preferences/redis-preference.store.ts': {
     count: 3,
     reason:
@@ -101,6 +106,11 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
     count: 70,
     reason:
       'The executable contract of a consumer storage: it awaits the storage under test in a spec run by the consumer, and reaches no production bundle.'
+  },
+  'testing/inbox-store-contract.ts': {
+    count: 44,
+    reason:
+      'The executable contract of a consumer store: it awaits the store under test in a spec run by the consumer, and reaches no production bundle.'
   },
   'testing/preference-store-contract.ts': {
     count: 46,

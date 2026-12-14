@@ -19,6 +19,8 @@ import {
   DEFAULT_OTP_OPTIONS
 } from '../constants/default-options.constants'
 import { NOTIFICATION_PURPOSES } from '../constants/notification-purposes'
+import { resolveInbox } from '../inbox/inbox-options'
+import type { ResolvedInbox } from '../inbox/inbox-options'
 import type {
   BymaxNotificationModuleOptions,
   EmailChannelOptions,
@@ -95,6 +97,8 @@ export interface ResolvedNotificationOptions {
   audit: ResolvedAuditOptions
   /** Present only when `preferences` is configured. */
   preferences?: ResolvedPreferences
+  /** Present only when `inbox` is configured. */
+  inbox?: ResolvedInbox
 }
 
 /**
@@ -114,7 +118,8 @@ export function resolveOptions(
     ...(options.email ? { email: nullProto(resolveEmail(options.email)) } : {}),
     ...(options.otp ? { otp: nullProto(resolveOtp(options.otp)) } : {}),
     ...(options.push ? { push: nullProto(resolvePush(options.push)) } : {}),
-    ...(options.preferences ? { preferences: resolveCatalogue(options.preferences.events) } : {})
+    ...(options.preferences ? { preferences: resolveCatalogue(options.preferences.events) } : {}),
+    ...(options.inbox ? { inbox: nullProto(resolveInbox(options.inbox)) } : {})
   })
   return deepFreeze(asProviderValue(resolved))
 }

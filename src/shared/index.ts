@@ -10,6 +10,7 @@
 export type { OtpPurpose } from './types/otp-purpose.types'
 export type { NotificationChannel } from './types/notification-channel.types'
 export type { PreferenceChannel } from './types/preference-channel.types'
+export type { InboxItemView, InboxTarget } from './types/inbox.types'
 export type {
   PushFailureReason,
   PushReceiptResult,

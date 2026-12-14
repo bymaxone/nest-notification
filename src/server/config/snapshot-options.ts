@@ -13,6 +13,7 @@
  * supplies its options from the prototype works as a plain object does.
  */
 
+import { readInboxOptions } from '../inbox/inbox-options'
 import type {
   AuditOptions,
   BymaxNotificationModuleOptions,
@@ -42,7 +43,8 @@ export const MODULE_KEYS = [
   'sms',
   'push',
   'audit',
-  'preferences'
+  'preferences',
+  'inbox'
 ] as const satisfies readonly (keyof BymaxNotificationModuleOptions)[]
 
 /**
@@ -183,6 +185,9 @@ export function snapshotOptions(
   }
   if (read.preferences !== undefined) {
     read.preferences = readPreferencesOptions(read.preferences)
+  }
+  if (read.inbox !== undefined) {
+    read.inbox = readInboxOptions(read.inbox)
   }
   if (read.otp !== undefined) {
     const otp = readOptionKeys(read.otp, OTP_KEYS, WEAKER_WHEN_UNSET)

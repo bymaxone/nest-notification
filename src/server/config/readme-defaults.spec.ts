@@ -4,6 +4,7 @@
  * @layer infrastructure
  */
 
+import { InMemoryInboxStore } from '../inbox/in-memory-inbox.store'
 import { NoOpEmailProvider } from '../providers/no-op-email.provider'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
 import { NoOpNotificationLogRepository } from '../providers/no-op-notification-log.repository'
@@ -23,7 +24,8 @@ function minimalOptions(): BymaxNotificationModuleOptions {
   return {
     email: { provider: new NoOpEmailProvider(), defaultFrom: 'noreply@example.com' },
     otp: { storage: new InMemoryOtpStorage() },
-    audit: { repository: new NoOpNotificationLogRepository() }
+    audit: { repository: new NoOpNotificationLogRepository() },
+    inbox: { store: new InMemoryInboxStore() }
   }
 }
 
@@ -43,7 +45,8 @@ function resolvedValue(section: string, option: string): unknown {
     ['global', resolved.global],
     ['email', resolved.email],
     ['otp', resolved.otp],
-    ['audit', resolved.audit]
+    ['audit', resolved.audit],
+    ['inbox', resolved.inbox]
   ])
   const target = sections.get(section)
   return target === undefined

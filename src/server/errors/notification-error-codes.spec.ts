@@ -155,6 +155,21 @@ const EXPECTED_CATALOG = {
     status: HttpStatus.SERVICE_UNAVAILABLE,
     message: 'Preference store unavailable'
   },
+  INBOX_NOT_CONFIGURED: {
+    code: 'notification.inbox_not_configured',
+    status: HttpStatus.CONFLICT,
+    message: 'The notification inbox is not configured'
+  },
+  INBOX_STORE_UNAVAILABLE: {
+    code: 'notification.inbox_store_unavailable',
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'Inbox store unavailable'
+  },
+  LIMIT_EXCEEDED: {
+    code: 'notification.limit_exceeded',
+    status: HttpStatus.BAD_REQUEST,
+    message: 'A limit is above its bound'
+  },
   INVALID_QUERY: {
     code: 'notification.invalid_query',
     status: HttpStatus.BAD_REQUEST,

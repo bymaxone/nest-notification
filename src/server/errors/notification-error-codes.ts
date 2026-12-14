@@ -199,6 +199,21 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.INTERNAL_SERVER_ERROR,
     message: 'The preference change was stored, but the preferences could not be read back'
   },
+  INBOX_NOT_CONFIGURED: {
+    code: NOTIFICATION_ERROR_CODES.INBOX_NOT_CONFIGURED,
+    status: HttpStatus.CONFLICT,
+    message: 'The notification inbox is not configured'
+  },
+  INBOX_STORE_UNAVAILABLE: {
+    code: NOTIFICATION_ERROR_CODES.INBOX_STORE_UNAVAILABLE,
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'Inbox store unavailable'
+  },
+  LIMIT_EXCEEDED: {
+    code: NOTIFICATION_ERROR_CODES.LIMIT_EXCEEDED,
+    status: HttpStatus.BAD_REQUEST,
+    message: 'A limit is above its bound'
+  },
   INVALID_QUERY: {
     code: NOTIFICATION_ERROR_CODES.INVALID_QUERY,
     status: HttpStatus.BAD_REQUEST,
