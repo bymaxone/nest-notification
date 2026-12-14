@@ -86,6 +86,19 @@ describe('PushDeviceService', () => {
     expect(JSON.stringify(listed)).not.toContain(TOKEN)
   })
 
+  // The listing names one token differently in each tenant.
+  it('should not give a token the same deviceId in two tenants', async () => {
+    const store = new InMemoryPushDeviceStore()
+    await store.upsert(device(), 5)
+    await store.upsert(device({ tenantId: 'other' }), 5)
+    const service = await boot(withDevices(store))
+
+    const [mine] = await service.listForUser(scope)
+    const [theirs] = await service.listForUser({ tenantId: 'other', userId: 'u' })
+
+    expect(theirs?.deviceId).not.toBe(mine?.deviceId)
+  })
+
   // The same token keeps its id across reads.
   it('should name a token by the same deviceId every time', async () => {
     const store = new InMemoryPushDeviceStore()

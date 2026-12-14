@@ -38,7 +38,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - **Push device registry, reads.** A `push.devices` option takes a store, `maxDevicesPerUser`
   (default 10, at most 100) and an `idSecret` of at least 32 bytes; `PushDeviceService` answers
   `listForUser()`, `count()`, `countPlatform()` and `describeConfig()`. It never answers a push
-  token: a device is named by a `deviceId` derived from it. Without the option the service is
+  token: a device is named by a `deviceId` derived from it and the tenant. Without the option the service is
   registered and every call but `describeConfig()` throws `notification.push_devices_not_configured`.
 - `IPushDeviceStore` with `InMemoryPushDeviceStore` and `RedisPushDeviceStore`, the
   `BYMAX_NOTIFICATION_PUSH_DEVICE_STORE` token, the `PushDeviceView` and `PushPlatform` types

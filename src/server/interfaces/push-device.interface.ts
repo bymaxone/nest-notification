@@ -12,7 +12,7 @@ export interface PushDevicesOptions {
   /** The cap on the devices of one user: 1 to 100. Default: 10. */
   maxDevicesPerUser?: number
   /**
-   * Keys the `deviceId` of a token, at least 32 bytes. Keep it with the application's secrets;
+   * Keys the `deviceId` of a tenant's token, at least 32 bytes. Keep it with the application's secrets;
    * changing it changes every `deviceId`.
    */
   idSecret: string

@@ -31,7 +31,7 @@ function instant(value: unknown): number {
 function viewOf(
   entry: unknown,
   scope: PushDeviceScope,
-  deviceIdOf: (token: string) => string
+  deviceIdOf: (tenantId: string, token: string) => string
 ): PushDeviceView {
   if (typeof entry !== 'object' || entry === null) {
     return refuse()
@@ -42,7 +42,7 @@ function viewOf(
   }
   const label = read('label')
   return {
-    deviceId: deviceIdOf(text(read('token'))),
+    deviceId: deviceIdOf(scope.tenantId, text(read('token'))),
     platform: platformOf(read('platform')),
     ...(label === undefined ? {} : { label: text(label) }),
     registeredAt: instant(read('registeredAt')),
@@ -53,14 +53,14 @@ function viewOf(
 /**
  * @param answer - What `listByUser` answered.
  * @param scope - Whose devices were asked for.
- * @param deviceIdOf - Turns a token into its id.
+ * @param deviceIdOf - Turns a tenant's token into its id.
  * @returns The devices without their tokens, the most recently seen first.
  * @throws TypeError For anything that is not a list of devices of that pair.
  */
 export function deviceViewsOf(
   answer: unknown,
   scope: PushDeviceScope,
-  deviceIdOf: (token: string) => string
+  deviceIdOf: (tenantId: string, token: string) => string
 ): PushDeviceView[] {
   if (!Array.isArray(answer) || answer.length > MAX_DEVICES_CEILING) {
     return refuse()

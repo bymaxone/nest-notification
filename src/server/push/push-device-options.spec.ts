@@ -79,16 +79,27 @@ describe('push.devices option', () => {
     expect(() => validatePushDevicesOptions(options({ idSecret: 'é'.repeat(16) }))).not.toThrow()
   })
 
-  // The id is the HMAC of the token alone, cut to 16 hex characters.
-  it('should derive the deviceId from the token under the secret', () => {
+  // The id is the HMAC of the tenant and the token, a NUL between them, cut to 16 hex characters.
+  it('should derive the deviceId from the tenant and the token under the secret', () => {
     const { deviceIdOf, maxDevicesPerUser } = resolvePushDevices(
       options({ maxDevicesPerUser: undefined })
     )
-    const expected = createHmac('sha256', SECRET).update('token-one').digest('hex').slice(0, 16)
+    const expected = createHmac('sha256', SECRET)
+      .update('tenant-a\0token-one')
+      .digest('hex')
+      .slice(0, 16)
 
     expect(maxDevicesPerUser).toBe(10)
-    expect(deviceIdOf('token-one')).toBe(expected)
-    expect(deviceIdOf('token-two')).not.toBe(expected)
+    expect(deviceIdOf('tenant-a', 'token-one')).toBe(expected)
+    expect(deviceIdOf('tenant-a', 'token-two')).not.toBe(expected)
+  })
+
+  // One token in two tenants is two ids, so an id cannot correlate a device across tenants.
+  it('should give a token another deviceId in another tenant', () => {
+    const { deviceIdOf } = resolvePushDevices(options())
+
+    expect(deviceIdOf('tenant-a', 'token-one')).not.toBe(deviceIdOf('tenant-b', 'token-one'))
+    expect(deviceIdOf('tenant-a', 'token-one')).toBe(deviceIdOf('tenant-a', 'token-one'))
   })
 
   // Another secret is another id, and the resolved value carries no secret to serialize.
@@ -96,7 +107,7 @@ describe('push.devices option', () => {
     const one = resolvePushDevices(options())
     const two = resolvePushDevices(options({ idSecret: 'z'.repeat(32) }))
 
-    expect(one.deviceIdOf('a')).not.toBe(two.deviceIdOf('a'))
+    expect(one.deviceIdOf('t', 'a')).not.toBe(two.deviceIdOf('t', 'a'))
     expect(JSON.stringify(one)).toBe('{"maxDevicesPerUser":10}')
   })
 })

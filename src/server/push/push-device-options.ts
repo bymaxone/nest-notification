@@ -33,8 +33,8 @@ export const PUSH_DEVICES_KEYS = [
 /** The resolved registry. The secret is held by a function, not as a property. */
 export interface ResolvedPushDevices {
   maxDevicesPerUser: number
-  /** The `deviceId` of a token. */
-  deviceIdOf: (token: string) => string
+  /** The `deviceId` of a tenant's token. */
+  deviceIdOf: (tenantId: string, token: string) => string
 }
 
 /**
@@ -79,6 +79,8 @@ export function resolvePushDevices(devices: PushDevicesOptions): ResolvedPushDev
   const key = bytesOf(devices.idSecret, 'utf8')
   return {
     maxDevicesPerUser: devices.maxDevicesPerUser ?? DEFAULT_MAX_DEVICES,
-    deviceIdOf: (token: string): string => hmacSha256Hex(key, '', token).slice(0, DEVICE_ID_LENGTH)
+    // A tenant id holds no control character, so the NUL marks where it ends.
+    deviceIdOf: (tenantId: string, token: string): string =>
+      hmacSha256Hex(key, `${tenantId}\0`, token).slice(0, DEVICE_ID_LENGTH)
   }
 }
