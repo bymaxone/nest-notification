@@ -72,19 +72,6 @@ describe('InMemoryInboxStore copies', () => {
   })
 })
 
-describe('InMemoryInboxStore order', () => {
-  it('lists the later of two appends under one id first', async () => {
-    const store = new InMemoryInboxStore()
-    await store.append({ ...ITEM, title: 'earlier' }, 10, 60)
-    await store.append({ ...ITEM, title: 'later' }, 10, 60)
-
-    expect((await store.list('t', 'u', ALL)).map(({ title }) => title)).toEqual([
-      'later',
-      'earlier'
-    ])
-  })
-})
-
 describe('RedisInboxStore keys and answers', () => {
   it('uses three keys of one cluster slot, under its namespace, naming no one', async () => {
     const redis = new InboxRedisDouble()

@@ -53,7 +53,9 @@ export class InMemoryInboxStore implements IInboxStore {
     assertItemId(item.id)
     const key = this.key(item.tenantId, item.userId)
     const oldest = item.createdAt - retentionSeconds * 1000
-    const kept = (this.inboxes.get(key) ?? []).filter((held) => held.createdAt >= oldest)
+    const kept = (this.inboxes.get(key) ?? []).filter(
+      (held) => held.createdAt >= oldest && held.id !== item.id
+    )
     kept.push(structuredClone(item))
     this.inboxes.set(key, kept.sort(newestFirst).slice(0, maxItems))
   }

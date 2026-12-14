@@ -205,6 +205,42 @@ const meddling: Replace = (inner) => {
   }
 }
 
+/** A store that keeps one read set for every pair, so an id marked in one is read in all. */
+const sharingReads: Replace = (inner) => {
+  const read = new Set<string>()
+  return {
+    markRead: async (tenantId, userId, ids, readAt, notBefore) => {
+      const changed = await inner.markRead(tenantId, userId, ids, readAt, notBefore)
+      if (changed > 0) {
+        ids.forEach((id) => read.add(id))
+      }
+      return changed
+    },
+    list: async (tenantId, userId, params) => {
+      const held = await inner.list(tenantId, userId, params)
+      return params.isUnreadOnly ? held.filter(({ id }) => !read.has(id)) : held
+    }
+  }
+}
+
+/** A store that changes what it does with the second append of an id of one pair. */
+const appendingAgain = (
+  again: (inner: InMemoryInboxStore, item: InboxItem) => InboxItem | undefined
+) =>
+  broken((inner) => {
+    const seen = new Set<string>()
+    return {
+      append: async (item, maxItems, retention) => {
+        const key = `${item.tenantId} ${item.userId} ${item.id}`
+        const kept = seen.has(key) ? again(inner, item) : item
+        seen.add(key)
+        if (kept) {
+          await inner.append(kept, maxItems, retention)
+        }
+      }
+    }
+  })
+
 const FIELDS_CASE = 'answers an appended item with every field'
 const ABSENT_CASE = 'leaves an optional field it was not given absent'
 const LONG_ID_CASE = 'keeps an id of 128 characters whole'
@@ -216,6 +252,7 @@ const RETENTION_CASE = 'hides what is older than notBefore'
 const MARKING_CASE = 'marks only what was unread and answers how many'
 const APPENDED_CASE = 'keeps the read instant of an appended item'
 const ISOLATION_CASE = 'keeps tenants and users apart'
+const REPLACED_CASE = 'replaces the item of an id it already holds'
 
 const TOOK = 'append took an id that is not 1 to 128 printable ASCII characters'
 const FIRST_INSTANT = 'the item does not hold the first instant it was read at'
@@ -515,6 +552,26 @@ const BROKEN: Array<[string, () => IInboxStore, string, string]> = [
     broken(meddling),
     ISOLATION_CASE,
     'another pair changed this one'
+  ],
+  [
+    'keeps a read set shared by every pair',
+    broken(sharingReads),
+    ISOLATION_CASE,
+    'marking an id read in one pair marked it in another'
+  ],
+  [
+    'ignores a second append of an id',
+    appendingAgain((_inner, item) => (item.title === 'Again' ? undefined : item)),
+    REPLACED_CASE,
+    'appending a held id did not replace the item'
+  ],
+  [
+    'keeps both items of an id appended twice',
+    appendingAgain((_inner, item) =>
+      item.title === 'Again' ? { ...item, id: `${item.id}-again` } : item
+    ),
+    REPLACED_CASE,
+    'appending a held id left two items'
   ]
 ]
 

@@ -7,10 +7,14 @@
 import { Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 
-import { BYMAX_NOTIFICATION_INBOX_STORE } from './bymax-notification.constants'
+import {
+  BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
+  BYMAX_NOTIFICATION_INBOX_STORE
+} from './bymax-notification.constants'
 import { BymaxNotificationModule } from './bymax-notification.module'
 import { InMemoryInboxStore } from './inbox/in-memory-inbox.store'
 import { InboxService } from './inbox/inbox.service'
+import type { IInboxAnnouncer, InboxAnnouncement } from './interfaces/inbox-announcer.interface'
 import type { BymaxNotificationModuleOptions } from './interfaces/notification-module-options.interface'
 
 const push = {
@@ -64,10 +68,34 @@ describe.each(FORMS)('inbox registration with %s', (_label, register) => {
     expect(moduleRef.get('HELD')).toBe(store)
   })
 
+  it('hands each write to a configured announcer instance', async () => {
+    const events: InboxAnnouncement[] = []
+    const announcer: IInboxAnnouncer = { announce: (event) => void events.push(event) }
+    const moduleRef = await compile({ inbox: { store: new InMemoryInboxStore(), announcer } })
+    const inbox = moduleRef.get(InboxService)
+
+    await inbox.publish({ ...SCOPE, type: 'a', title: 'b' })
+
+    expect(moduleRef.get(BYMAX_NOTIFICATION_INBOX_ANNOUNCER)).toBe(announcer)
+    expect(inbox.describeConfig().hasAnnouncer).toBe(true)
+    expect(events.map(({ kind, unread }) => [kind, unread])).toEqual([['created', 1]])
+  })
+
+  it('instantiates an announcer class', async () => {
+    class Announcer implements IInboxAnnouncer {
+      announce(): void {}
+    }
+    const moduleRef = await compile({
+      inbox: { store: InMemoryInboxStore, announcer: Announcer }
+    })
+
+    expect(moduleRef.get(BYMAX_NOTIFICATION_INBOX_ANNOUNCER)).toBeInstanceOf(Announcer)
+  })
+
   it('exports every token it provides', () => {
     const { providers = [], exports = [] } = register({
       push,
-      inbox: { store: InMemoryInboxStore }
+      inbox: { store: InMemoryInboxStore, announcer: { announce: () => undefined } }
     })
     const tokens = providers
       .map((provider) => (typeof provider === 'function' ? provider : provider.provide))

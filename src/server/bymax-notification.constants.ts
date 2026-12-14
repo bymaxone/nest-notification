@@ -48,3 +48,6 @@ export const BYMAX_NOTIFICATION_PREFERENCE_STORE = Symbol('BYMAX_NOTIFICATION_PR
 
 /** Token for the registered `IInboxStore`. */
 export const BYMAX_NOTIFICATION_INBOX_STORE = Symbol('BYMAX_NOTIFICATION_INBOX_STORE')
+
+/** Token for the registered `IInboxAnnouncer`. */
+export const BYMAX_NOTIFICATION_INBOX_ANNOUNCER = Symbol('BYMAX_NOTIFICATION_INBOX_ANNOUNCER')

@@ -40,6 +40,8 @@ function append(inbox: Inbox, args: string[]): number {
   inbox.items.set(id, body)
   if (readAt !== '') {
     inbox.read.set(id, readAt)
+  } else {
+    inbox.read.delete(id)
   }
   drop(
     inbox,

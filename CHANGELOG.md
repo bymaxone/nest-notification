@@ -27,10 +27,20 @@ the entries that carry one, is the compatibility contract — read it, not the n
   differently.
 - Error codes `notification.inbox_not_configured` (409),
   `notification.inbox_store_unavailable` (503) and `notification.limit_exceeded` (400).
+- **In-app inbox, writes.** `publish()` stores an item and, given `preference`, honours the user's
+  `in_app` choice; `markRead()` (1 to 100 ids) and `markAllRead()` answer `{ updated, unread }`,
+  the count read after the write. Each write makes one audit entry.
+- The `inbox.announcer` option with `IInboxAnnouncer`, the `BYMAX_NOTIFICATION_INBOX_ANNOUNCER`
+  token, `INBOX_EVENT_NAMES` in `./shared`, and the log event
+  `NOTIFICATION_INBOX_ANNOUNCE_FAILED`.
+- Error codes `notification.inbox_invalid_item` (400) and `notification.inbox_audit_failed` (500),
+  and the audit verbs `inbox_published`, `inbox_read` and `inbox_all_read`.
 
 #### Apply to a derived backend
 
 - Add the new codes to any exhaustive `switch` over `NotificationErrorCode`.
+- Add the new verbs to any exhaustive `switch` over `NotificationLogVerb`, and to a database enum
+  or check constraint of the audit table.
 
 ## [1.7.0] - 2026-12-14
 

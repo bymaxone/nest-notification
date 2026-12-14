@@ -214,6 +214,16 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.BAD_REQUEST,
     message: 'A limit is above its bound'
   },
+  INBOX_INVALID_ITEM: {
+    code: NOTIFICATION_ERROR_CODES.INBOX_INVALID_ITEM,
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The inbox item is not valid'
+  },
+  INBOX_AUDIT_FAILED: {
+    code: NOTIFICATION_ERROR_CODES.INBOX_AUDIT_FAILED,
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    message: 'The inbox write was not audited'
+  },
   INVALID_QUERY: {
     code: NOTIFICATION_ERROR_CODES.INVALID_QUERY,
     status: HttpStatus.BAD_REQUEST,

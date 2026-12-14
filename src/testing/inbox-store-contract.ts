@@ -247,6 +247,11 @@ async function appendedAsRead(store: IInboxStore, scope: Scope): Promise<void> {
     (await store.countUnread(scope.tenantId, scope.userId, scope.now)) === 0,
     'an item appended as read counts as unread'
   )
+  await store.append(item(scope, 1), 100, DAY_SECONDS)
+  check(
+    (await store.countUnread(scope.tenantId, scope.userId, scope.now)) === 1,
+    'an item appended again as unread kept its old read instant'
+  )
 }
 
 async function isolation(store: IInboxStore, scope: Scope): Promise<void> {
@@ -273,6 +278,39 @@ async function isolation(store: IInboxStore, scope: Scope): Promise<void> {
     )
   }
   check((await store.countUnread(tenantId, userId, now)) === 2, 'another pair changed this one')
+  await sharedIds(store, scope)
+}
+
+// Run by `isolation`, on the two items it left. An id is unique inside a pair only, and a
+// `beforeId` is only a position: taken from another pair, it pages the caller's items alone.
+async function sharedIds(store: IInboxStore, scope: Scope): Promise<void> {
+  const other = { ...scope, userId: scope.otherUserId }
+  await store.append(item(other, 2, { title: 'Theirs' }), 100, DAY_SECONDS)
+  await store.append(item(other, 3), 100, DAY_SECONDS)
+  check(
+    (await store.markRead(other.tenantId, other.userId, [item(other, 2).id], scope.now, 0)) === 1,
+    'an id held by two pairs could not be marked in one'
+  )
+  check(
+    numbers(await page(store, scope, { isUnreadOnly: true })) === '[2,1]',
+    'marking an id read in one pair marked it in another'
+  )
+  const theirs = await page(store, other)
+  check(
+    numbers(theirs) === '[3,2]' && theirs[1]?.title === 'Theirs',
+    'one id under two pairs did not stay two items'
+  )
+  const below = await page(store, scope, { beforeId: item(other, 3).id })
+  check(numbers(below) === '[2,1]', 'beforeId of another pair did not page the caller alone')
+}
+
+// One id per pair is one item. Its read state is part of it: see `appendedAsRead`.
+async function replacedId(store: IInboxStore, scope: Scope): Promise<void> {
+  await fill(store, scope, 1, 2)
+  await store.append(item(scope, 1, { title: 'Again' }), 100, DAY_SECONDS)
+  const held = await page(store, scope)
+  check(numbers(held) === '[2,1]', 'appending a held id left two items')
+  check(held[1]?.title === 'Again', 'appending a held id did not replace the item')
 }
 
 const CASES: ReadonlyArray<readonly [string, Body]> = [
@@ -286,7 +324,8 @@ const CASES: ReadonlyArray<readonly [string, Body]> = [
   ['hides what is older than notBefore', retention],
   ['marks only what was unread and answers how many', marking],
   ['keeps the read instant of an appended item', appendedAsRead],
-  ['keeps tenants and users apart', isolation]
+  ['keeps tenants and users apart', isolation],
+  ['replaces the item of an id it already holds', replacedId]
 ]
 
 /**

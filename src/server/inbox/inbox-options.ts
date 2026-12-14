@@ -23,7 +23,8 @@ export const MAX_RETENTION_SECONDS = Math.floor(Number.MAX_SAFE_INTEGER / 1000)
 export const INBOX_KEYS = [
   'store',
   'maxItemsPerUser',
-  'retentionSeconds'
+  'retentionSeconds',
+  'announcer'
 ] as const satisfies readonly (keyof InboxOptions)[]
 
 /** The resolved bounds of the inbox. */

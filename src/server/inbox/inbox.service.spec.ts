@@ -6,6 +6,7 @@
 import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import type { NotificationException } from '../errors/notification-exception'
 import type { IInboxStore, InboxItem } from '../interfaces/inbox-store.interface'
+import type { INotificationLogRepository } from '../interfaces/notification-log-repository.interface'
 import { InMemoryInboxStore } from './in-memory-inbox.store'
 import { cursorOf } from './inbox-cursor'
 import { InboxService } from './inbox.service'
@@ -17,8 +18,10 @@ const RETENTION = 60
 const options = (inbox?: object): ResolvedNotificationOptions =>
   (inbox ? { inbox } : {}) as ResolvedNotificationOptions
 
+const noAudit: INotificationLogRepository = { name: 'none', create: () => Promise.resolve() }
+
 const serviceOver = (store: IInboxStore): InboxService =>
-  new InboxService(options({ maxItemsPerUser: 10, retentionSeconds: RETENTION }), store)
+  new InboxService(options({ maxItemsPerUser: 10, retentionSeconds: RETENTION }), store, noAudit)
 
 const item = (id: string, over: Partial<InboxItem> = {}): InboxItem => ({
   ...SCOPE,
@@ -383,7 +386,7 @@ describe('InboxService.describeConfig', () => {
 
   // A token provided by hand, without the option, configures nothing.
   it('is not configured without the option, store or no store', async () => {
-    const inbox = new InboxService(options(), answering([]))
+    const inbox = new InboxService(options(), answering([]), noAudit)
 
     expect(inbox.describeConfig()).toMatchObject({ isConfigured: false, store: null })
     await expect(refusal(inbox.countUnread(SCOPE))).resolves.toMatchObject({

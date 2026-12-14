@@ -91,14 +91,14 @@ export async function runInSpan<T>(
 const SPAN_GRACE_MS = 5000
 
 /** Resolves when the promise settles either way, or after `ms`; the promise is pinned and awaited, no `then` read. */
-function settledWithin(promise: Promise<unknown>, ms: number): Promise<void> {
+export function settledWithin(promise: Promise<unknown>, ms: number): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, ms)
     void (async (): Promise<void> => {
       try {
         await promise
       } catch {
-        // How the span ended is not the operation's outcome.
+        // How it ended is the caller's to know: this only bounds the wait.
       }
       clearTimeout(timer)
       resolve()
