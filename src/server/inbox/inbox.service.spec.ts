@@ -150,7 +150,8 @@ describe('InboxService.list', () => {
     ['a cursor that is not text', { cursor: 5 }, 'cursor'],
     ['an empty cursor', { cursor: '' }, 'cursor'],
     ['a cursor outside base64url', { cursor: 'a b' }, 'cursor'],
-    ['a cursor too long to be one', { cursor: 'a'.repeat(513) }, 'cursor'],
+    // That it is not decoded is pinned in inbox-cursor.spec.ts: the service refuses a spied built-in.
+    ['an oversized cursor', { cursor: 'a'.repeat(1_000_000) }, 'cursor'],
     [
       'a cursor nobody issued',
       { cursor: Buffer.from('x'.repeat(40)).toString('base64url') },
