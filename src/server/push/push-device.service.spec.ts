@@ -257,4 +257,76 @@ describe('PushDeviceService', () => {
       spy.mockRestore()
     }
   })
+
+  // The refusal names the service and what it refused.
+  it.each<[string, unknown, string]>([
+    ['a null input', null, 'input'],
+    ['an input that is not an object', 'x', 'input'],
+    ['no tenantId', { userId: 'u' }, 'tenantId'],
+    ['no userId', { tenantId: 't' }, 'userId']
+  ])('should name what it refuses in %s', async (_case, input, parameter) => {
+    const service = await boot(withDevices(new InMemoryPushDeviceStore()))
+
+    await expect(service.listForUser(input as never)).rejects.toMatchObject({
+      status: 400,
+      response: { error: { details: { boundary: 'PushDeviceService', parameter } } }
+    })
+  })
+
+  // A count takes the tenant alone, and refuses it under the same name.
+  it('should name a tenantId a count refuses', async () => {
+    const service = await boot(withDevices(new InMemoryPushDeviceStore()))
+
+    await expect(service.count({ tenantId: '' })).rejects.toMatchObject({
+      response: { error: { details: { boundary: 'PushDeviceService', parameter: 'tenantId' } } }
+    })
+    await expect(service.count(null as never)).rejects.toMatchObject({
+      response: {
+        error: { details: { parameter: 'input', reason: 'expected an object' } }
+      }
+    })
+  })
+
+  // The bounds of an answer are inclusive: a full list, every platform and an empty count.
+  it('should accept a hundred devices of any platform and a count of zero', async () => {
+    const platforms = ['ios', 'android', 'web'] as const
+    const listed = Array.from({ length: 100 }, (_, index) =>
+      device({ token: `token-${String(index)}`, platform: platforms[index % 3] ?? 'web' })
+    )
+    const service = await boot(withDevices(answering(listed, 0)))
+
+    await expect(service.listForUser(scope)).resolves.toHaveLength(100)
+    await expect(service.count({ tenantId: 't' })).resolves.toEqual({ devices: 0 })
+    await expect(service.countPlatform()).resolves.toEqual({ devices: 0 })
+  })
+
+  // The cause says the answer was wrong, not that reading it broke.
+  it.each<[string, unknown]>([
+    ['not a list', {}],
+    ['a null entry', [null]],
+    ['a string entry', ['x']]
+  ])('should refuse %s as an answer that was not asked for', async (_case, listed) => {
+    const service = await boot(withDevices(answering(listed)))
+
+    await expect(service.listForUser(scope)).rejects.toMatchObject({
+      cause: new TypeError('The push device store answered something that is not what was asked')
+    })
+  })
+
+  // Either half of the registry missing is no registry.
+  it.each<[string, object, IPushDeviceStore | null]>([
+    ['a store without the option', {}, new InMemoryPushDeviceStore()],
+    [
+      'the option without a store',
+      { push: { devices: { maxDevicesPerUser: 5, deviceIdOf: () => 'd' } } },
+      null
+    ]
+  ])('should not be configured with %s', async (_case, options, store) => {
+    const service = new PushDeviceService(options as never, store)
+
+    expect(service.describeConfig()).toMatchObject({ isConfigured: false, store: null })
+    await expect(service.countPlatform()).rejects.toMatchObject({
+      response: { error: { code: 'notification.push_devices_not_configured' } }
+    })
+  })
 })

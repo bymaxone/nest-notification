@@ -136,23 +136,26 @@ describe.each([
   ['InMemoryPushDeviceStore', () => new InMemoryPushDeviceStore()],
   ['RedisPushDeviceStore', () => onDouble()]
 ])('%s scope', (_name, make) => {
-  // A blank id would address a scope no caller meant.
-  it('should refuse a blank tenantId or userId', async () => {
+  // A blank id would address a scope no caller meant; the refusal names the store and the id.
+  it('should refuse a blank tenantId or userId, naming itself and the id', async () => {
     const store = make()
-    const calls = [
-      () => store.upsert(device('a', { tenantId: ' ' }), 1),
-      () => store.upsert(device('a', { userId: '' }), 1),
-      () => store.remove(' ', 'u', 'a'),
-      () => store.remove('t', '', 'a'),
-      () => store.removeMany('', ['a']),
-      () => store.listByUser('', 'u'),
-      () => store.listByUser('t', ''),
-      () => store.countByUser('t', ''),
-      () => store.countByTenant('')
+    const calls: Array<[string, () => Promise<unknown>]> = [
+      ['tenantId', () => store.upsert(device('a', { tenantId: ' ' }), 1)],
+      ['userId', () => store.upsert(device('a', { userId: '' }), 1)],
+      ['tenantId', () => store.remove(' ', 'u', 'a')],
+      ['userId', () => store.remove('t', '', 'a')],
+      ['tenantId', () => store.removeMany('', ['a'])],
+      ['tenantId', () => store.listByUser('', 'u')],
+      ['userId', () => store.listByUser('t', '')],
+      ['userId', () => store.countByUser('t', '')],
+      ['tenantId', () => store.countByTenant('')]
     ]
 
-    for (const call of calls) {
-      await expect(call()).rejects.toMatchObject({ status: 400 })
+    for (const [parameter, call] of calls) {
+      await expect(call()).rejects.toMatchObject({
+        status: 400,
+        response: { error: { details: { boundary: _name, parameter } } }
+      })
     }
   })
 })

@@ -9,10 +9,10 @@ import type { IPushDeviceStore, PushDevice } from '../server/interfaces/push-dev
 
 import { pushDeviceStoreContract } from './push-device-store-contract'
 
+type Replace = (inner: InMemoryPushDeviceStore) => Partial<IPushDeviceStore>
+
 /** The reference store with operations replaced. */
-const broken = (
-  replace: (inner: InMemoryPushDeviceStore) => Partial<IPushDeviceStore>
-): (() => IPushDeviceStore) => {
+const broken = (replace: Replace): (() => IPushDeviceStore) => {
   return () => {
     const inner = new InMemoryPushDeviceStore()
     return {
@@ -29,99 +29,672 @@ const broken = (
   }
 }
 
-/** The names of the cases the store fails. */
-const failures = async (factory: () => IPushDeviceStore): Promise<string[]> => {
-  const failed: string[] = []
+/** The cases the store fails, each with what it said. */
+const failures = async (factory: () => IPushDeviceStore): Promise<Array<[string, string]>> => {
+  const failed: Array<[string, string]> = []
   for (const { name, run } of pushDeviceStoreContract(factory)) {
-    await run().catch((error: Error) => {
-      expect(error.message).toMatch(/^IPushDeviceStore contract violated: /)
-      failed.push(name)
-    })
+    await run().catch((error: Error) => failed.push([name, error.message]))
   }
   return failed
 }
 
 /** A store that changes what it lists. */
-const listing = (change: (held: PushDevice) => PushDevice) =>
+const listing = (change: (held: PushDevice[], userId: string) => PushDevice[]) =>
   broken((inner) => ({
-    listByUser: async (tenantId, userId) => (await inner.listByUser(tenantId, userId)).map(change)
+    listByUser: async (tenantId, userId) => change(await inner.listByUser(tenantId, userId), userId)
   }))
+
+/** Changes one device of the only list that holds both a `Phone` and a `web` device. */
+const inPair = (token: string, change: Record<string, unknown>) =>
+  listing((held) => {
+    const isPair = held.some((d) => d.label === 'Phone') && held.some((d) => d.platform === 'web')
+    return isPair ? held.map((d) => (d.token === token ? { ...d, ...change } : d)) : held
+  })
+
+/** Changes the only list of one `android` device: a token registered again. */
+const refreshed = (change: (held: PushDevice) => PushDevice[]) =>
+  listing((held) => (held.length === 1 && held[0]?.platform === 'android' ? change(held[0]) : held))
+
+/**
+ * A predicate, true for the registration that moves a token `gap` milliseconds after it was first
+ * seen: each case that moves a token does it at its own gap.
+ */
+const movesAt = (gap: number): ((device: PushDevice) => boolean) => {
+  const first = new Map<string, PushDevice>()
+  return (device) => {
+    const key = JSON.stringify([device.tenantId, device.token])
+    const held = first.get(key)
+    first.set(key, held ?? device)
+    return (
+      held !== undefined &&
+      held.userId !== device.userId &&
+      device.lastSeenAt - held.lastSeenAt === gap
+    )
+  }
+}
+
+/** A store whose upsert answers another `isNew` when `when` holds. */
+const answering = (when: (device: PushDevice) => boolean, isNew: boolean) =>
+  broken((inner) => ({
+    upsert: async (device, max) => {
+      const answer = await inner.upsert(device, max)
+      return when(device) ? { isNew } : answer
+    }
+  }))
+
+/** A store that counts one device too many for a tenant that registered such a device. */
+const overcounting = (when: (device: PushDevice, max: number) => boolean) =>
+  broken((inner) => {
+    const marked = new Set<string>()
+    return {
+      upsert: (device, max) => {
+        if (when(device, max)) marked.add(device.tenantId)
+        return inner.upsert(device, max)
+      },
+      countByTenant: async (tenantId) =>
+        (await inner.countByTenant(tenantId)) + (marked.has(tenantId) ? 1 : 0)
+    }
+  })
+
+/** A store that answers `true` for a removal it did not make, when `when` holds. */
+const claiming = (
+  when: (tenantId: string, userId: string, holder: string | undefined) => boolean
+) =>
+  broken((inner) => {
+    const holders = new Map<string, string>()
+    return {
+      upsert: (device, max) => {
+        holders.set(device.tenantId, device.userId)
+        return inner.upsert(device, max)
+      },
+      remove: async (tenantId, userId, token) =>
+        (await inner.remove(tenantId, userId, token)) ||
+        when(tenantId, userId, holders.get(tenantId))
+    }
+  })
+
+/** A store whose `removeMany` answers or does something else. */
+const removingMany = (
+  change: (
+    inner: InMemoryPushDeviceStore,
+    tenantId: string,
+    tokens: readonly string[],
+    tenants: readonly string[]
+  ) => Promise<number>
+) =>
+  broken((inner) => {
+    const tenants: string[] = []
+    return {
+      upsert: (device, max) => {
+        tenants.push(device.tenantId)
+        return inner.upsert(device, max)
+      },
+      removeMany: (tenantId, tokens) => change(inner, tenantId, tokens, tenants)
+    }
+  })
+
+/** A store that is wrong only once a second tenant has registered the token `c`. */
+const counting = (
+  replace: (inner: InMemoryPushDeviceStore, isOn: () => boolean) => Partial<IPushDeviceStore>
+) =>
+  broken((inner) => {
+    let first: string | undefined
+    let isOn = false
+    return {
+      upsert: (device, max) => {
+        first ??= device.tenantId
+        isOn ||= device.token === 'c' && device.tenantId !== first
+        return inner.upsert(device, max)
+      },
+      ...replace(inner, () => isOn)
+    }
+  })
 
 const STORED = 'answers a device as it was stored, with and without a label'
 const REFRESH = 'refreshes a token its user already holds and keeps when it was registered'
 const MOVE = 'moves a token to the user who registers it, as a new registration'
+const TENANTS = 'keeps one token of two tenants apart'
 const EVICT = 'removes the oldest seen device of a user past the bound'
+const GIVEN = 'keeps the device it was given even when it is the oldest'
 const RACE = 'holds the bound when registrations race'
+const TAKEN = 'holds the bound of the user a token moves to'
 const REMOVE = 'removes a token only for the user who holds it'
 const MANY = 'removes many tokens of one tenant whoever holds them'
 const COUNTS = 'counts the devices of a user, of a tenant and of all tenants'
+const SEPARATOR = 'keeps apart ids that share a separator'
+
+const INSTANTS = 'instants must be kept'
+const IDS = 'ids must be kept'
+const SHAPE = 'label and platform must be kept'
+
+/** The registration of `a` in another tenant, one millisecond after the first device. */
+const isSecondTenant = (first: PushDevice, device: PushDevice): boolean =>
+  device.token === 'a' &&
+  device.tenantId !== first.tenantId &&
+  device.lastSeenAt - first.lastSeenAt === 1
+
+/** One broken store per rule: what it does, the store, the only case it fails and why. */
+const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
+  [
+    'calls a first registration not new',
+    answering((d) => d.label === 'Phone' && d.platform === 'ios', false),
+    STORED,
+    'a token not held before must be new'
+  ],
+  [
+    'lists a device twice beside another',
+    listing((held) =>
+      held.some((d) => d.label === 'Phone') && held.some((d) => d.platform === 'web')
+        ? [...held, held[0] as PushDevice]
+        : held
+    ),
+    STORED,
+    'both devices must be listed'
+  ],
+  ['changes a label', inPair('a', { label: 'x' }), STORED, SHAPE],
+  ['changes a platform', inPair('a', { platform: 'android' }), STORED, SHAPE],
+  ['changes the tenant', inPair('a', { tenantId: 'x' }), STORED, IDS],
+  ['changes the user', inPair('a', { userId: 'x' }), STORED, IDS],
+  ['changes the registration', inPair('a', { registeredAt: 1 }), STORED, INSTANTS],
+  ['changes the last instant', inPair('a', { lastSeenAt: 1 }), STORED, INSTANTS],
+  [
+    'answers null for an absent label',
+    inPair('b', { label: null }),
+    STORED,
+    'an absent label must stay absent'
+  ],
+  [
+    'changes the platform of the second device',
+    inPair('b', { platform: 'android' }),
+    STORED,
+    'each device keeps its own platform'
+  ],
+  [
+    'calls a refresh new',
+    answering((d) => d.platform === 'android', true),
+    REFRESH,
+    'a token the user holds must not be new'
+  ],
+  ['keeps two of a refreshed token', refreshed((d) => [d, d]), REFRESH, 'one token is one device'],
+  [
+    'resets registeredAt on a refresh',
+    refreshed((d) => [{ ...d, registeredAt: d.lastSeenAt }]),
+    REFRESH,
+    'registeredAt must be kept'
+  ],
+  [
+    'keeps lastSeenAt on a refresh',
+    refreshed((d) => [{ ...d, lastSeenAt: d.registeredAt }]),
+    REFRESH,
+    'lastSeenAt must move'
+  ],
+  [
+    'keeps the platform on a refresh',
+    refreshed((d) => [{ ...d, platform: 'ios' }]),
+    REFRESH,
+    'the platform must be refreshed'
+  ],
+  [
+    'keeps the label on a refresh',
+    refreshed((d) => [{ ...d, label: 'Phone' }]),
+    REFRESH,
+    'a label that is no longer given must go'
+  ],
+  [
+    'calls a moved token not new',
+    broken((inner) => {
+      const isLate = movesAt(5)
+      return {
+        upsert: async (device, max) => {
+          const isMove = isLate(device)
+          const answer = await inner.upsert(device, max)
+          return isMove ? { isNew: false } : answer
+        }
+      }
+    }),
+    MOVE,
+    'a token taken from another user must be new'
+  ],
+  [
+    'lists a moved token for its old user too',
+    broken((inner) => {
+      const isLate = movesAt(5)
+      let old: PushDevice | undefined
+      return {
+        upsert: async (device, max) => {
+          if (isLate(device)) old = device
+          return inner.upsert(device, max)
+        },
+        listByUser: async (tenantId, userId) => {
+          const held = await inner.listByUser(tenantId, userId)
+          const isOld = old !== undefined && held.length === 0
+          return isOld ? [{ ...(old as PushDevice), userId }] : held
+        }
+      }
+    }),
+    MOVE,
+    'the old user loses it'
+  ],
+  [
+    'keeps counting a moved token for its old user',
+    broken((inner) => {
+      const isLate = movesAt(5)
+      let hasMoved = false
+      return {
+        upsert: (device, max) => {
+          hasMoved ||= isLate(device)
+          return inner.upsert(device, max)
+        },
+        countByUser: async (tenantId, userId) => {
+          const counted = await inner.countByUser(tenantId, userId)
+          return hasMoved && counted === 0 ? 1 : counted
+        }
+      }
+    }),
+    MOVE,
+    'and its count'
+  ],
+  [
+    'keeps registeredAt when a token moves',
+    broken((inner) => {
+      const isLate = movesAt(5)
+      let movedAt: number | undefined
+      return {
+        upsert: (device, max) => {
+          if (isLate(device)) movedAt = device.lastSeenAt
+          return inner.upsert(device, max)
+        },
+        listByUser: async (tenantId, userId) =>
+          (await inner.listByUser(tenantId, userId)).map((d) =>
+            d.lastSeenAt === movedAt ? { ...d, registeredAt: d.registeredAt - 5 } : d
+          )
+      }
+    }),
+    MOVE,
+    'registeredAt must start again'
+  ],
+  [
+    'stores a moved token twice',
+    broken((inner) => {
+      const isLate = movesAt(5)
+      let hasMoved = false
+      return {
+        upsert: (device, max) => {
+          hasMoved ||= isLate(device)
+          return inner.upsert(device, max)
+        },
+        countByTenant: async (tenantId) =>
+          (await inner.countByTenant(tenantId)) + (hasMoved ? 1 : 0)
+      }
+    }),
+    MOVE,
+    'a token is stored once'
+  ],
+  [
+    'drops a token of the first tenant when a second registers it',
+    broken((inner) => {
+      let first: PushDevice | undefined
+      return {
+        upsert: async (device, max) => {
+          first ??= device
+          const answer = await inner.upsert(device, max)
+          if (isSecondTenant(first, device)) await inner.removeMany(first.tenantId, ['a'])
+          return answer
+        }
+      }
+    }),
+    TENANTS,
+    'the first tenant keeps it'
+  ],
+  [
+    'does not store a token a second tenant registers',
+    broken((inner) => {
+      let first: PushDevice | undefined
+      return {
+        upsert: async (device, max) => {
+          first ??= device
+          return isSecondTenant(first, device) ? { isNew: true } : inner.upsert(device, max)
+        }
+      }
+    }),
+    TENANTS,
+    'the second holds its own'
+  ],
+  [
+    'does not say it removed a token two tenants hold',
+    broken((inner) => {
+      const tenants = new Set<string>()
+      return {
+        upsert: (device, max) => {
+          if (device.token === 'a') tenants.add(device.tenantId)
+          return inner.upsert(device, max)
+        },
+        remove: async (tenantId, userId, token) =>
+          (await inner.remove(tenantId, userId, token)) && tenants.size < 2
+      }
+    }),
+    TENANTS,
+    'it can be removed'
+  ],
+  [
+    'removes a token from every tenant',
+    broken((inner) => {
+      const tenants = new Set<string>()
+      return {
+        upsert: (device, max) => {
+          if (device.token === 'a') tenants.add(device.tenantId)
+          return inner.upsert(device, max)
+        },
+        remove: async (tenantId, userId, token) => {
+          const isRemoved = await inner.remove(tenantId, userId, token)
+          if (isRemoved && tenants.size > 1) {
+            for (const tenant of tenants) await inner.removeMany(tenant, [token])
+          }
+          return isRemoved
+        }
+      }
+    }),
+    TENANTS,
+    'only in its tenant'
+  ],
+  [
+    'lists an evicted device',
+    listing((held) =>
+      held.some((d) => d.token === 'd')
+        ? [...held, { ...(held[0] as PushDevice), token: 'b' }]
+        : held
+    ),
+    EVICT,
+    'b was oldest'
+  ],
+  [
+    'counts an evicted device',
+    overcounting((d) => d.token === 'd'),
+    EVICT,
+    'an evicted device is gone'
+  ],
+  [
+    'ignores a bound that was lowered',
+    broken((inner) => ({
+      upsert: (device, max) => inner.upsert(device, device.token === 'e' ? 3 : max)
+    })),
+    EVICT,
+    'a lower bound holds'
+  ],
+  [
+    'evicts devices of other users',
+    broken((inner) => {
+      let isLast = false
+      return {
+        upsert: (device, max) => {
+          isLast ||= device.token === 'e'
+          return inner.upsert(device, max)
+        },
+        countByUser: async (tenantId, userId) => (isLast ? 0 : inner.countByUser(tenantId, userId))
+      }
+    }),
+    EVICT,
+    'only its user'
+  ],
+  [
+    'evicts the device it was given',
+    broken((inner) => ({
+      upsert: async (device, max) => {
+        const answer = await inner.upsert(device, max)
+        if (device.token === 'c' && max === 2) {
+          await inner.removeMany(device.tenantId, ['c', 'b'])
+          await inner.upsert({ ...device, token: 'a' }, max)
+          await inner.upsert({ ...device, token: 'b' }, max)
+        }
+        return answer
+      }
+    })),
+    GIVEN,
+    'a was evicted'
+  ],
+  [
+    'counts past the bound after a race',
+    broken((inner) => ({
+      countByUser: async (tenantId, userId) => {
+        const counted = await inner.countByUser(tenantId, userId)
+        const held = await inner.listByUser(tenantId, userId)
+        return held.some((d) => d.token.startsWith('t')) ? counted + 1 : counted
+      }
+    })),
+    RACE,
+    'never past the bound'
+  ],
+  [
+    'leaves a raced token behind',
+    overcounting((d) => d.token === 't0'),
+    RACE,
+    'nothing is left behind'
+  ],
+  [
+    'keeps the device of the user a token moves to past the bound',
+    broken((inner) => {
+      const isTaken = movesAt(2)
+      let hasTaken = false
+      return {
+        upsert: (device, max) => {
+          hasTaken ||= isTaken(device)
+          return inner.upsert(device, max)
+        },
+        listByUser: async (tenantId, userId) => {
+          const held = await inner.listByUser(tenantId, userId)
+          return hasTaken ? [...held, { ...(held[0] as PushDevice), token: 'b' }] : held
+        }
+      }
+    }),
+    TAKEN,
+    'b was evicted'
+  ],
+  [
+    'counts a token left after a move',
+    overcounting((d, max) => d.token === 'b' && max === 1),
+    TAKEN,
+    'one token is left'
+  ],
+  [
+    'removes for another user',
+    claiming((_tenantId, userId, holder) => holder !== undefined && userId !== holder),
+    REMOVE,
+    'not of another user'
+  ],
+  [
+    'removes in a tenant it holds nothing for',
+    claiming((_tenantId, _userId, holder) => holder === undefined),
+    REMOVE,
+    'not of another tenant'
+  ],
+  [
+    'drops a token a stranger asked to remove',
+    broken((inner) => ({
+      remove: async (tenantId, userId, token) => {
+        const isRemoved = await inner.remove(tenantId, userId, token)
+        if (!isRemoved) await inner.removeMany(tenantId, [token])
+        return isRemoved
+      }
+    })),
+    REMOVE,
+    'it is still there'
+  ],
+  [
+    'does not say it removed after refusing',
+    broken((inner) => {
+      let hasRefused = false
+      return {
+        remove: async (tenantId, userId, token) => {
+          const isRemoved = await inner.remove(tenantId, userId, token)
+          const answer = isRemoved && !hasRefused
+          hasRefused ||= !isRemoved
+          return answer
+        }
+      }
+    }),
+    REMOVE,
+    'its user removes it'
+  ],
+  [
+    'says it removed a token twice',
+    broken((inner) => {
+      const removed = new Set<string>()
+      return {
+        remove: async (tenantId, userId, token) => {
+          const key = JSON.stringify([tenantId, userId, token])
+          const isRemoved = await inner.remove(tenantId, userId, token)
+          const wasRemoved = removed.has(key)
+          if (isRemoved) removed.add(key)
+          return isRemoved || wasRemoved
+        }
+      }
+    }),
+    REMOVE,
+    'once'
+  ],
+  [
+    'counts a removed token',
+    broken((inner) => {
+      const removed = new Set<string>()
+      return {
+        remove: async (tenantId, userId, token) => {
+          const isRemoved = await inner.remove(tenantId, userId, token)
+          if (isRemoved) removed.add(tenantId)
+          return isRemoved
+        },
+        countByTenant: async (tenantId) => {
+          const counted = await inner.countByTenant(tenantId)
+          return removed.has(tenantId) && counted === 0 ? 1 : counted
+        }
+      }
+    }),
+    REMOVE,
+    'and it is gone'
+  ],
+  [
+    'counts the tokens it was given',
+    removingMany(async (inner, tenantId, tokens) => {
+      await inner.removeMany(tenantId, tokens)
+      return tokens.length
+    }),
+    MANY,
+    'it must count the tokens that were there'
+  ],
+  [
+    'removes a token it was not given',
+    removingMany(async (inner, tenantId, tokens) => {
+      const removed = await inner.removeMany(tenantId, tokens)
+      if (tokens.length > 0) await inner.removeMany(tenantId, ['c'])
+      return removed
+    }),
+    MANY,
+    'the rest stays'
+  ],
+  [
+    'counts a removed token for its user',
+    broken((inner) => {
+      let gone: string | undefined
+      return {
+        removeMany: async (tenantId, tokens) => {
+          gone = tenantId
+          return inner.removeMany(tenantId, tokens)
+        },
+        countByUser: async (tenantId, userId) => {
+          const counted = await inner.countByUser(tenantId, userId)
+          return tenantId === gone && counted === 0 ? 1 : counted
+        }
+      }
+    }),
+    MANY,
+    'for any user'
+  ],
+  [
+    'removes from other tenants too',
+    removingMany(async (inner, tenantId, tokens, tenants) => {
+      const removed = await inner.removeMany(tenantId, tokens)
+      for (const other of tenants.filter((t) => t !== tenantId)) {
+        await inner.removeMany(other, tokens)
+      }
+      return removed
+    }),
+    MANY,
+    'in one tenant only'
+  ],
+  [
+    'counts one for no token',
+    removingMany(async (inner, tenantId, tokens) =>
+      tokens.length === 0 ? 1 : inner.removeMany(tenantId, tokens)
+    ),
+    MANY,
+    'none is none'
+  ],
+  [
+    'counts one too many for a user',
+    counting((inner, isOn) => ({
+      countByUser: async (tenantId, userId) =>
+        (await inner.countByUser(tenantId, userId)) + (isOn() ? 1 : 0)
+    })),
+    COUNTS,
+    'of the user'
+  ],
+  [
+    'counts one too many for a tenant',
+    counting((inner, isOn) => ({
+      countByTenant: async (tenantId) => (await inner.countByTenant(tenantId)) + (isOn() ? 1 : 0)
+    })),
+    COUNTS,
+    'of the tenant'
+  ],
+  ['counts nothing in all', broken(() => ({ countAll: async () => 0 })), COUNTS, 'of every tenant'],
+  [
+    'counts a device for a tenant it does not know',
+    counting((inner, isOn) => ({
+      countByTenant: async (tenantId) => {
+        const counted = await inner.countByTenant(tenantId)
+        return isOn() && counted === 0 ? 1 : counted
+      }
+    })),
+    COUNTS,
+    'an unknown tenant has none'
+  ],
+  [
+    'mixes up a tenant id that holds a separator',
+    listing((held) => (held[0]?.tenantId.endsWith(':a') ? [] : held)),
+    SEPARATOR,
+    'the first pair'
+  ],
+  [
+    'mixes up a user id that holds a separator',
+    listing((held, userId) => (userId === 'a:b' ? [] : held)),
+    SEPARATOR,
+    'the second pair'
+  ]
+]
 
 describe('pushDeviceStoreContract', () => {
   // The reference store is the baseline every broken store is measured against.
   it('should pass the in-memory store', async () => {
     await expect(failures(() => new InMemoryPushDeviceStore())).resolves.toEqual([])
-    expect(pushDeviceStoreContract(() => new InMemoryPushDeviceStore())).toHaveLength(12)
   })
 
-  // Each defect is caught by the case that states its rule.
-  it.each<[string, () => IPushDeviceStore, string[]]>([
-    ['drops the label', listing((held) => ({ ...held, label: undefined as never })), [STORED]],
-    [
-      'calls every upsert new',
-      broken((inner) => ({
-        upsert: async (device, max) => {
-          await inner.upsert(device, max)
-          return { isNew: true }
-        }
-      })),
-      [REFRESH]
-    ],
-    [
-      'resets registeredAt on a refresh',
-      listing((held) => ({ ...held, registeredAt: held.lastSeenAt })),
-      [REFRESH]
-    ],
-    [
-      'calls a moved token not new',
-      broken((inner) => {
-        const seen = new Set<string>()
-        return {
-          upsert: async (device, max) => {
-            const key = `${device.tenantId} ${device.token}`
-            const answer = await inner.upsert(device, max)
-            const isNew = seen.has(key) ? false : answer.isNew
-            seen.add(key)
-            return { isNew }
-          }
-        }
-      }),
-      [MOVE]
-    ],
-    [
-      'never evicts',
-      broken((inner) => ({ upsert: (device) => inner.upsert(device, 1000) })),
-      [EVICT, RACE]
-    ],
-    [
-      'removes without an owner',
-      broken((inner) => ({
-        remove: async (tenantId, _userId, token) =>
-          (await inner.removeMany(tenantId, [token])) === 1
-      })),
-      [REMOVE]
-    ],
-    [
-      'counts the tokens it was given',
-      broken((inner) => ({
-        removeMany: async (tenantId, tokens) => {
-          await inner.removeMany(tenantId, tokens)
-          return tokens.length
-        }
-      })),
-      [MANY]
-    ],
-    ['counts nothing in all', broken(() => ({ countAll: async () => 0 })), [COUNTS]]
-  ])('should fail a store that %s', async (_defect, factory, expected) => {
-    expect(await failures(factory)).toEqual(expect.arrayContaining(expected))
+  // The port promises no order: a store that lists the other way round passes.
+  it('should pass a store that lists in another order', async () => {
+    const reversed = listing((held) => [...held].reverse())
+
+    await expect(failures(reversed)).resolves.toEqual([])
+  })
+
+  // Each defect is caught by the case that states its rule, and by the rule's own message.
+  it.each(BROKEN)('should fail a store that %s', async (_title, factory, name, rule) => {
+    await expect(failures(factory)).resolves.toEqual([
+      [name, `IPushDeviceStore contract violated: ${rule}`]
+    ])
+  })
+
+  // A case nothing breaks would be a case nothing proves.
+  it('should have a broken store for every case', () => {
+    const cases = pushDeviceStoreContract(() => new InMemoryPushDeviceStore())
+
+    expect(cases.map(({ name }) => name)).toEqual([...new Set(BROKEN.map(([, , name]) => name))])
   })
 })
