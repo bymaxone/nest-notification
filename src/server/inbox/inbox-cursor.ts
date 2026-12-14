@@ -16,12 +16,25 @@ const DIGEST_LENGTH = 32
 /** The most characters an item id may have. */
 const MAX_ITEM_ID_LENGTH = 128
 
-/** The longest cursor issued: an id at its bound, three bytes a character, in base64url. */
-const MAX_CURSOR_LENGTH = Math.ceil(((DIGEST_LENGTH + MAX_ITEM_ID_LENGTH * 3) * 4) / 3)
+/** Printable ASCII, where code unit order and byte order are one order in every store. */
+const ITEM_ID = /^[\x20-\x7e]+$/
 
-/** Whether a value can name an item: text of 1 to 128 characters. */
+/** The longest cursor issued: an id at its bound, one byte a character, in base64url. */
+const MAX_CURSOR_LENGTH = Math.ceil(((DIGEST_LENGTH + MAX_ITEM_ID_LENGTH) * 4) / 3)
+
+/** Whether a value can name an item: 1 to 128 printable ASCII characters. */
 export function isItemId(value: unknown): value is string {
-  return typeof value === 'string' && value !== '' && value.length <= MAX_ITEM_ID_LENGTH
+  return typeof value === 'string' && value.length <= MAX_ITEM_ID_LENGTH && ITEM_ID.test(value)
+}
+
+/**
+ * @param id - The id of an item about to be stored.
+ * @throws TypeError When it cannot name an item. The id is not quoted.
+ */
+export function assertItemId(id: unknown): void {
+  if (!isItemId(id)) {
+    throw new TypeError('An inbox item id is 1 to 128 printable ASCII characters')
+  }
 }
 
 function digestOf(tenantId: string, userId: string, id: string): string {

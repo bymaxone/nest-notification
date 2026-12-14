@@ -602,7 +602,7 @@ export class InboxController {
 
 `list` answers `{ items, nextCursor, unread }`, newest first. `limit` is 1 to 100 (default 20), `isUnreadOnly` leaves out read items, and `nextCursor` is `null` on the last page. A cursor belongs to the tenant and user it was issued for: another pair's cursor is `notification.invalid_query`. `countUnread` answers `{ unread }`, and `describeConfig()` answers how the inbox is configured, without the `inbox` option too. An item is `{ id, type, title, body?, target?, createdAt, readAt }`. `title` and `body` are **plain text**: render them as text, never as HTML.
 
-Items are written with the store's `append`; an `id` is 1 to 128 characters and must sort in the order the items were created, because the list is ordered by them. A store answers an item without a `body` or a `target` with the field left out, not `null`.
+Items are written with the store's `append`; an `id` is 1 to 128 printable ASCII characters (`append` refuses any other) and must sort in the order the items were created, because the list is ordered by them. A store answers an item without a `body` or a `target` with the field left out, not `null`.
 
 `append` keeps the newest items up to the `maxItems` it is given, so pass it `maxItemsPerUser` (default 200, at most 1,000); to `InboxService`, an item does not exist once it is older than `retentionSeconds` (default 90 days). A value outside these bounds stops the module at startup.
 

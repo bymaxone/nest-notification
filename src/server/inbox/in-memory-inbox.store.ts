@@ -12,6 +12,7 @@ import type {
 } from '../interfaces/inbox-store.interface'
 import { hashTenantRecipient } from '../utils/hash'
 import { assertIdentifies } from '../utils/tenant-scope'
+import { assertItemId } from './inbox-cursor'
 
 /** Newest first: the greater id sorts earlier. */
 function newestFirst(left: InboxItem, right: InboxItem): number {
@@ -49,6 +50,7 @@ export class InMemoryInboxStore implements IInboxStore {
    * @param retentionSeconds - Older items are removed.
    */
   async append(item: InboxItem, maxItems: number, retentionSeconds: number): Promise<void> {
+    assertItemId(item.id)
     const key = this.key(item.tenantId, item.userId)
     const oldest = item.createdAt - retentionSeconds * 1000
     const kept = (this.inboxes.get(key) ?? []).filter((held) => held.createdAt >= oldest)

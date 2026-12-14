@@ -12,6 +12,7 @@ import type {
 } from '../interfaces/inbox-store.interface'
 import { hashTenantRecipient } from '../utils/hash'
 import { assertIdentifies } from '../utils/tenant-scope'
+import { assertItemId } from './inbox-cursor'
 
 // Read from the global once, when the module loads.
 const stringify = JSON.stringify
@@ -149,6 +150,7 @@ export class RedisInboxStore implements IInboxStore {
    * @param retentionSeconds - Older items are removed, and the keys expire after it.
    */
   async append(item: InboxItem, maxItems: number, retentionSeconds: number): Promise<void> {
+    assertItemId(item.id)
     const { readAt, ...body } = item
     const ttl = retentionSeconds * 1000
     await this.run(

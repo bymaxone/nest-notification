@@ -76,6 +76,14 @@ const BROKEN: Array<[string, () => IInboxStore, string]> = [
     'keeps an id of 128 characters whole'
   ],
   [
+    'takes an id it must refuse',
+    broken((inner) => ({
+      append: (item, maxItems, retention) =>
+        inner.append(item, maxItems, retention).catch(() => undefined)
+    })),
+    'refuses an id that is not 1 to 128 printable ASCII characters'
+  ],
+  [
     'ignores beforeId',
     broken((inner) => ({
       list: (tenantId, userId, { beforeId: _before, ...params }) =>

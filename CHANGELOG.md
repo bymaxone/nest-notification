@@ -22,7 +22,9 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `BYMAX_NOTIFICATION_INBOX_STORE` token, the `InboxItemView` and `InboxTarget` types (also from
   `./shared`), and `inboxStoreContract` in `./testing`.
 - A reference schema for a relational store, `docs/schemas/inbox-item.prisma`. An item `id` is
-  1 to 128 characters, so give the column that length.
+  1 to 128 printable ASCII characters, so give the column that length and compare it byte by byte.
+  The stores refuse to append any other id: outside ASCII, Redis and JavaScript order text
+  differently.
 - Error codes `notification.inbox_not_configured` (409),
   `notification.inbox_store_unavailable` (503) and `notification.limit_exceeded` (400).
 

@@ -135,6 +135,20 @@ async function longestId(store: IInboxStore, scope: Scope): Promise<void> {
   check(held?.id === id, 'an id of 128 characters was not kept whole')
 }
 
+// Outside printable ASCII, code unit order and byte order disagree, so no store may hold such an id.
+async function refusedIds(store: IInboxStore, scope: Scope): Promise<void> {
+  for (const id of ['', '\u00e9', '\u{10000}', 'a\n', 'i'.repeat(129)]) {
+    let isRefused = false
+    try {
+      await store.append(item(scope, 1, { id }), 100, DAY_SECONDS)
+    } catch {
+      isRefused = true
+    }
+    check(isRefused, 'append took an id that is not 1 to 128 printable ASCII characters')
+  }
+  check((await page(store, scope)).length === 0, 'a refused append left an item')
+}
+
 async function orderAndPages(store: IInboxStore, scope: Scope): Promise<void> {
   for (const n of [2, 5, 1, 4, 3]) {
     await store.append(item(scope, n), 100, DAY_SECONDS)
@@ -260,6 +274,7 @@ const CASES: ReadonlyArray<readonly [string, Body]> = [
   ['answers an appended item with every field', roundTrip],
   ['leaves an optional field it was not given absent', absentFields],
   ['keeps an id of 128 characters whole', longestId],
+  ['refuses an id that is not 1 to 128 printable ASCII characters', refusedIds],
   ['lists newest first, in pages below an id', orderAndPages],
   ['keeps the newest maxItems of a pair', trimming],
   ['trims atomically under concurrent appends', concurrentTrimming],

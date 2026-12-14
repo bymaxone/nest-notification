@@ -183,17 +183,17 @@ describe('InboxService.list', () => {
     })
   })
 
-  // The longest id the service accepts must still page, at three bytes a character.
-  it('pages past ids of 128 characters of three bytes each', async () => {
+  // The longest id the service accepts must still page.
+  it('pages past ids of 128 characters', async () => {
     const store = new InMemoryInboxStore()
     for (const last of ['a', 'b']) {
-      await store.append(item(`${'€'.repeat(127)}${last}`), 10, RETENTION)
+      await store.append(item(`${'~'.repeat(127)}${last}`), 10, RETENTION)
     }
     const inbox = serviceOver(store)
     const first = await inbox.list({ ...SCOPE, limit: 1 })
     const second = await inbox.list({ ...SCOPE, limit: 1, cursor: first.nextCursor as string })
 
-    expect(ids(second.items)).toEqual([`${'€'.repeat(127)}a`])
+    expect(ids(second.items)).toEqual([`${'~'.repeat(127)}a`])
   })
 
   // A forged cursor carries a correct digest, so only the bounds on the id and the text stop it.
@@ -277,6 +277,7 @@ describe('InboxService.list', () => {
     ['a numeric id', [item('a', { id: 5 as never })]],
     ['an empty id', [item('')]],
     ['an id of 129 characters', [item('a'.repeat(129))]],
+    ['an id outside ASCII', [item('\u00e9')]],
     ['a numeric type', [item('a', { type: 5 as never })]],
     ['a missing title', [item('a', { title: undefined as never })]],
     ['a numeric body', [item('a', { body: 5 as never })]],
