@@ -7,6 +7,7 @@
 import { InMemoryInboxStore } from '../inbox/in-memory-inbox.store'
 import { NoOpEmailProvider } from '../providers/no-op-email.provider'
 import { InMemoryOtpStorage } from '../providers/in-memory-otp.storage'
+import { InMemoryPushDeviceStore } from '../push/in-memory-push-device.store'
 import { NoOpNotificationLogRepository } from '../providers/no-op-notification-log.repository'
 import type { BymaxNotificationModuleOptions } from '../interfaces/notification-module-options.interface'
 
@@ -25,7 +26,16 @@ function minimalOptions(): BymaxNotificationModuleOptions {
     email: { provider: new NoOpEmailProvider(), defaultFrom: 'noreply@example.com' },
     otp: { storage: new InMemoryOtpStorage() },
     audit: { repository: new NoOpNotificationLogRepository() },
-    inbox: { store: new InMemoryInboxStore() }
+    inbox: { store: new InMemoryInboxStore() },
+    push: {
+      provider: {
+        name: 'stub',
+        isConfigured: () => true,
+        send: () => Promise.resolve({ results: [] }),
+        fetchReceipts: () => Promise.resolve([])
+      },
+      devices: { store: new InMemoryPushDeviceStore(), idSecret: 's'.repeat(32) }
+    }
   }
 }
 
@@ -46,20 +56,32 @@ function resolvedValue(section: string, option: string): unknown {
     ['email', resolved.email],
     ['otp', resolved.otp],
     ['audit', resolved.audit],
-    ['inbox', resolved.inbox]
+    ['inbox', resolved.inbox],
+    ['push', resolved.push]
   ])
-  const target = sections.get(section)
-  return target === undefined
-    ? undefined
-    : Object.entries(target).find(([key]) => key === option)?.[1]
+  return option.split('.').reduce<unknown>(child, sections.get(section))
+}
+
+/** The named member of a configuration object, `undefined` when there is none. */
+function child(target: unknown, name: string): unknown {
+  return typeof target === 'object' && target !== null
+    ? Object.entries(target).find(([key]) => key === name)?.[1]
+    : undefined
+}
+
+/** A copy of `target` without the option at `path`. */
+function omit(target: unknown, [head = '', ...rest]: readonly string[]): object {
+  const entries = Object.entries(target as object)
+  return Object.fromEntries(
+    rest.length === 0
+      ? entries.filter(([key]) => key !== head)
+      : entries.map(([key, value]) => [key, key === head ? omit(value, rest) : value])
+  )
 }
 
 /** The minimal configuration with one option of one section left out. */
 function withoutOption(section: string, option: string): BymaxNotificationModuleOptions {
-  const options = minimalOptions()
-  const present = Object.entries(options).find(([key]) => key === section)?.[1] as object
-  const kept = Object.fromEntries(Object.entries(present).filter(([key]) => key !== option))
-  return { ...options, [section]: kept }
+  return omit(minimalOptions(), [section, ...option.split('.')]) as BymaxNotificationModuleOptions
 }
 
 /** Parses a literal default cell: `'text'`, a number, `true`/`false`, `{}` or `[]`. */

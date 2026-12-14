@@ -32,6 +32,8 @@ import type {
 } from '../interfaces/notification-module-options.interface'
 import { resolveCatalogue } from '../preferences/preference-catalogue'
 import type { ResolvedPreferences } from '../preferences/preference-catalogue'
+import { resolvePushDevices } from '../push/push-device-options'
+import type { ResolvedPushDevices } from '../push/push-device-options'
 import { createCodeDigester } from '../utils/code-digest'
 import { asProviderValue, nullProto } from '../utils/read-options'
 
@@ -80,6 +82,8 @@ export interface ResolvedOtpOptions {
 export interface ResolvedPushOptions {
   /** Time-to-live applied to a push that sets none, in seconds. Absent: the provider's own default. */
   defaultTtlSeconds?: number
+  /** Present only when `push.devices` is configured. */
+  devices?: ResolvedPushDevices
 }
 
 /** Resolved audit section — always present; the no-op sink obeys these settings too. */
@@ -147,7 +151,10 @@ function resolveEmail(email: EmailChannelOptions): ResolvedEmailOptions {
 
 /** Builds the push section from the configured push options. */
 function resolvePush(push: PushChannelOptions): ResolvedPushOptions {
-  return push.defaultTtlSeconds === undefined ? {} : { defaultTtlSeconds: push.defaultTtlSeconds }
+  return {
+    ...(push.defaultTtlSeconds === undefined ? {} : { defaultTtlSeconds: push.defaultTtlSeconds }),
+    ...(push.devices === undefined ? {} : { devices: nullProto(resolvePushDevices(push.devices)) })
+  }
 }
 
 /** Builds the OTP section, including the per-purpose resolver. */

@@ -17,6 +17,7 @@ import type {
   PushChannelOptions
 } from '../interfaces/notification-module-options.interface'
 import { validatePreferencesOptions } from '../preferences/preference-catalogue'
+import { validatePushDevicesOptions } from '../push/push-device-options'
 import { MIN_CODE_SECRET_BYTES } from '../utils/code-digest'
 import { isPlainOrClassInstance } from '../utils/read-options'
 import { purposeProblem } from '../utils/tenant-scope'
@@ -128,6 +129,9 @@ function validatePushOptions(push: PushChannelOptions): void {
     throw new Error(
       '[BymaxNotificationModule] options.push.defaultTtlSeconds must be a non-negative integer'
     )
+  }
+  if (push.devices !== undefined) {
+    validatePushDevicesOptions(push.devices)
   }
 }
 

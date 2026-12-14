@@ -66,7 +66,7 @@ describe('snapshot option key tables', () => {
 
   // The push section fields read by name.
   it('should list exactly the entries of PUSH_KEYS', () => {
-    expect(PUSH_KEYS).toStrictEqual(['provider', 'defaultTtlSeconds'])
+    expect(PUSH_KEYS).toStrictEqual(['provider', 'defaultTtlSeconds', 'devices'])
   })
 
   // The otp section fields read by name.

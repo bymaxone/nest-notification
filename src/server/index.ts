@@ -36,6 +36,28 @@ export {
   type OtpDispatchPayload
 } from './services/notification.service'
 
+// Push device registry
+export { PushDeviceService } from './push/push-device.service'
+export { InMemoryPushDeviceStore } from './push/in-memory-push-device.store'
+export { RedisPushDeviceStore } from './push/redis-push-device.store'
+export type {
+  RedisPushDeviceLike,
+  RedisPushDeviceStoreOptions
+} from './push/redis-push-device.store'
+export type {
+  IPushDeviceStore,
+  PushDevice,
+  PushDeviceUpsert
+} from './interfaces/push-device-store.interface'
+export type {
+  PushDeviceConfig,
+  PushDeviceCount,
+  PushDeviceScope,
+  PushDevicesOptions,
+  PushDeviceTenantScope
+} from './interfaces/push-device.interface'
+export type { PushDeviceView, PushPlatform } from '../shared/types/push.types'
+
 // In-app inbox
 export { InboxService } from './inbox/inbox.service'
 export { InMemoryInboxStore } from './inbox/in-memory-inbox.store'
@@ -100,6 +122,7 @@ export {
   BYMAX_NOTIFICATION_SMS_PROVIDER,
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
   BYMAX_NOTIFICATION_PREFERENCE_STORE,
+  BYMAX_NOTIFICATION_PUSH_DEVICE_STORE,
   BYMAX_NOTIFICATION_INBOX_STORE,
   BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER,

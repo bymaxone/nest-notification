@@ -35,6 +35,17 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `NOTIFICATION_INBOX_ANNOUNCE_FAILED`.
 - Error codes `notification.inbox_invalid_item` (400) and `notification.inbox_audit_failed` (500),
   and the audit verbs `inbox_published`, `inbox_read` and `inbox_all_read`.
+- **Push device registry, reads.** A `push.devices` option takes a store, `maxDevicesPerUser`
+  (default 10, at most 100) and an `idSecret` of at least 32 bytes; `PushDeviceService` answers
+  `listForUser()`, `count()`, `countPlatform()` and `describeConfig()`. It never answers a push
+  token: a device is named by a `deviceId` derived from it. Without the option the service is
+  registered and every read throws `notification.push_devices_not_configured`.
+- `IPushDeviceStore` with `InMemoryPushDeviceStore` and `RedisPushDeviceStore`, the
+  `BYMAX_NOTIFICATION_PUSH_DEVICE_STORE` token, the `PushDeviceView` and `PushPlatform` types
+  (also from `./shared`), `pushDeviceStoreContract` in `./testing`, and the reference schema
+  `docs/schemas/push-device.prisma`.
+- Error codes `notification.push_devices_not_configured` (409) and
+  `notification.push_device_store_unavailable` (503).
 
 #### Apply to a derived backend
 

@@ -1,0 +1,24 @@
+// Reference schema for an `IPushDeviceStore` over a relational database. Not shipped as code and
+// not imported by the library: copy it into your own schema. A token is a credential: restrict who
+// reads the column, and keep it out of logs.
+//
+// `upsert` is one transaction that serialises the registrations of a user (for example
+// `pg_advisory_xact_lock(hashtext(tenant_id || chr(31) || user_id))`): it keeps `registered_at`
+// when the same user already holds the token, takes the given one otherwise, then removes that
+// user's oldest rows by `last_seen_at`, never the one upserted, until at most `maxDevices` remain.
+// `remove` deletes by (tenant, user, token); `removeMany` by (tenant, token).
+// Leave `label` out of an answered device when the column is null.
+
+model NotificationPushDevice {
+  tenantId     String  @map("tenant_id") @db.VarChar(128)
+  token        String  @db.VarChar(4096)
+  userId       String  @map("user_id") @db.VarChar(128)
+  platform     String  @db.VarChar(16)
+  label        String? @db.VarChar(64)
+  registeredAt BigInt  @map("registered_at")
+  lastSeenAt   BigInt  @map("last_seen_at")
+
+  @@id([tenantId, token])
+  @@index([tenantId, userId])
+  @@map("notification_push_devices")
+}

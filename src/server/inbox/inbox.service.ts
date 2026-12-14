@@ -40,12 +40,11 @@ import { NotificationPreferencesService } from '../preferences/notification-pref
 import { refusalOf } from '../preferences/preference-gate'
 import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
-import { refuseInput } from '../utils/bounded-list'
 import { readHostName } from '../utils/host-name'
 import { isLibraryError } from '../utils/is-library-error'
 import { nullProto, readName } from '../utils/read-options'
 import { assertStandardRealmRoot, checkedAwait, ownChecked } from '../utils/realm-root'
-import { assertIdentifies } from '../utils/tenant-scope'
+import { scopeIdentifier } from '../utils/scope-identifier'
 import { InboxAnnouncements } from './inbox-announcements'
 import { countOf, itemsOf } from './inbox-answer'
 import { cursorOf, idOfCursor, isItemId } from './inbox-cursor'
@@ -62,9 +61,6 @@ export const DEFAULT_LIMIT = 20
 export const MAX_LIMIT = 100
 
 const { AUDIT_LOG_FAILED } = NOTIFICATION_ERROR_CODES
-
-/** The longest `tenantId` or `userId` of an inbox. */
-export const MAX_ID_LENGTH = 128
 
 /** The most ids one `markRead` takes. */
 export const MAX_MARK_IDS = 100
@@ -95,17 +91,12 @@ function fieldsOf<T extends InboxScope>(input: T): Partial<Record<keyof T, unkno
   return input as Partial<Record<keyof T, unknown>>
 }
 
-function identifier(label: string, value: unknown): string {
-  assertIdentifies(OWNER, label, value as string)
-  if ((value as string).length > MAX_ID_LENGTH) {
-    throw refuseInput(OWNER, label, `longer than ${String(MAX_ID_LENGTH)} characters`)
-  }
-  return value as string
-}
-
 /** The validated scope of a call. */
 function scopeOf(tenantId: unknown, userId: unknown): InboxScope {
-  return { tenantId: identifier('tenantId', tenantId), userId: identifier('userId', userId) }
+  return {
+    tenantId: scopeIdentifier(OWNER, 'tenantId', tenantId),
+    userId: scopeIdentifier(OWNER, 'userId', userId)
+  }
 }
 
 /** The page size: refused above the bound, never cut down to it. */
