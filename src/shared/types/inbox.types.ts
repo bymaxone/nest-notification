@@ -8,7 +8,7 @@ export type InboxTarget = { kind: 'route'; path: string } | { kind: 'none' }
 
 /** One inbox item as the service answers it. `title` and `body` are plain text. */
 export interface InboxItemView {
-  /** Unique within one inbox; ids sort by creation. */
+  /** Unique in one inbox; ids sort by creation. */
   id: string
   type: string
   title: string
