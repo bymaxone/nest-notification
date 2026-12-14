@@ -7,6 +7,7 @@ import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import type { NotificationException } from '../errors/notification-exception'
 import type { IInboxStore, InboxItem } from '../interfaces/inbox-store.interface'
 import { InMemoryInboxStore } from './in-memory-inbox.store'
+import { cursorOf } from './inbox-cursor'
 import { InboxService } from './inbox.service'
 
 const NOW = 1_000_000_000_000
@@ -165,6 +166,56 @@ describe('InboxService.list', () => {
     expect(store.list).not.toHaveBeenCalled()
   })
 
+  // A decoder ignores the unused bits of the last character, so other texts hold the same bytes.
+  it('refuses any text but the one it issued, even one that decodes to the same bytes', async () => {
+    const inbox = await seeded(3)
+    const { nextCursor } = await inbox.list({ ...SCOPE, limit: 1 })
+    const issued = nextCursor as string
+    const bytes = Buffer.from(issued, 'base64url')
+    const twin = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_']
+      .map((last) => `${issued.slice(0, -1)}${last}`)
+      .find((text) => text !== issued && Buffer.from(text, 'base64url').equals(bytes))
+
+    expect(twin).toBeDefined()
+    await expect(refusal(inbox.list({ ...SCOPE, cursor: twin as string }))).resolves.toMatchObject({
+      details: { field: 'cursor' }
+    })
+  })
+
+  // The longest id the service accepts must still page, at three bytes a character.
+  it('pages past ids of 128 characters of three bytes each', async () => {
+    const store = new InMemoryInboxStore()
+    for (const last of ['a', 'b']) {
+      await store.append(item(`${'€'.repeat(127)}${last}`), 10, RETENTION)
+    }
+    const inbox = serviceOver(store)
+    const first = await inbox.list({ ...SCOPE, limit: 1 })
+    const second = await inbox.list({ ...SCOPE, limit: 1, cursor: first.nextCursor as string })
+
+    expect(ids(second.items)).toEqual([`${'€'.repeat(127)}a`])
+  })
+
+  // A forged cursor carries a correct digest, so only the bounds on the id and the text stop it.
+  it.each([
+    ['an empty id', ''],
+    ['an id longer than any accepted', 'a'.repeat(400)]
+  ])('refuses a forged cursor of %s', async (_title, id) => {
+    const forged = cursorOf(SCOPE.tenantId, SCOPE.userId, id)
+
+    await expect(
+      refusal(serviceOver(answering([])).list({ ...SCOPE, cursor: forged }))
+    ).resolves.toMatchObject({ details: { field: 'cursor' } })
+  })
+
+  it('hands the store parameters with no prototype', async () => {
+    const store = answering([])
+
+    await serviceOver(store).list(SCOPE)
+
+    const params = jest.mocked(store.list).mock.calls[0]?.[2] as object
+    expect(Object.getPrototypeOf(params)).toBeNull()
+  })
+
   it('refuses a limit above 100 instead of cutting it down', async () => {
     await expect(
       refusal(serviceOver(answering([])).list({ ...SCOPE, limit: 101 }))
@@ -223,6 +274,8 @@ describe('InboxService.list', () => {
     ['an item of another tenant', [item('a', { tenantId: 'other' })]],
     ['an item of another user', [item('a', { userId: 'other' })]],
     ['a numeric id', [item('a', { id: 5 as never })]],
+    ['an empty id', [item('')]],
+    ['an id of 129 characters', [item('a'.repeat(129))]],
     ['a numeric type', [item('a', { type: 5 as never })]],
     ['a missing title', [item('a', { title: undefined as never })]],
     ['a numeric body', [item('a', { body: 5 as never })]],

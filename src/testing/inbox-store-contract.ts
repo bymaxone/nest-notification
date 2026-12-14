@@ -117,6 +117,16 @@ async function roundTrip(store: IInboxStore, scope: Scope): Promise<void> {
   check(held?.target?.kind === 'route' && held.target.path === '/a/b', 'list changed the target')
 }
 
+async function absentFields(store: IInboxStore, scope: Scope): Promise<void> {
+  await store.append(item(scope, 1), 100, DAY_SECONDS)
+  const [held] = await page(store, scope)
+  check(held !== undefined && held.body === undefined, 'a body that was not given is not absent')
+  check(
+    held !== undefined && held.target === undefined,
+    'a target that was not given is not absent'
+  )
+}
+
 async function orderAndPages(store: IInboxStore, scope: Scope): Promise<void> {
   for (const n of [2, 5, 1, 4, 3]) {
     await store.append(item(scope, n), 100, DAY_SECONDS)
@@ -240,6 +250,7 @@ async function isolation(store: IInboxStore, scope: Scope): Promise<void> {
 
 const CASES: ReadonlyArray<readonly [string, Body]> = [
   ['answers an appended item with every field', roundTrip],
+  ['leaves an optional field it was not given absent', absentFields],
   ['lists newest first, in pages below an id', orderAndPages],
   ['keeps the newest maxItems of a pair', trimming],
   ['trims atomically under concurrent appends', concurrentTrimming],

@@ -21,6 +21,7 @@ import type {
 } from '../interfaces/inbox.interface'
 import { refuseInput } from '../utils/bounded-list'
 import { readHostName } from '../utils/host-name'
+import { nullProto } from '../utils/read-options'
 import { assertStandardRealmRoot, checkedAwait, ownChecked } from '../utils/realm-root'
 import { assertIdentifies } from '../utils/tenant-scope'
 import { countOf, itemsOf } from './inbox-answer'
@@ -176,13 +177,13 @@ export class InboxService {
     const limit = limitOf(fields.limit)
     const beforeId = beforeIdOf(scope, fields.cursor)
     const notBefore = notBeforeOf(configured.inbox)
-    const params: InboxStoreListParams = {
+    const params = nullProto<InboxStoreListParams>({
       // One more than asked, which is how the last page is known.
       limit: limit + 1,
       ...(beforeId === undefined ? {} : { beforeId }),
       isUnreadOnly: unreadOnlyOf(fields.isUnreadOnly),
       notBefore
-    }
+    })
     const found = await checkedAwait(
       this.ask(
         (store) => store.list(scope.tenantId, scope.userId, params),

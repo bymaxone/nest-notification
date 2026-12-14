@@ -6,6 +6,7 @@
 import type { InboxItemView, InboxTarget } from '../../shared/types/inbox.types'
 import type { InboxScope } from '../interfaces/inbox.interface'
 import { readName } from '../utils/read-options'
+import { isItemId } from './inbox-cursor'
 
 /** The refusal of an answer of the wrong kind; the caller reports it as the store's failure. */
 function refuse(): never {
@@ -14,6 +15,10 @@ function refuse(): never {
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value : refuse()
+}
+
+function itemId(value: unknown): string {
+  return isItemId(value) ? value : refuse()
 }
 
 function instant(value: unknown): number {
@@ -44,7 +49,7 @@ function viewOf(entry: unknown, scope: InboxScope): InboxItemView {
   const target = read('target')
   const readAt = read('readAt')
   return {
-    id: text(read('id')),
+    id: itemId(read('id')),
     type: text(read('type')),
     title: text(read('title')),
     ...(body === undefined ? {} : { body: text(body) }),

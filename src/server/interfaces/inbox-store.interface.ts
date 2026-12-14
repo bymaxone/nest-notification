@@ -25,7 +25,8 @@ export interface InboxStoreListParams {
 /**
  * Persistence of the inbox, one list per `(tenantId, userId)`. No method reaches across pairs.
  *
- * Ids are strings that sort by creation, compared by code unit; "newest" means the greatest id.
+ * Ids are strings of 1 to 128 characters that sort by creation, compared by code unit; "newest"
+ * means the greatest id. A `body` or `target` that was not given is absent in the answer, not `null`.
  * `notBefore` hides what has outlived the retention, whether or not the store has removed it.
  * `inboxStoreContract` in `./testing` checks these rules.
  */

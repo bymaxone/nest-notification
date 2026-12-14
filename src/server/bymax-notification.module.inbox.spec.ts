@@ -4,6 +4,7 @@
  * @layer infrastructure
  */
 
+import { Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 
 import { BYMAX_NOTIFICATION_INBOX_STORE } from './bymax-notification.constants'
@@ -40,6 +41,39 @@ describe.each(FORMS)('inbox registration with %s', (_label, register) => {
 
     expect(moduleRef.get(BYMAX_NOTIFICATION_INBOX_STORE)).toBe(store)
     await expect(moduleRef.get(InboxService).countUnread(SCOPE)).resolves.toEqual({ unread: 0 })
+  })
+
+  // A host module that injects the token needs it exported, which `get` does not show.
+  it('exports the store token to a module that injects it', async () => {
+    const store = new InMemoryInboxStore()
+    @Module({
+      providers: [
+        {
+          provide: 'HELD',
+          useFactory: (held: unknown) => held,
+          inject: [BYMAX_NOTIFICATION_INBOX_STORE]
+        }
+      ],
+      exports: ['HELD']
+    })
+    class Consumer {}
+    const moduleRef = await Test.createTestingModule({
+      imports: [register({ push, inbox: { store } }), Consumer]
+    }).compile()
+
+    expect(moduleRef.get('HELD')).toBe(store)
+  })
+
+  it('exports every token it provides', () => {
+    const { providers = [], exports = [] } = register({
+      push,
+      inbox: { store: InMemoryInboxStore }
+    })
+    const tokens = providers
+      .map((provider) => (typeof provider === 'function' ? provider : provider.provide))
+      .filter((token) => String(token) !== 'Symbol(RAW_NOTIFICATION_OPTIONS)')
+
+    expect(exports).toEqual(expect.arrayContaining(tokens))
   })
 
   it('instantiates a store class', async () => {

@@ -51,6 +51,26 @@ const BROKEN: Array<[string, () => IInboxStore, string]> = [
     'answers an appended item with every field'
   ],
   [
+    'answers null for a field it was not given',
+    broken((inner) => ({
+      list: async (tenantId, userId, params) => {
+        const held = await inner.list(tenantId, userId, params)
+        return held.map((item) => ({ body: null, ...item }) as unknown as InboxItem)
+      }
+    })),
+    'leaves an optional field it was not given absent'
+  ],
+  [
+    'answers a target it was not given',
+    broken((inner) => ({
+      list: async (tenantId, userId, params) => {
+        const held = await inner.list(tenantId, userId, params)
+        return held.map((item) => ({ target: { kind: 'none' as const }, ...item }))
+      }
+    })),
+    'leaves an optional field it was not given absent'
+  ],
+  [
     'ignores beforeId',
     broken((inner) => ({
       list: (tenantId, userId, { beforeId: _before, ...params }) =>
@@ -120,7 +140,7 @@ describe('inboxStoreContract', () => {
   })
 
   it('has a broken store for every case', () => {
-    const covered = BROKEN.map(([, , name]) => name)
+    const covered = [...new Set(BROKEN.map(([, , name]) => name))]
 
     expect(inboxStoreContract(() => new InMemoryInboxStore()).map(({ name }) => name)).toEqual(
       covered

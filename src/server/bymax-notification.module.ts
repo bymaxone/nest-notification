@@ -193,6 +193,7 @@ export class BymaxNotificationModule {
         BYMAX_NOTIFICATION_OTP_STORAGE,
         BYMAX_NOTIFICATION_PUSH_PROVIDER,
         BYMAX_NOTIFICATION_PREFERENCE_STORE,
+        BYMAX_NOTIFICATION_INBOX_STORE,
         EmailService,
         OtpService,
         PushService,

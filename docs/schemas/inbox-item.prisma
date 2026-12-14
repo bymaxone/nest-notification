@@ -6,6 +6,7 @@
 // `pg_advisory_xact_lock(hashtext(tenant_id || chr(31) || user_id))`).
 // `list` pages with `id < beforeId`, `created_at >= notBefore`, ordered by `id DESC`; compare `id`
 // byte by byte (`COLLATE "C"` in PostgreSQL).
+// Leave `body` and `target` out of an answered item when the column is null.
 // `markRead` and `markAllRead` update only rows whose `read_at` is null, and answer the row count.
 
 model NotificationInboxItem {

@@ -10,13 +10,16 @@
 import { sha256Hex } from '../utils/captured-crypto'
 import { hashTenantRecipient } from '../utils/hash'
 
+/** Whether a value can name an item: text of 1 to 128 characters. */
+export function isItemId(value: unknown): value is string {
+  return typeof value === 'string' && value !== '' && value.length <= MAX_ITEM_ID_LENGTH
+}
+
 /** Hex characters of the digest a cursor starts with. */
 const DIGEST_LENGTH = 32
 
-/** Longer than any cursor the library issues. */
-const MAX_CURSOR_LENGTH = 512
-
-const BASE64URL = /^[A-Za-z0-9_-]+$/
+/** The most characters an item id may have. */
+const MAX_ITEM_ID_LENGTH = 128
 
 function digestOf(tenantId: string, userId: string, id: string): string {
   return sha256Hex(`${hashTenantRecipient(tenantId, userId)}:${id}`).slice(0, DIGEST_LENGTH)
@@ -33,17 +36,18 @@ export function cursorOf(tenantId: string, userId: string, id: string): string {
 }
 
 /**
- * @param tenantId - The caller's tenant.
- * @param userId - The caller's user.
+ * Reads a cursor back. Only the exact text `cursorOf` issued for this pair is accepted.
+ *
+ * @param tenantId - The tenant asking.
+ * @param userId - The user asking.
  * @param cursor - What the caller sent.
- * @returns The id the next page starts below, or `undefined` for anything this pair was not issued.
+ * @returns The id the cursor names, or `undefined` when it was not issued to this pair.
  */
 export function idOfCursor(tenantId: string, userId: string, cursor: unknown): string | undefined {
-  if (typeof cursor !== 'string' || cursor.length > MAX_CURSOR_LENGTH || !BASE64URL.test(cursor)) {
+  if (typeof cursor !== 'string') {
     return undefined
   }
-  const decoded = Buffer.from(cursor, 'base64url').toString('utf8')
-  const id = decoded.slice(DIGEST_LENGTH)
-  const isIssued = id !== '' && decoded.slice(0, DIGEST_LENGTH) === digestOf(tenantId, userId, id)
-  return isIssued ? id : undefined
+  const id = Buffer.from(cursor, 'base64url').toString('utf8').slice(DIGEST_LENGTH)
+  // Compared as text: a decoder drops unused bits, so several texts hold the same bytes.
+  return isItemId(id) && cursor === cursorOf(tenantId, userId, id) ? id : undefined
 }
