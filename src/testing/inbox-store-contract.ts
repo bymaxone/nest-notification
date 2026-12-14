@@ -232,6 +232,11 @@ async function marking(store: IInboxStore, scope: Scope): Promise<void> {
     'markAllRead did not answer how many items it changed'
   )
   check((await store.countUnread(tenantId, userId, now)) === 0, 'markAllRead left unread items')
+  check(
+    stringify((await page(store, scope)).map((entry) => entry.readAt)) ===
+      stringify([now + 70, now + 50, now + 70]),
+    'markAllRead did not set its instant on the unread items alone'
+  )
 }
 
 async function appendedAsRead(store: IInboxStore, scope: Scope): Promise<void> {

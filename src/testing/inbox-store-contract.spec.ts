@@ -5,7 +5,11 @@
  */
 
 import { InMemoryInboxStore } from '../server/inbox/in-memory-inbox.store'
-import type { IInboxStore, InboxItem } from '../server/interfaces/inbox-store.interface'
+import type {
+  IInboxStore,
+  InboxItem,
+  InboxStoreListParams
+} from '../server/interfaces/inbox-store.interface'
 
 import { inboxStoreContract } from './inbox-store-contract'
 
@@ -29,14 +33,16 @@ const broken = (
   }
 }
 
-/** The names of the cases the store fails. */
-const failures = async (factory: () => IInboxStore): Promise<string[]> => {
-  const failed: string[] = []
+/** The cases the store fails, each with what it said. */
+const failures = async (factory: () => IInboxStore): Promise<Array<[string, string]>> => {
+  const failed: Array<[string, string]> = []
   for (const { name, run } of inboxStoreContract(factory)) {
-    await run().catch(() => failed.push(name))
+    await run().catch((error: Error) => failed.push([name, error.message]))
   }
   return failed
 }
+
+type Replace = Parameters<typeof broken>[0]
 
 /** A store that changes every item it is given before keeping it. */
 const appending = (change: (item: InboxItem) => InboxItem) =>
@@ -44,45 +50,228 @@ const appending = (change: (item: InboxItem) => InboxItem) =>
     append: (item, maxItems, retention) => inner.append(change(item), maxItems, retention)
   }))
 
-const BROKEN: Array<[string, () => IInboxStore, string]> = [
-  [
-    'drops the body',
-    appending(({ body: _body, ...rest }) => rest),
-    'answers an appended item with every field'
-  ],
-  [
-    'answers null for a field it was not given',
-    broken((inner) => ({
+/** A store that changes what it lists. */
+const listing = (change: (held: InboxItem[], params: InboxStoreListParams) => InboxItem[]) =>
+  broken((inner) => ({
+    list: async (tenantId, userId, params) =>
+      change(await inner.list(tenantId, userId, params), params)
+  }))
+
+/** A store that lists with other parameters than it was asked with. */
+const asking = (change: (params: InboxStoreListParams) => InboxStoreListParams) =>
+  broken((inner) => ({
+    list: (tenantId, userId, params) => inner.list(tenantId, userId, change(params))
+  }))
+
+/** Changes one field of the only item that carries a target. */
+const garbling = (change: Record<string, unknown>) =>
+  listing((held) =>
+    held.map((item) => (item.target ? ({ ...item, ...change } as unknown as InboxItem) : item))
+  )
+
+/** A store that takes this one id it must refuse, keeping nothing. */
+const taking = (id: string) =>
+  broken((inner) => ({
+    append: async (item, maxItems, retention) => {
+      if (item.id !== id) {
+        await inner.append(item, maxItems, retention)
+      }
+    }
+  }))
+
+/** A store that keeps `extra` more items than a call asking for `asked` allows. */
+const keeping = (asked: number, extra: number) =>
+  broken((inner) => ({
+    append: (item, maxItems, retention) =>
+      inner.append(item, maxItems === asked ? maxItems + extra : maxItems, retention)
+  }))
+
+/** A store that answers another unread count than the right one. */
+const counting = (change: (unread: number) => number) =>
+  broken((inner) => ({
+    countUnread: async (tenantId, userId, notBefore) =>
+      change(await inner.countUnread(tenantId, userId, notBefore))
+  }))
+
+/** A store that forgets `notBefore` in one operation. */
+const unbounded = (operation: 'countUnread' | 'markRead' | 'markAllRead') =>
+  broken((inner) => {
+    const replaced: Record<typeof operation, Partial<IInboxStore>> = {
+      countUnread: { countUnread: (tenantId, userId) => inner.countUnread(tenantId, userId, 0) },
+      markRead: {
+        markRead: (tenantId, userId, ids, readAt) =>
+          inner.markRead(tenantId, userId, ids, readAt, 0)
+      },
+      markAllRead: {
+        markAllRead: (tenantId, userId, readAt) => inner.markAllRead(tenantId, userId, readAt, 0)
+      }
+    }
+    return replaced[operation]
+  })
+
+/** What a second marking of a read item leaves, from the instant it holds and the one asked. */
+type Settle = (held: number, asked: number) => number
+
+const keepFirst: Settle = (held) => held
+
+/**
+ * A store that keeps the read instant of each item beside the reference one, so it can get the
+ * instant wrong: `settle` says what each operation leaves on an item already read.
+ */
+const instants = (settle: { markRead: Settle; markAllRead: Settle }) =>
+  broken((inner) => {
+    const read = new Map<string, number>()
+    const note = (ids: readonly string[], at: number, rule: Settle): void => {
+      for (const id of ids) {
+        const held = read.get(id)
+        read.set(id, held === undefined ? at : rule(held, at))
+      }
+    }
+    return {
       list: async (tenantId, userId, params) => {
         const held = await inner.list(tenantId, userId, params)
-        return held.map((item) => ({ body: null, ...item }) as unknown as InboxItem)
+        return held.map((item) => ({ ...item, readAt: read.get(item.id) ?? item.readAt }))
+      },
+      markRead: (tenantId, userId, ids, readAt, notBefore) => {
+        note(ids, readAt, settle.markRead)
+        return inner.markRead(tenantId, userId, ids, readAt, notBefore)
+      },
+      markAllRead: async (tenantId, userId, readAt, notBefore) => {
+        const held = await inner.list(tenantId, userId, {
+          limit: 100,
+          isUnreadOnly: false,
+          notBefore
+        })
+        note(
+          held.map(({ id }) => id),
+          readAt,
+          settle.markAllRead
+        )
+        return inner.markAllRead(tenantId, userId, readAt, notBefore)
       }
-    })),
-    'leaves an optional field it was not given absent'
+    }
+  })
+
+/** A store that sends a call for a pair it holds nothing for to the first pair it saw. */
+const crossing = (operation: 'list' | 'countUnread' | 'markRead' | 'markAllRead') =>
+  broken((inner) => {
+    let first: [string, string] | undefined
+    const pair = (tenantId: string, userId: string): [string, string] => {
+      const isStranger = first !== undefined && (first[0] !== tenantId || first[1] !== userId)
+      return isStranger ? (first as [string, string]) : [tenantId, userId]
+    }
+    const replaced: Record<typeof operation, Partial<IInboxStore>> = {
+      list: {
+        list: (tenantId, userId, params) =>
+          params.isUnreadOnly
+            ? inner.list(tenantId, userId, params)
+            : inner.list(...pair(tenantId, userId), params)
+      },
+      countUnread: {
+        countUnread: (tenantId, userId, notBefore) =>
+          inner.countUnread(...pair(tenantId, userId), notBefore)
+      },
+      markRead: {
+        markRead: (tenantId, userId, ids, readAt, notBefore) =>
+          inner.markRead(...pair(tenantId, userId), ids, readAt, notBefore)
+      },
+      markAllRead: {
+        markAllRead: (tenantId, userId, readAt, notBefore) =>
+          inner.markAllRead(...pair(tenantId, userId), readAt, notBefore)
+      }
+    }
+    return {
+      append: (item, maxItems, retention) => {
+        first ??= [item.tenantId, item.userId]
+        return inner.append(item, maxItems, retention)
+      },
+      ...replaced[operation]
+    }
+  })
+
+/** A store that changes the first pair's items on a stranger's call and owns up to nothing. */
+const meddling: Replace = (inner) => {
+  let first: [string, string] | undefined
+  return {
+    append: (item, maxItems, retention) => {
+      first ??= [item.tenantId, item.userId]
+      return inner.append(item, maxItems, retention)
+    },
+    markAllRead: async (tenantId, userId, readAt, notBefore) => {
+      const [owner, ownerUser] = first ?? [tenantId, userId]
+      const changed = await inner.markAllRead(owner, ownerUser, readAt, notBefore)
+      return owner === tenantId && ownerUser === userId ? changed : 0
+    }
+  }
+}
+
+const FIELDS_CASE = 'answers an appended item with every field'
+const ABSENT_CASE = 'leaves an optional field it was not given absent'
+const LONG_ID_CASE = 'keeps an id of 128 characters whole'
+const REFUSED_CASE = 'refuses an id that is not 1 to 128 printable ASCII characters'
+const PAGES_CASE = 'lists newest first, in pages below an id'
+const TRIM_CASE = 'keeps the newest maxItems of a pair'
+const RACE_CASE = 'trims atomically under concurrent appends'
+const RETENTION_CASE = 'hides what is older than notBefore'
+const MARKING_CASE = 'marks only what was unread and answers how many'
+const APPENDED_CASE = 'keeps the read instant of an appended item'
+const ISOLATION_CASE = 'keeps tenants and users apart'
+
+const TOOK = 'append took an id that is not 1 to 128 printable ASCII characters'
+const FIRST_INSTANT = 'the item does not hold the first instant it was read at'
+const ALL_INSTANT = 'markAllRead did not set its instant on the unread items alone'
+
+/** One broken store per rule: what it does, the store, the only case it fails and why. */
+const BROKEN: Array<[string, () => IInboxStore, string, string]> = [
+  [
+    'lists nothing that has a target',
+    listing((held) => held.filter((item) => !item.target)),
+    FIELDS_CASE,
+    'list did not answer the appended item'
+  ],
+  ['changes the id', garbling({ id: 'other' }), FIELDS_CASE, 'list changed id'],
+  ['changes the tenant', garbling({ tenantId: '' }), FIELDS_CASE, 'list changed tenantId'],
+  ['changes the user', garbling({ userId: '' }), FIELDS_CASE, 'list changed userId'],
+  ['blanks the type', garbling({ type: '' }), FIELDS_CASE, 'list changed type'],
+  ['blanks the title', garbling({ title: '' }), FIELDS_CASE, 'list changed title'],
+  ['blanks the body', garbling({ body: '' }), FIELDS_CASE, 'list changed body'],
+  ['changes the creation', garbling({ createdAt: 1 }), FIELDS_CASE, 'list changed createdAt'],
+  ['marks an unread item', garbling({ readAt: 1 }), FIELDS_CASE, 'list changed readAt'],
+  [
+    'changes the kind of a target',
+    garbling({ target: { kind: 'none', path: '/a/b' } }),
+    FIELDS_CASE,
+    'list changed the target'
+  ],
+  [
+    'changes the path of a target',
+    garbling({ target: { kind: 'route', path: '/a' } }),
+    FIELDS_CASE,
+    'list changed the target'
+  ],
+  [
+    'answers null for a body it was not given',
+    listing((held) => held.map((item) => ({ body: null, ...item }) as unknown as InboxItem)),
+    ABSENT_CASE,
+    'a body that was not given is not absent'
   ],
   [
     'answers a target it was not given',
-    broken((inner) => ({
-      list: async (tenantId, userId, params) => {
-        const held = await inner.list(tenantId, userId, params)
-        return held.map((item) => ({ target: { kind: 'none' as const }, ...item }))
-      }
-    })),
-    'leaves an optional field it was not given absent'
+    listing((held) => held.map((item) => ({ target: { kind: 'none' as const }, ...item }))),
+    ABSENT_CASE,
+    'a target that was not given is not absent'
   ],
   [
     'cuts an id to 64 characters',
-    appending((item) => ({ ...item, id: item.id.slice(0, 64) })),
-    'keeps an id of 128 characters whole'
+    appending((item) => (item.id.length === 128 ? { ...item, id: item.id.slice(0, 64) } : item)),
+    LONG_ID_CASE,
+    'an id of 128 characters was not kept whole'
   ],
-  [
-    'takes an id it must refuse',
-    broken((inner) => ({
-      append: (item, maxItems, retention) =>
-        inner.append(item, maxItems, retention).catch(() => undefined)
-    })),
-    'refuses an id that is not 1 to 128 printable ASCII characters'
-  ],
+  ['takes an empty id', taking(''), REFUSED_CASE, TOOK],
+  ['takes a Latin-1 id', taking('é'), REFUSED_CASE, TOOK],
+  ['takes an astral id', taking('\u{10000}'), REFUSED_CASE, TOOK],
+  ['takes an id with a line break', taking('a\n'), REFUSED_CASE, TOOK],
+  ['takes an id of 129 characters', taking('i'.repeat(129)), REFUSED_CASE, TOOK],
   [
     'keeps an item whose id it refused',
     broken((inner) => ({
@@ -92,65 +281,240 @@ const BROKEN: Array<[string, () => IInboxStore, string]> = [
           throw refusal
         })
     })),
-    'refuses an id that is not 1 to 128 printable ASCII characters'
+    REFUSED_CASE,
+    'a refused append left an item'
   ],
   [
-    'ignores beforeId',
+    'lists five items oldest first',
+    listing((held) => (held.length === 5 && held[4]?.id === 'item-0001' ? held.reverse() : held)),
+    PAGES_CASE,
+    'list is not newest first'
+  ],
+  [
+    'ignores a limit of two on the first page',
+    asking((params) =>
+      params.limit === 2 && params.beforeId === undefined ? { ...params, limit: 100 } : params
+    ),
+    PAGES_CASE,
+    'list ignored the limit'
+  ],
+  [
+    'ignores the id a later page starts below',
+    asking(({ beforeId, ...params }) =>
+      beforeId === 'item-0004' ? params : { ...params, ...(beforeId ? { beforeId } : {}) }
+    ),
+    PAGES_CASE,
+    'beforeId did not start below the given id'
+  ],
+  [
+    'ignores an id it does not hold',
+    asking(({ beforeId, ...params }) =>
+      beforeId === 'item-0002x' ? params : { ...params, ...(beforeId ? { beforeId } : {}) }
+    ),
+    PAGES_CASE,
+    'beforeId of an item that does not exist was not honoured'
+  ],
+  ['keeps one item too many', keeping(3, 1), TRIM_CASE, 'append did not keep the newest maxItems'],
+  [
+    'counts an item it trimmed',
+    counting((unread) => (unread === 3 ? 4 : unread)),
+    TRIM_CASE,
+    'trimmed items still count as unread'
+  ],
+  [
+    'trims concurrent appends one short',
+    keeping(5, 1),
+    RACE_CASE,
+    'concurrent appends did not leave exactly the newest maxItems'
+  ],
+  [
+    'lists an expired item',
+    asking((params) => ({ ...params, notBefore: 0 })),
+    RETENTION_CASE,
+    'list answered an expired item'
+  ],
+  [
+    'counts an expired item',
+    unbounded('countUnread'),
+    RETENTION_CASE,
+    'an expired item counts as unread'
+  ],
+  [
+    'marks an expired item',
+    unbounded('markRead'),
+    RETENTION_CASE,
+    'markRead changed an expired item'
+  ],
+  [
+    'marks every expired item',
+    unbounded('markAllRead'),
+    RETENTION_CASE,
+    'markAllRead counted an expired item'
+  ],
+  [
+    'counts an id it does not hold',
     broken((inner) => ({
-      list: (tenantId, userId, { beforeId: _before, ...params }) =>
-        inner.list(tenantId, userId, params)
+      markRead: async (tenantId, userId, ids, readAt, notBefore) =>
+        (await inner.markRead(tenantId, userId, ids, readAt, notBefore)) +
+        (ids.includes('item-9999') ? 1 : 0)
     })),
-    'lists newest first, in pages below an id'
+    MARKING_CASE,
+    'markRead did not answer how many items it changed'
   ],
   [
-    'keeps every item',
+    'counts an item it had already marked',
+    broken((inner) => {
+      let hasMarked = false
+      return {
+        markRead: async (tenantId, userId, ids, readAt, notBefore) => {
+          const changed = await inner.markRead(tenantId, userId, ids, readAt, notBefore)
+          const again = hasMarked && changed === 0 && ids.length > 0 ? 1 : 0
+          hasMarked ||= changed > 0
+          return changed + again
+        }
+      }
+    }),
+    MARKING_CASE,
+    'markRead counted an item that was already read'
+  ],
+  [
+    'marks everything when given no id',
     broken((inner) => ({
-      append: (item, _maxItems, retention) => inner.append(item, 1000, retention)
+      markRead: (tenantId, userId, ids, readAt, notBefore) =>
+        ids.length === 0
+          ? inner.markAllRead(tenantId, userId, readAt, notBefore)
+          : inner.markRead(tenantId, userId, ids, readAt, notBefore)
     })),
-    'keeps the newest maxItems of a pair'
+    MARKING_CASE,
+    'markRead with no id changed something'
   ],
   [
-    'trims one item too few',
-    broken((inner) => ({
-      append: (item, maxItems, retention) => inner.append(item, maxItems + 1, retention)
-    })),
-    'trims atomically under concurrent appends'
+    'moves a read instant forward',
+    instants({ markRead: Math.max, markAllRead: keepFirst }),
+    MARKING_CASE,
+    FIRST_INSTANT
   ],
   [
-    'ignores notBefore',
-    broken((inner) => ({
-      list: (tenantId, userId, params) => inner.list(tenantId, userId, { ...params, notBefore: 0 })
-    })),
-    'hides what is older than notBefore'
+    'moves the read instants forward when given no id',
+    broken((inner) => {
+      const moved = new Map<string, number>()
+      const first = new Map<string, number>()
+      return {
+        markRead: async (tenantId, userId, ids, readAt, notBefore) => {
+          const changed = await inner.markRead(tenantId, userId, ids, readAt, notBefore)
+          if (changed > 0) {
+            ids.forEach((id) => first.set(id, readAt))
+          } else if (ids.length === 0) {
+            first.forEach((at, id) => moved.set(id, Math.max(at, readAt)))
+          }
+          return changed
+        },
+        list: async (tenantId, userId, params) => {
+          const held = await inner.list(tenantId, userId, params)
+          return held.map((item) => ({ ...item, readAt: moved.get(item.id) ?? item.readAt }))
+        }
+      }
+    }),
+    MARKING_CASE,
+    FIRST_INSTANT
   ],
   [
-    'counts the ids it was given',
+    'keeps counting an item it marked',
+    broken((inner) => {
+      let hasMarked = false
+      return {
+        markRead: async (tenantId, userId, ids, readAt, notBefore) => {
+          const changed = await inner.markRead(tenantId, userId, ids, readAt, notBefore)
+          hasMarked ||= changed > 0
+          return changed
+        },
+        countUnread: async (tenantId, userId, notBefore) =>
+          (await inner.countUnread(tenantId, userId, notBefore)) + (hasMarked ? 1 : 0)
+      }
+    }),
+    MARKING_CASE,
+    'countUnread did not drop'
+  ],
+  [
+    'lists read items as unread',
+    asking((params) => ({ ...params, isUnreadOnly: false })),
+    MARKING_CASE,
+    'isUnreadOnly answered a read item'
+  ],
+  [
+    'miscounts what it marked all at once',
     broken((inner) => ({
-      markRead: async (tenantId, userId, ids, readAt, notBefore) => {
-        await inner.markRead(tenantId, userId, ids, readAt, notBefore)
-        return ids.length
+      markAllRead: async (tenantId, userId, readAt, notBefore) => {
+        const changed = await inner.markAllRead(tenantId, userId, readAt, notBefore)
+        return readAt > notBefore && changed > 0 ? changed + 1 : changed
       }
     })),
-    'marks only what was unread and answers how many'
+    MARKING_CASE,
+    'markAllRead did not answer how many items it changed'
+  ],
+  [
+    'answers for marking all without marking',
+    broken((inner) => ({
+      markAllRead: (tenantId, userId, readAt, notBefore) =>
+        readAt > notBefore
+          ? inner.countUnread(tenantId, userId, notBefore)
+          : inner.markAllRead(tenantId, userId, readAt, notBefore)
+    })),
+    MARKING_CASE,
+    'markAllRead left unread items'
+  ],
+  [
+    'overwrites a read instant when marking all',
+    instants({ markRead: keepFirst, markAllRead: (_held, asked) => asked }),
+    MARKING_CASE,
+    ALL_INSTANT
   ],
   [
     'forgets an appended read instant',
     appending((item) => ({ ...item, readAt: null })),
-    'keeps the read instant of an appended item'
+    APPENDED_CASE,
+    'readAt of an appended item was not kept'
   ],
   [
-    'answers one tenant for every tenant',
+    'counts an item appended as read',
     broken((inner) => {
-      let first: string | undefined
+      let isRead = false
       return {
         append: (item, maxItems, retention) => {
-          first ??= item.tenantId
+          isRead ||= item.readAt !== null
           return inner.append(item, maxItems, retention)
         },
-        list: (tenantId, userId, params) => inner.list(first ?? tenantId, userId, params)
+        countUnread: async (tenantId, userId, notBefore) =>
+          (await inner.countUnread(tenantId, userId, notBefore)) + (isRead ? 1 : 0)
       }
     }),
-    'keeps tenants and users apart'
+    APPENDED_CASE,
+    'an item appended as read counts as unread'
+  ],
+  ['lists across pairs', crossing('list'), ISOLATION_CASE, 'list crossed a tenant or a user'],
+  [
+    'counts across pairs',
+    crossing('countUnread'),
+    ISOLATION_CASE,
+    'countUnread crossed a tenant or a user'
+  ],
+  [
+    'marks across pairs',
+    crossing('markRead'),
+    ISOLATION_CASE,
+    'markRead changed the items of another tenant or user'
+  ],
+  [
+    'marks all across pairs',
+    crossing('markAllRead'),
+    ISOLATION_CASE,
+    'markAllRead changed the items of another tenant or user'
+  ],
+  [
+    'changes another pair and answers nothing',
+    broken(meddling),
+    ISOLATION_CASE,
+    'another pair changed this one'
   ]
 ]
 
@@ -159,23 +523,20 @@ describe('inboxStoreContract', () => {
     await expect(failures(() => new InMemoryInboxStore())).resolves.toEqual([])
   })
 
-  it.each(BROKEN)('fails a store that %s', async (_title, factory, name) => {
-    await expect(failures(factory)).resolves.toContain(name)
-  })
+  it.each(BROKEN)(
+    'fails a store that %s, in that case alone',
+    async (_title, factory, name, rule) => {
+      await expect(failures(factory)).resolves.toEqual([
+        [name, `IInboxStore contract violated: ${rule}`]
+      ])
+    }
+  )
 
   it('has a broken store for every case', () => {
     const covered = [...new Set(BROKEN.map(([, , name]) => name))]
 
     expect(inboxStoreContract(() => new InMemoryInboxStore()).map(({ name }) => name)).toEqual(
       covered
-    )
-  })
-
-  it('names the rule a store broke', async () => {
-    const [roundTrip] = inboxStoreContract(appending(({ body: _body, ...rest }) => rest))
-
-    await expect(roundTrip?.run()).rejects.toThrow(
-      'IInboxStore contract violated: list changed body'
     )
   })
 })
