@@ -43,7 +43,7 @@ export function readInboxOptions(inbox: InboxOptions): InboxOptions {
 /** Refuses a bound outside 1 to `max`; nothing is clamped. */
 function assertBound(path: string, value: unknown, max: number): void {
   assertIntegerAtLeast(path, value, 1)
-  if (value !== undefined && (value as number) > max) {
+  if ((value as number) > max) {
     throw new Error(
       `[BymaxNotificationModule] options.${path} must be at most ${String(max)}, got ${received(value)}`
     )

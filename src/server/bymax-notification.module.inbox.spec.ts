@@ -116,6 +116,10 @@ describe.each(FORMS)('inbox registration with %s', (_label, register) => {
     expect(moduleRef.get(InboxService).describeConfig().isConfigured).toBe(false)
   })
 
+  it('names the section when it is not an object', async () => {
+    await expect(async () => compile({ inbox: 5 as never })).rejects.toThrow('options.inbox ')
+  })
+
   it.each([
     ['no store', {}, 'inbox.store'],
     ['maxItemsPerUser of 0', { store: InMemoryInboxStore, maxItemsPerUser: 0 }, 'maxItemsPerUser'],
