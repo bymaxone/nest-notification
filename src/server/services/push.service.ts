@@ -3,7 +3,7 @@
  * @layer application
  *
  * Sends one message to many device tokens through the configured {@link IPushProvider} and answers
- * per token. The library stores no token: the host keeps them and acts on the closed
+ * per token. `send` stores no token: the host keeps them and acts on the closed
  * `PushFailureReason` of each result (`token_unregistered` means delete it).
  *
  * What is audited and what is not: one entry per send, naming the tenant, the provider and counts.
