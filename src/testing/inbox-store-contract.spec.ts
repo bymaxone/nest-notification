@@ -265,6 +265,63 @@ const appendingAgain = (
     }
   })
 
+/** A store that hides items from one page of one user, or changes them. */
+const paging = (
+  change: (items: InboxItem[], userId: string, params: InboxStoreListParams) => InboxItem[]
+) =>
+  broken((inner) => ({
+    list: async (tenantId, userId, params) =>
+      change(await inner.list(tenantId, userId, params), userId, params)
+  }))
+
+/** A store that keeps the read instant of an item appended again. */
+const keepingReadAt = broken((inner) => {
+  const readAt = new Map<string, number>()
+  return {
+    append: async (item, maxItems, retention) => {
+      const key = JSON.stringify([item.tenantId, item.userId, item.id])
+      const kept = readAt.get(key)
+      if (item.readAt !== null) {
+        readAt.set(key, item.readAt)
+      }
+      await inner.append(kept === undefined ? item : { ...item, readAt: kept }, maxItems, retention)
+    }
+  }
+})
+
+/** A store that cannot mark an id a second pair also appended. */
+const markingOneOwner = broken((inner) => {
+  const owners = new Map<string, Set<string>>()
+  return {
+    append: async (item, maxItems, retention) => {
+      const pair = JSON.stringify([item.tenantId, item.userId])
+      owners.set(item.id, (owners.get(item.id) ?? new Set()).add(pair))
+      await inner.append(item, maxItems, retention)
+    },
+    markRead: async (tenantId, userId, ids, at, notBefore) =>
+      ids.length === 1 && (owners.get(ids[0] as string)?.size ?? 0) > 1
+        ? 0
+        : inner.markRead(tenantId, userId, ids, at, notBefore)
+  }
+})
+
+/** A store that answers nothing below an id only another pair holds. */
+const refusingForeignId = broken((inner) => {
+  const owners = new Map<string, Set<string>>()
+  const pairOf = (tenantId: string, userId: string): string => JSON.stringify([tenantId, userId])
+  return {
+    append: async (item, maxItems, retention) => {
+      const pair = pairOf(item.tenantId, item.userId)
+      owners.set(item.id, (owners.get(item.id) ?? new Set()).add(pair))
+      await inner.append(item, maxItems, retention)
+    },
+    list: async (tenantId, userId, params) => {
+      const held = owners.get(params.beforeId ?? '')
+      return held && !held.has(pairOf(tenantId, userId)) ? [] : inner.list(tenantId, userId, params)
+    }
+  }
+})
+
 const FIELDS_CASE = 'answers an appended item with every field'
 const ABSENT_CASE = 'leaves an optional field it was not given absent'
 const LONG_ID_CASE = 'keeps an id of 128 characters whole'
@@ -603,6 +660,40 @@ const BROKEN: Array<[string, () => IInboxStore, string, string]> = [
     broken(sharingReads),
     ISOLATION_CASE,
     'marking an id read in one pair marked it in another'
+  ],
+  [
+    'keeps the read instant of an item appended again',
+    keepingReadAt,
+    APPENDED_CASE,
+    'an item appended again as unread kept its old read instant'
+  ],
+  [
+    'cannot mark an id two pairs hold',
+    markingOneOwner,
+    ISOLATION_CASE,
+    'an id held by two pairs could not be marked in one'
+  ],
+  [
+    'retitles the item of a shared id',
+    paging((items) =>
+      items.map((item) => (item.title === 'Theirs' ? { ...item, title: 'Mine' } : item))
+    ),
+    ISOLATION_CASE,
+    'one id under two pairs did not stay two items'
+  ],
+  [
+    'lists an item of the second user twice',
+    paging((items, userId) =>
+      userId === 'contract-user-2' && items.length === 2 ? [...items, ...items.slice(1)] : items
+    ),
+    ISOLATION_CASE,
+    'one id under two pairs did not stay two items'
+  ],
+  [
+    'answers nothing below an id of another pair',
+    refusingForeignId,
+    ISOLATION_CASE,
+    'beforeId of another pair did not page the caller alone'
   ],
   [
     'ignores a second append of an id',

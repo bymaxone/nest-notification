@@ -16,7 +16,8 @@ import { assertItemId } from './inbox-cursor'
 
 /** Newest first: the greater id sorts earlier. */
 function newestFirst(left: InboxItem, right: InboxItem): number {
-  return left.id < right.id ? 1 : -1
+  const [lower] = [left.id, right.id].sort()
+  return lower === left.id ? 1 : -1
 }
 
 /** Marks the unread items `matches` picks, and answers how many there were. */

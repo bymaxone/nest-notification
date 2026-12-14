@@ -67,7 +67,7 @@ export function escapeAuditString(value: string): string {
  * @returns `true` when it holds one.
  */
 export function hasEscapedCharacter(value: string): boolean {
-  return value.replace(ESCAPED, '') !== value
+  return value.match(ESCAPED) !== null
 }
 
 /** Whether `value` is an object literal or an object without a prototype. */

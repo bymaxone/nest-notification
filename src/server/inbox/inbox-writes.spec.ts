@@ -532,6 +532,97 @@ describe('InboxService writes and a realm the host changed', () => {
   })
 })
 
+// The host changes the realm after an await: only the check that follows that host call sees it, so
+// what each catch does with the refusal shows.
+describe('InboxService and a realm changed by a host call that already yielded', () => {
+  const later = async (): Promise<void> => {
+    await new Promise((resolve) => setImmediate(resolve))
+    Object.defineProperty(Object.prototype, 'planted', { configurable: true, value: 1 })
+  }
+  const counting = async (): Promise<number> => {
+    await later()
+    return 0
+  }
+  const refused = { code: 'notification.invalid_scope_identifier' }
+
+  afterEach(() => {
+    delete (Object.prototype as { planted?: number }).planted
+  })
+
+  it.each([
+    ['publish', (service: InboxService) => service.publish(INPUT)],
+    ['markAllRead', (service: InboxService) => service.markAllRead(SCOPE)]
+  ])('%s refuses one changed by the count, as the refusal it is', async (_title, call) => {
+    const service = serviceWith({ over: storeWith({ countUnread: counting }) })
+
+    await expect(refusal(call(service))).resolves.toMatchObject(refused)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('stops at one changed by the audit repository, before the count', async () => {
+    const counted = jest.fn(async () => 0)
+    const options = {
+      inbox: { maxItemsPerUser: 10, retentionSeconds: 60 },
+      audit: { swallowErrors: true, maskRecipient: (value: string) => value }
+    } as unknown as ResolvedNotificationOptions
+    const service = new InboxService(options, storeWith({ countUnread: counted }), {
+      name: 'repo',
+      create: later
+    })
+
+    await expect(refusal(service.markAllRead(SCOPE))).resolves.toMatchObject(refused)
+    expect(counted).not.toHaveBeenCalled()
+  })
+
+  it('refuses one changed by the announcer and names who refused', async () => {
+    const service = serviceWith({ announce: later })
+
+    await expect(refusal(service.publish(INPUT))).resolves.toMatchObject({
+      ...refused,
+      message: expect.stringContaining('InboxService') as string
+    })
+  })
+})
+
+describe('InboxService failures after a write', () => {
+  const causeOf = (call: Promise<unknown>): Promise<unknown> =>
+    call.then(
+      () => null,
+      (reason: Error) => reason.cause
+    )
+
+  it('keeps what the store threw as the cause of an unreadable count', async () => {
+    const service = serviceWith({ over: storeWith({ countUnread: down }) })
+
+    await expect(causeOf(service.markAllRead(SCOPE))).resolves.toEqual(new Error('store down'))
+  })
+
+  it('keeps what the repository threw as the cause of a lost entry', async () => {
+    const service = serviceWith({ auditFails: true, swallowErrors: false })
+
+    await expect(causeOf(service.markAllRead(SCOPE))).resolves.toEqual(new Error('database down'))
+  })
+
+  it.each([
+    [
+      'an announcer that rejects',
+      (): Setup => ({ announce: () => Promise.reject(new Error('down')) }),
+      'failed or did not settle in 2000 ms'
+    ],
+    [
+      'a count that cannot be read',
+      (): Setup => ({ over: storeWith({ countUnread: down }) }),
+      'was not sent because the unread count could not be read'
+    ]
+  ])('says why nothing was announced for %s', async (_title, setup, reason) => {
+    await serviceWith(setup()).publish(INPUT)
+
+    expect(warn.mock.calls.map(([line]) => (line as { message: string }).message)).toEqual([
+      `[BYMAX_NOTIFICATION_INBOX_ANNOUNCE_FAILED] An inbox announcement ${reason}; the write is unaffected.`
+    ])
+  })
+})
+
 describe('InboxService announcements', () => {
   it.each([
     [
