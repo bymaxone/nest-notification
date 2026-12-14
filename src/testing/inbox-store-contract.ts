@@ -161,6 +161,24 @@ async function orderAndPages(store: IInboxStore, scope: Scope): Promise<void> {
   check(numbers(gone) === '[2,1]', 'beforeId of an item that does not exist was not honoured')
 }
 
+/** Items of one creation instant, which only their ids order. */
+async function tiedPages(store: IInboxStore, scope: Scope): Promise<void> {
+  for (const n of [2, 5, 1, 4, 3]) {
+    await store.append(item(scope, n, { createdAt: scope.now }), 100, DAY_SECONDS)
+  }
+  const seen: InboxItem[] = []
+  // One call past the five items, so that a repeated item shows.
+  for (let walked = 0; walked <= 5; walked += 1) {
+    const last = seen.at(-1)
+    const after = last === undefined ? {} : { beforeId: last.id }
+    seen.push(...(await page(store, scope, { limit: 1, ...after })))
+  }
+  check(
+    numbers(seen) === '[5,4,3,2,1]',
+    'pages of one creation instant skipped or repeated an item'
+  )
+}
+
 async function trimming(store: IInboxStore, scope: Scope): Promise<void> {
   for (let n = 1; n <= 5; n += 1) {
     await store.append(item(scope, n), 3, DAY_SECONDS)
@@ -319,6 +337,7 @@ const CASES: ReadonlyArray<readonly [string, Body]> = [
   ['keeps an id of 128 characters whole', longestId],
   ['refuses an id that is not 1 to 128 printable ASCII characters', refusedIds],
   ['lists newest first, in pages below an id', orderAndPages],
+  ['pages items of one creation instant in id order', tiedPages],
   ['keeps the newest maxItems of a pair', trimming],
   ['trims atomically under concurrent appends', concurrentTrimming],
   ['hides what is older than notBefore', retention],

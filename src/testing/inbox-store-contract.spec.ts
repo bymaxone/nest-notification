@@ -246,6 +246,7 @@ const ABSENT_CASE = 'leaves an optional field it was not given absent'
 const LONG_ID_CASE = 'keeps an id of 128 characters whole'
 const REFUSED_CASE = 'refuses an id that is not 1 to 128 printable ASCII characters'
 const PAGES_CASE = 'lists newest first, in pages below an id'
+const TIES_CASE = 'pages items of one creation instant in id order'
 const TRIM_CASE = 'keeps the newest maxItems of a pair'
 const RACE_CASE = 'trims atomically under concurrent appends'
 const RETENTION_CASE = 'hides what is older than notBefore'
@@ -338,7 +339,9 @@ const BROKEN: Array<[string, () => IInboxStore, string, string]> = [
   [
     'ignores the id a later page starts below',
     asking(({ beforeId, ...params }) =>
-      beforeId === 'item-0004' ? params : { ...params, ...(beforeId ? { beforeId } : {}) }
+      beforeId === 'item-0004' && params.limit === 2
+        ? params
+        : { ...params, ...(beforeId ? { beforeId } : {}) }
     ),
     PAGES_CASE,
     'beforeId did not start below the given id'
@@ -350,6 +353,12 @@ const BROKEN: Array<[string, () => IInboxStore, string, string]> = [
     ),
     PAGES_CASE,
     'beforeId of an item that does not exist was not honoured'
+  ],
+  [
+    'ends the list where two items share an instant',
+    listing((held, params) => (params.limit === 1 && params.beforeId !== undefined ? [] : held)),
+    TIES_CASE,
+    'pages of one creation instant skipped or repeated an item'
   ],
   ['keeps one item too many', keeping(3, 1), TRIM_CASE, 'append did not keep the newest maxItems'],
   [
