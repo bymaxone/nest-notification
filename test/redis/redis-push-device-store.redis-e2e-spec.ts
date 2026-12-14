@@ -52,6 +52,28 @@ describe('RedisPushDeviceStore against a real Redis', () => {
     }
   })
 
+  // `stringNumbers` makes ioredis answer every integer of a script as a string.
+  describe('the contract on a client with stringNumbers', () => {
+    let strings: Redis
+
+    beforeAll(() => {
+      strings = new Redis(container.getMappedPort(REDIS_PORT), container.getHost(), {
+        stringNumbers: true
+      })
+    })
+
+    afterAll(async () => {
+      await strings?.quit()
+    })
+
+    const cases = pushDeviceStoreContract(
+      () => new RedisPushDeviceStore({ redisClient: strings, namespace })
+    )
+    for (const { name, run } of cases) {
+      it(name, run)
+    }
+  })
+
   it('leaves nothing behind for a token that moved and was removed', async () => {
     await store().upsert(device('a', 'first', 1), 10)
     await store().upsert(device('a', 'second', 2), 10)

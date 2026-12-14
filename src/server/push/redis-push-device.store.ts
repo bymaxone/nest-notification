@@ -179,8 +179,8 @@ export class RedisPushDeviceStore implements IPushDeviceStore {
    */
   async remove(tenantId: string, userId: string, token: string): Promise<boolean> {
     assertIdentifies(OWNER, 'userId', userId)
-    const answer = (await this.drop(this.base(tenantId), token, userId)) as [number, number]
-    if (answer[0] !== 1) {
+    const answer = (await this.drop(this.base(tenantId), token, userId)) as [unknown, number]
+    if (Number(answer[0]) !== 1) {
       return false
     }
     await this.count(tenantId, answer[1])
@@ -284,9 +284,10 @@ export class RedisPushDeviceStore implements IPushDeviceStore {
   ): Promise<[number, number]> {
     let expected = first
     for (let tried = 0; tried < MAX_OWNER_CHANGES; tried += 1) {
-      const [outcome, rest] = (await change(expected)) as [number, number | string]
-      if (outcome !== -1) {
-        return [outcome, rest as number]
+      // A client may answer integers as strings (ioredis `stringNumbers`).
+      const [outcome, rest] = (await change(expected)) as [unknown, unknown]
+      if (Number(outcome) !== -1) {
+        return [Number(outcome), Number(rest)]
       }
       expected = rest as string
     }

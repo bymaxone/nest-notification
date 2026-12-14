@@ -27,6 +27,23 @@ const onDouble = (redis = new PushRedisDouble(), namespace?: string): RedisPushD
     ...(namespace === undefined ? {} : { namespace })
   })
 
+/** Answers each integer as a string, as an ioredis client built with `stringNumbers` does. */
+class StringNumbersDouble extends PushRedisDouble {
+  override async eval(script: string, numKeys: number, ...rest: Array<string | number>) {
+    const written = (reply: unknown): unknown => {
+      if (Array.isArray(reply)) return reply.map(written)
+      return typeof reply === 'number' ? String(reply) : reply
+    }
+    return written(await super.eval(script, numKeys, ...rest))
+  }
+}
+
+describe('RedisPushDeviceStore over a client that answers integers as strings', () => {
+  for (const { name, run } of pushDeviceStoreContract(() => onDouble(new StringNumbersDouble()))) {
+    it(name, run)
+  }
+})
+
 describe('RedisPushDeviceStore over the double', () => {
   for (const { name, run } of pushDeviceStoreContract(() => onDouble())) {
     it(name, run)
