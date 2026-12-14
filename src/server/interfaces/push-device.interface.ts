@@ -9,7 +9,7 @@ import type { IPushDeviceStore } from './push-device-store.interface'
 export interface PushDevicesOptions {
   /** Where the devices are kept. A ready instance, or a class with no constructor parameters. */
   store: IPushDeviceStore | (new () => IPushDeviceStore)
-  /** The devices a user keeps: 1 to 100. Default: 10. */
+  /** The cap on the devices of one user: 1 to 100. Default: 10. */
   maxDevicesPerUser?: number
   /**
    * Keys the `deviceId` of a token, at least 32 bytes. Keep it with the application's secrets;
