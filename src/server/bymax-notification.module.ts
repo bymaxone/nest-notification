@@ -28,6 +28,7 @@ import {
   BYMAX_NOTIFICATION_OBSERVER,
   BYMAX_NOTIFICATION_OPTIONS,
   BYMAX_NOTIFICATION_OTP_STORAGE,
+  BYMAX_NOTIFICATION_INBOX_STORE,
   BYMAX_NOTIFICATION_PREFERENCE_STORE,
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER
@@ -37,8 +38,10 @@ import type { ResolvedNotificationOptions } from './config/resolved-options'
 import { snapshotOptions } from './config/snapshot-options'
 import { validateOptions } from './config/validate-options'
 import { NOTIFICATION_LOG_EVENTS } from './constants/log-events.constants'
+import { InboxService } from './inbox/inbox.service'
 import type { IEmailProvider } from './interfaces/email-provider.interface'
 import type { IEmailTemplateRenderer } from './interfaces/email-template-renderer.interface'
+import type { IInboxStore } from './interfaces/inbox-store.interface'
 import type { INotificationLogRepository } from './interfaces/notification-log-repository.interface'
 import type {
   BymaxNotificationModuleAsyncOptions,
@@ -194,6 +197,7 @@ export class BymaxNotificationModule {
         OtpService,
         PushService,
         NotificationPreferencesService,
+        InboxService,
         NotificationService
       ]
     }
@@ -251,8 +255,14 @@ export class BymaxNotificationModule {
       },
       pushServiceProvider(),
       NotificationPreferencesService,
+      InboxService,
       NotificationService
     ]
+  }
+
+  /** The optional stores of the async path. */
+  private static asyncStoreProviders(): FactoryProvider[] {
+    return [BymaxNotificationModule.asyncPreferenceStoreProvider(), asyncInboxStoreProvider()]
   }
 
   /** The preference store of the async path: `null` without the `preferences` option. */
@@ -319,7 +329,7 @@ export class BymaxNotificationModule {
           raw.push ? instantiate(raw.push.provider) : null,
         inject: [RAW_NOTIFICATION_OPTIONS]
       },
-      BymaxNotificationModule.asyncPreferenceStoreProvider()
+      ...BymaxNotificationModule.asyncStoreProviders()
     ]
   }
 
@@ -350,6 +360,9 @@ export class BymaxNotificationModule {
         resolveAsProvider(BYMAX_NOTIFICATION_PREFERENCE_STORE, options.preferences.store)
       )
     }
+    if (resolved.inbox && options.inbox) {
+      providers.push(resolveAsProvider(BYMAX_NOTIFICATION_INBOX_STORE, options.inbox.store))
+    }
     return providers
   }
 
@@ -371,7 +384,7 @@ export class BymaxNotificationModule {
     if (resolved.push) {
       services.push(PushService)
     }
-    services.push(NotificationPreferencesService, NotificationService)
+    services.push(NotificationPreferencesService, InboxService, NotificationService)
     return services
   }
 }
@@ -392,6 +405,16 @@ function activeChannels(resolved: Readonly<ResolvedNotificationOptions>): string
     channels.push('push')
   }
   return channels
+}
+
+/** The inbox store of the async path: `null` without the `inbox` option. */
+function asyncInboxStoreProvider(): FactoryProvider {
+  return {
+    provide: BYMAX_NOTIFICATION_INBOX_STORE,
+    useFactory: (raw: BymaxNotificationModuleOptions): IInboxStore | null =>
+      raw.inbox ? instantiate(raw.inbox.store) : null,
+    inject: [RAW_NOTIFICATION_OPTIONS]
+  }
 }
 
 /**

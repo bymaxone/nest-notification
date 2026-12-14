@@ -8,6 +8,7 @@
  */
 
 import { NotificationException } from '../errors/notification-exception'
+import { validateInboxOptions } from '../inbox/inbox-options'
 import type {
   BymaxNotificationModuleOptions,
   AuditOptions,
@@ -95,6 +96,10 @@ export function validateOptions(options: BymaxNotificationModuleOptions): void {
 
   if (options.preferences !== undefined) {
     validatePreferencesOptions(options.preferences)
+  }
+
+  if (options.inbox !== undefined) {
+    validateInboxOptions(options.inbox)
   }
 }
 

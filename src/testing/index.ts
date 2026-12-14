@@ -18,3 +18,5 @@ export type {
   PreferenceStoreContractCase,
   PreferenceStoreFactory
 } from './preference-store-contract'
+export { inboxStoreContract } from './inbox-store-contract'
+export type { InboxStoreContractCase, InboxStoreFactory } from './inbox-store-contract'

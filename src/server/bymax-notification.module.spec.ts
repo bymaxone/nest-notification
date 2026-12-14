@@ -20,6 +20,7 @@ import type {
 import { NotificationException } from './errors/notification-exception'
 import { DefaultTemplateRenderer } from './providers/default-template-renderer'
 import { NoOpNotificationLogRepository } from './providers/no-op-notification-log.repository'
+import { InboxService } from './inbox/inbox.service'
 import { NotificationPreferencesService } from './preferences/notification-preferences.service'
 import { EmailService } from './services/email.service'
 import { NotificationService } from './services/notification.service'
@@ -76,11 +77,11 @@ describe('BymaxNotificationModule.forRoot', () => {
 
   // Email-only config registers the 5 token providers (the options, the audit repository and its
   // escaping wrapper, the email provider and the renderer) + EmailService +
-  // NotificationPreferencesService + NotificationService.
+  // NotificationPreferencesService + InboxService + NotificationService.
   it('should register the token providers and email/notification services for email-only', () => {
     const module = BymaxNotificationModule.forRoot({ email: validEmail })
 
-    expect(module.providers).toHaveLength(8)
+    expect(module.providers).toHaveLength(9)
     expect(module.exports).toEqual([
       BYMAX_NOTIFICATION_OPTIONS,
       BYMAX_NOTIFICATION_LOG_REPOSITORY,
@@ -89,6 +90,7 @@ describe('BymaxNotificationModule.forRoot', () => {
       BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
       EmailService,
       NotificationPreferencesService,
+      InboxService,
       NotificationService
     ])
   })

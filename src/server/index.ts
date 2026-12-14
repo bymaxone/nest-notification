@@ -36,6 +36,26 @@ export {
   type OtpDispatchPayload
 } from './services/notification.service'
 
+// In-app inbox
+export { InboxService } from './inbox/inbox.service'
+export { InMemoryInboxStore } from './inbox/in-memory-inbox.store'
+export { RedisInboxStore } from './inbox/redis-inbox.store'
+export type { RedisInboxLike, RedisInboxStoreOptions } from './inbox/redis-inbox.store'
+export type {
+  IInboxStore,
+  InboxItem,
+  InboxStoreListParams
+} from './interfaces/inbox-store.interface'
+export type {
+  InboxConfig,
+  InboxListInput,
+  InboxOptions,
+  InboxPage,
+  InboxScope,
+  InboxUnreadCount
+} from './interfaces/inbox.interface'
+export type { InboxItemView, InboxTarget } from '../shared/types/inbox.types'
+
 // Notification preferences
 export { NotificationPreferencesService } from './preferences/notification-preferences.service'
 export { InMemoryNotificationPreferenceStore } from './preferences/in-memory-preference.store'
@@ -75,6 +95,7 @@ export {
   BYMAX_NOTIFICATION_SMS_PROVIDER,
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
   BYMAX_NOTIFICATION_PREFERENCE_STORE,
+  BYMAX_NOTIFICATION_INBOX_STORE,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
   BYMAX_NOTIFICATION_LOG_REPOSITORY,
   BYMAX_NOTIFICATION_OBSERVER

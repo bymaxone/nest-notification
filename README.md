@@ -66,6 +66,11 @@ Everything that touches the outside world — the email transport, the OTP store
 - ✅ **Per-purpose overrides** — length, code type, TTL, attempts, and cooldown tuned per purpose (a password reset is not an email verification)
 - ✅ **Optional email delivery** — hand the code to the email channel, or take it and deliver it yourself
 
+### 📥 In-app inbox
+
+- ✅ **Per-user inbox reads** — `InboxService` pages a user's items and counts the unread ones, scoped by tenant and user, with bounded size and retention
+- ✅ **Your store** — `RedisInboxStore`, `InMemoryInboxStore`, or your own `IInboxStore` checked by `inboxStoreContract`
+
 ### 🏢 Multi-Tenant & Audit
 
 - ✅ **SHA-256 storage keys** — `sha256(sha256(tenantId):sha256(recipient))`: no recipient PII in a key, and the encoding adds no ambiguity of its own, so two pairs never share one by construction
@@ -556,6 +561,55 @@ The library puts no timeout on the store. Bound it in your Redis client (ioredis
 
 ---
 
+### 9. In-app inbox
+
+Keep a list of in-app notifications for each user. Configure a store and `InboxService` reads it; every call is scoped to one tenant and user.
+
+```typescript
+BymaxNotificationModule.forRoot({
+  email: { provider: new ResendEmailProvider({ apiKey }), defaultFrom: 'no-reply@acme.com' },
+  inbox: { store: new RedisInboxStore({ redisClient: redis }) }
+})
+```
+
+```typescript
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common'
+import { InboxService } from '@bymax-one/nest-notification'
+
+declare class AuthGuard {
+  canActivate(): boolean
+}
+interface AuthenticatedRequest {
+  user: { tenantId: string; id: string }
+}
+
+@Controller('me/inbox')
+@UseGuards(AuthGuard)
+export class InboxController {
+  constructor(private readonly inbox: InboxService) {}
+
+  @Get()
+  list(@Req() req: AuthenticatedRequest, @Query('cursor') cursor?: string) {
+    // Both ids come from the authenticated principal, never from the request body or query.
+    return this.inbox.list({
+      tenantId: req.user.tenantId,
+      userId: req.user.id,
+      ...(cursor === undefined ? {} : { cursor })
+    })
+  }
+}
+```
+
+`list` answers `{ items, nextCursor, unread }`, newest first. `limit` is 1 to 100 (default 20), `isUnreadOnly` leaves out read items, and `nextCursor` is `null` on the last page. A cursor belongs to the tenant and user it was issued for: another pair's cursor is `notification.invalid_query`. `countUnread` answers `{ unread }`, and `describeConfig()` answers how the inbox is configured, without the `inbox` option too. An item is `{ id, type, title, body?, target?, createdAt, readAt }`. `title` and `body` are **plain text**: render them as text, never as HTML.
+
+Items are written with the store's `append`; `id`s must sort in the order the items were created, because the list is ordered by them.
+
+A user keeps the newest `maxItemsPerUser` items (default 200, at most 1,000), and an item does not exist once it is older than `retentionSeconds` (default 90 days). A value outside these bounds stops the module at startup.
+
+**Stores.** `RedisInboxStore` keeps three keys per user, in one cluster slot, that expire one retention after the user's last item; run that Redis with `maxmemory-policy noeviction`, or an evicted key loses items or their read state. `InMemoryInboxStore` is for development and tests. For a database, implement `IInboxStore` (see the [relational schema](./docs/schemas/inbox-item.prisma)) and run [the contract](#testing-your-own-inbox-store-testing) against it. The library puts no timeout on the store: bound it in your Redis client or in your own store.
+
+---
+
 ## 🏭 Production
 
 What the library leaves to you, and what to set before real traffic. The option tables are in the Configuration section and in [`docs/smtp-provider.md`](./docs/smtp-provider.md); nothing here restates a default.
@@ -938,14 +992,17 @@ pnpm mutation      # Stryker mutation testing
 | `PushService`         | `send()`                                | `PushSendResult`                 | Send one push to up to 1000 tokens                                    |
 | `PushService`         | `fetchReceipts()`                       | `PushReceiptResult[]`            | Ask the provider what became of accepted sends                        |
 
-| Service                          | Method        | Returns                              | Purpose                                          |
-| -------------------------------- | ------------- | ------------------------------------ | ------------------------------------------------ |
-| `NotificationPreferencesService` | `describe()`  | `PreferenceCatalogue`                | The catalogue, with every default spelled out    |
-| `NotificationPreferencesService` | `get()`       | `PreferencesView`                    | A user's preferences over the whole catalogue    |
-| `NotificationPreferencesService` | `isAllowed()` | `boolean`                            | Whether a user receives one event on one channel |
-| `NotificationPreferencesService` | `resolve()`   | `Record<PreferenceChannel, boolean>` | Every channel of one event, in at most one read  |
-| `NotificationPreferencesService` | `update()`    | `PreferencesView`                    | Changes some cells, under an optional version    |
-| `NotificationPreferencesService` | `reset()`     | `PreferencesView`                    | Puts a user back on the defaults                 |
+| Service                          | Method             | Returns                              | Purpose                                          |
+| -------------------------------- | ------------------ | ------------------------------------ | ------------------------------------------------ |
+| `NotificationPreferencesService` | `describe()`       | `PreferenceCatalogue`                | The catalogue, with every default spelled out    |
+| `NotificationPreferencesService` | `get()`            | `PreferencesView`                    | A user's preferences over the whole catalogue    |
+| `NotificationPreferencesService` | `isAllowed()`      | `boolean`                            | Whether a user receives one event on one channel |
+| `NotificationPreferencesService` | `resolve()`        | `Record<PreferenceChannel, boolean>` | Every channel of one event, in at most one read  |
+| `NotificationPreferencesService` | `update()`         | `PreferencesView`                    | Changes some cells, under an optional version    |
+| `NotificationPreferencesService` | `reset()`          | `PreferencesView`                    | Puts a user back on the defaults                 |
+| `InboxService`                   | `list()`           | `InboxPage`                          | A page of a user's inbox, newest first           |
+| `InboxService`                   | `countUnread()`    | `InboxUnreadCount`                   | How many unread items a user has                 |
+| `InboxService`                   | `describeConfig()` | `InboxConfig`                        | How the inbox is configured                      |
 
 ### Send and issue options
 
@@ -1025,7 +1082,7 @@ The cooldown helpers read a value that is negative or not a finite number as no 
 
 ### Injection tokens
 
-Every token is a `Symbol()`, exported for an advanced override or a test that replaces one part of the module: `BYMAX_NOTIFICATION_OPTIONS` (the resolved, frozen options), `BYMAX_NOTIFICATION_EMAIL_PROVIDER`, `BYMAX_NOTIFICATION_OTP_STORAGE`, `BYMAX_NOTIFICATION_TEMPLATE_RENDERER` and `BYMAX_NOTIFICATION_LOG_REPOSITORY`. `BYMAX_NOTIFICATION_PUSH_PROVIDER` carries the push provider when `push` is configured. `BYMAX_NOTIFICATION_PREFERENCE_STORE` carries the preference store when `preferences` is configured. `BYMAX_NOTIFICATION_SMS_PROVIDER` exists for the reserved SMS channel and carries nothing.
+Every token is a `Symbol()`, exported for an advanced override or a test that replaces one part of the module: `BYMAX_NOTIFICATION_OPTIONS` (the resolved, frozen options), `BYMAX_NOTIFICATION_EMAIL_PROVIDER`, `BYMAX_NOTIFICATION_OTP_STORAGE`, `BYMAX_NOTIFICATION_TEMPLATE_RENDERER` and `BYMAX_NOTIFICATION_LOG_REPOSITORY`. `BYMAX_NOTIFICATION_PUSH_PROVIDER` carries the push provider when `push` is configured. `BYMAX_NOTIFICATION_PREFERENCE_STORE` carries the preference store when `preferences` is configured. `BYMAX_NOTIFICATION_INBOX_STORE` carries the inbox store when `inbox` is configured. `BYMAX_NOTIFICATION_SMS_PROVIDER` exists for the reserved SMS channel and carries nothing.
 
 ### Testing your own storage (`./testing`)
 
@@ -1054,6 +1111,19 @@ import { notificationPreferenceStoreContract } from '@bymax-one/nest-notificatio
 for (const contractCase of notificationPreferenceStoreContract(
   () => new InMemoryNotificationPreferenceStore()
 )) {
+  it(contractCase.name, contractCase.run)
+}
+```
+
+### Testing your own inbox store (`./testing`)
+
+`inboxStoreContract(factory)` returns the cases an `IInboxStore` has to pass.
+
+```ts
+import { InMemoryInboxStore } from '@bymax-one/nest-notification'
+import { inboxStoreContract } from '@bymax-one/nest-notification/testing'
+
+for (const contractCase of inboxStoreContract(() => new InMemoryInboxStore())) {
   it(contractCase.name, contractCase.run)
 }
 ```
@@ -1400,6 +1470,24 @@ Type-only exports: they carry no runtime code. The hooks that use them are descr
 | `PreferenceStoreContractCase`             | One obligation of a store (`./testing`).  | `{ name: string, run: () => Promise<void> }`.                                                                                                                                           |
 | `PreferenceStoreFactory`                  | Hands the contract a store (`./testing`). | `() => INotificationPreferenceStore \| Promise<INotificationPreferenceStore>`, called once per case.                                                                                    |
 
+#### Inbox
+
+| Name                     | What it is                                    | Fields, defaults, limits and failures                                                                                                                                                                                                                                                                                       |
+| ------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IInboxStore`            | The store port (`inbox.store`).               | `name`, `append(item, maxItems, retentionSeconds)` (atomic: keeps the newest `maxItems` of the pair), `list(tenantId, userId, params)` (newest first), `countUnread`, `markRead(tenantId, userId, ids, readAt, notBefore)` and `markAllRead`, both answering how many items changed. Nothing older than `notBefore` exists. |
+| `InboxOptions`           | The `inbox` option.                           | `store` (instance or class), optional `maxItemsPerUser` (1 to 1000, default 200) and `retentionSeconds` (default 7,776,000, 90 days).                                                                                                                                                                                       |
+| `InboxScope`             | The argument of `InboxService.countUnread()`. | `tenantId`, `userId`, each 1 to 128 characters that identify someone, else `notification.invalid_scope_identifier` (400). Take both from the authenticated principal.                                                                                                                                                       |
+| `InboxListInput`         | The argument of `InboxService.list()`.        | `InboxScope`, plus optional `limit` (1 to 100, default 20; above 100 is `notification.limit_exceeded`), `cursor` and `isUnreadOnly`. A value of the wrong kind is `notification.invalid_query`.                                                                                                                             |
+| `InboxPage`              | What `list()` returns.                        | `items: InboxItemView[]`, newest first; `nextCursor: string \| null`; `unread: number`.                                                                                                                                                                                                                                     |
+| `InboxUnreadCount`       | What `countUnread()` returns.                 | `unread: number`.                                                                                                                                                                                                                                                                                                           |
+| `InboxConfig`            | What `describeConfig()` returns.              | `isConfigured`, `hasAnnouncer`, and `store`, `maxItemsPerUser`, `retentionSeconds`, `defaultLimit`, `maxLimit`, each `null` without the `inbox` option.                                                                                                                                                                     |
+| `InboxItem`              | A stored item.                                | `InboxItemView` plus `tenantId` and `userId`. `list` must answer only the items of the pair asked for.                                                                                                                                                                                                                      |
+| `InboxStoreListParams`   | What `IInboxStore.list` receives.             | `limit`, `isUnreadOnly`, `notBefore` (epoch ms) and optional `beforeId` (only items with a smaller id).                                                                                                                                                                                                                     |
+| `RedisInboxStoreOptions` | Options of the Redis store.                   | `redisClient` and optional `namespace` (default `'notification'`).                                                                                                                                                                                                                                                          |
+| `RedisInboxLike`         | The Redis surface that store needs.           | `eval`; an ioredis client fits.                                                                                                                                                                                                                                                                                             |
+| `InboxStoreContractCase` | One obligation of a store (`./testing`).      | `{ name: string, run: () => Promise<void> }`.                                                                                                                                                                                                                                                                               |
+| `InboxStoreFactory`      | Hands the contract a store (`./testing`).     | `() => IInboxStore \| Promise<IInboxStore>`, called once per case.                                                                                                                                                                                                                                                          |
+
 #### Shared types (`./shared`)
 
 Zero-dependency types a browser can import: nothing behind `./shared` reaches NestJS or a Node builtin. See [Constants](#constants) for the runtime values `NOTIFICATION_ERROR_CODES` and `DEFAULT_TTLS`.
@@ -1410,6 +1498,11 @@ Zero-dependency types a browser can import: nothing behind `./shared` reaches Ne
 | `NotificationErrorResponse` | The JSON body a `NotificationException` serializes to.  | `{ error: { code: string, message: string, details: Record<string, unknown> \| null } }`. Match on `error.code`; `message` is the English default; `details` is `null` when there is no structured context. `code` is typed `string`, so narrow it against `NotificationErrorCode` yourself.                                                                                                                |
 | `NotificationErrorCode`     | The union of every value in `NOTIFICATION_ERROR_CODES`. | The `notification.*` string literals, for example `'notification.otp_cooldown_active'`; the full list with statuses is in [Errors](#-errors). It is derived from the constant, so a code added to the constant is added to the type.                                                                                                                                                                        |
 | `PreferenceChannel`         | A channel a user can switch on or off.                  | `'email' \| 'push' \| 'in_app'`, from `./shared` and the server entry.                                                                                                                                                                                                                                                                                                                                      |
+
+| Name            | What it is                         | Fields                                                                                                                                            |
+| --------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `InboxItemView` | An inbox item as its user sees it. | `id`, `type`, `title`, optional `body` and `target`, `createdAt` and `readAt` (epoch ms, `null` while unread). `title` and `body` are plain text. |
+| `InboxTarget`   | Where an item leads.               | `{ kind: 'route', path: string }` or `{ kind: 'none' }`.                                                                                          |
 
 #### Observability constants (`./observability`)
 
@@ -1458,42 +1551,45 @@ Codes never change once published; default messages are English, so localize on 
 
 **Which status says what.** A caller's mistake is 4xx. A backing service that is unavailable is **503**, and the caller may try again later: `OTP_STORAGE_UNAVAILABLE` when the OTP store cannot be reached, is closed, timed out, or is a Redis replica or still loading, and `EMAIL_SEND_FAILED` with status 503 when the email provider could not be reached, timed out or asked to be tried later: an SMTP relay's 4xx reply, a Resend 429 (the same code answers 502 when the provider answered and refused, and an SMTP 5xx is a refusal). A provider of your own gets the same rule from the error it throws: an error, or one of its causes, with a `responseCode` from `400` to `499`, or with one of the connection codes such as `ECONNREFUSED`, `ETIMEDOUT` or `EUNAVAILABLE`, answers 503, so a provider that wraps Nodemailer needs no mapping. A configuration fault or a defect is 500, and a failure of a store you implemented that is not an outage (a method that throws or rejects, or one that cannot be read) is `OTP_STORAGE_FAILED`, so it is never mistaken for an outage; the store's own error is its `cause` and its text is not in the message. `AUDIT_LOG_FAILED` is 500: the audit repository is yours, and the library cannot tell its outage from a bug.
 
-| Code                                             | Status | Raised by                                                                                                                                                                                                                                                     |
-| ------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `notification.email_provider_not_configured`     | 500    | `EmailService` — the provider reports `isConfigured() === false`                                                                                                                                                                                              |
-| `notification.email_send_failed`                 | 502    | `EmailService` — the provider rejected the send (503 when it could not be reached, timed out or asked to retry later)                                                                                                                                         |
-| `notification.email_attachments_too_large`       | 413    | `EmailService` — the attachments exceed `maxAttachmentBytes`                                                                                                                                                                                                  |
-| `notification.email_invalid_recipient`           | 400    | `OtpService.generate` and `resend` — an email recipient that is not one mailbox; `EmailService` — more than `maxRecipients`                                                                                                                                   |
-| `notification.email_missing_body`                | 400    | `NotificationService.dispatch` — neither a template nor a subject and body; `EmailService` and both providers — an html or text part that is not a string                                                                                                     |
-| `notification.template_not_found`                | 500    | `EmailService.sendTemplate` — no template for the locale or the fallback (for `otp_code`, `details.remedy` says how to register it)                                                                                                                           |
-| `notification.template_render_failed`            | 500    | `EmailService.sendTemplate` — the renderer threw                                                                                                                                                                                                              |
-| `notification.otp_storage_not_configured`        | 500    | `OtpService` — the OTP channel is absent                                                                                                                                                                                                                      |
-| `notification.otp_email_delivery_not_configured` | 500    | `OtpService.generate` — email delivery without an email channel                                                                                                                                                                                               |
-| `notification.otp_manual_delivery_unavailable`   | 400    | `OtpService.generate` — manual delivery while `otp.codeSecret` is set                                                                                                                                                                                         |
-| `notification.otp_cooldown_active`               | 429    | `OtpService.generate` and `resend` — inside the resend cooldown                                                                                                                                                                                               |
-| `notification.otp_not_found`                     | 404    | reserved — `verify()` returns `{ valid: false, reason: 'not_found' }`                                                                                                                                                                                         |
-| `notification.otp_expired`                       | 410    | reserved — an expired code is reported as `not_found`                                                                                                                                                                                                         |
-| `notification.otp_max_attempts_exceeded`         | 429    | reserved — `verify()` returns `{ valid: false, reason: 'max_attempts' }`                                                                                                                                                                                      |
-| `notification.otp_invalid_code`                  | 401    | reserved — `verify()` returns `{ valid: false, reason: 'invalid_code' }`                                                                                                                                                                                      |
-| `notification.otp_storage_unavailable`           | 503    | `OtpService` — the store's backing service is unreachable, closed or timed out                                                                                                                                                                                |
-| `notification.otp_storage_failed`                | 500    | `OtpService` — a method of the store threw, rejected or could not be read, and it was not an outage                                                                                                                                                           |
-| `notification.otp_invalid_length`                | 400    | module options validation and the code generator                                                                                                                                                                                                              |
-| `notification.sms_provider_not_configured`       | 500    | reserved — the SMS channel is not implemented                                                                                                                                                                                                                 |
-| `notification.sms_send_failed`                   | 502    | reserved — the SMS channel is not implemented                                                                                                                                                                                                                 |
-| `notification.sms_invalid_recipient`             | 400    | reserved — the SMS channel is not implemented                                                                                                                                                                                                                 |
-| `notification.push_provider_not_configured`      | 500    | `isConfigured()` of the push provider threw, did not answer a boolean, or answered `false` at startup (the boot fails)                                                                                                                                        |
-| `notification.push_send_failed`                  | 502    | the push provider failed and nothing was sent (503 with `details.retryable: true` when a retry can succeed); carries no provider text                                                                                                                         |
-| `notification.audit_log_failed`                  | 500    | `EmailService`, `OtpService`, `PushService` and `NotificationAuditInterceptor` — only with `audit.swallowErrors: false`                                                                                                                                       |
-| `notification.channel_disabled`                  | 501    | `NotificationService` — the channel is absent, or its provider or storage is not usable                                                                                                                                                                       |
-| `notification.invalid_scope_identifier`          | 400    | `OtpService`, `EmailService`, `PushService`, `NotificationPreferencesService` and `NotificationAuditInterceptor` — a blank or control-character tenant, recipient or user id, or any send or OTP call made while `Object.prototype` holds a key it should not |
-| `notification.preferences_not_configured`        | 409    | `NotificationPreferencesService` — the module was registered without `preferences`                                                                                                                                                                            |
-| `notification.preference_store_unavailable`      | 503    | `NotificationPreferencesService`, and a send with `preference` — the preference store threw, rejected or answered something that is not a row                                                                                                                 |
-| `notification.preference_locked`                 | 409    | `NotificationPreferencesService` — `update` asked to switch off a locked pair                                                                                                                                                                                 |
-| `notification.preference_conflict`               | 409    | `NotificationPreferencesService` — another write came first; read again and retry                                                                                                                                                                             |
-| `notification.preference_row_full`               | 409    | `NotificationPreferencesService` — `update` would take the stored row past 400 events; `reset` clears it                                                                                                                                                      |
-| `notification.preference_audit_failed`           | 500    | `NotificationPreferencesService` — the change was stored and its audit entry was not (only with `audit.swallowErrors: false`)                                                                                                                                 |
-| `notification.preference_stored_not_read`        | 500    | `NotificationPreferencesService.update` — the change was stored and could not be read back                                                                                                                                                                    |
-| `notification.invalid_query`                     | 400    | `NotificationPreferencesService`, and a send with `preference` — an input, event or channel that is not valid; `details.field` names it                                                                                                                       |
+| Code                                             | Status | Raised by                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notification.email_provider_not_configured`     | 500    | `EmailService` — the provider reports `isConfigured() === false`                                                                                                                                                                                                              |
+| `notification.email_send_failed`                 | 502    | `EmailService` — the provider rejected the send (503 when it could not be reached, timed out or asked to retry later)                                                                                                                                                         |
+| `notification.email_attachments_too_large`       | 413    | `EmailService` — the attachments exceed `maxAttachmentBytes`                                                                                                                                                                                                                  |
+| `notification.email_invalid_recipient`           | 400    | `OtpService.generate` and `resend` — an email recipient that is not one mailbox; `EmailService` — more than `maxRecipients`                                                                                                                                                   |
+| `notification.email_missing_body`                | 400    | `NotificationService.dispatch` — neither a template nor a subject and body; `EmailService` and both providers — an html or text part that is not a string                                                                                                                     |
+| `notification.template_not_found`                | 500    | `EmailService.sendTemplate` — no template for the locale or the fallback (for `otp_code`, `details.remedy` says how to register it)                                                                                                                                           |
+| `notification.template_render_failed`            | 500    | `EmailService.sendTemplate` — the renderer threw                                                                                                                                                                                                                              |
+| `notification.otp_storage_not_configured`        | 500    | `OtpService` — the OTP channel is absent                                                                                                                                                                                                                                      |
+| `notification.otp_email_delivery_not_configured` | 500    | `OtpService.generate` — email delivery without an email channel                                                                                                                                                                                                               |
+| `notification.otp_manual_delivery_unavailable`   | 400    | `OtpService.generate` — manual delivery while `otp.codeSecret` is set                                                                                                                                                                                                         |
+| `notification.otp_cooldown_active`               | 429    | `OtpService.generate` and `resend` — inside the resend cooldown                                                                                                                                                                                                               |
+| `notification.otp_not_found`                     | 404    | reserved — `verify()` returns `{ valid: false, reason: 'not_found' }`                                                                                                                                                                                                         |
+| `notification.otp_expired`                       | 410    | reserved — an expired code is reported as `not_found`                                                                                                                                                                                                                         |
+| `notification.otp_max_attempts_exceeded`         | 429    | reserved — `verify()` returns `{ valid: false, reason: 'max_attempts' }`                                                                                                                                                                                                      |
+| `notification.otp_invalid_code`                  | 401    | reserved — `verify()` returns `{ valid: false, reason: 'invalid_code' }`                                                                                                                                                                                                      |
+| `notification.otp_storage_unavailable`           | 503    | `OtpService` — the store's backing service is unreachable, closed or timed out                                                                                                                                                                                                |
+| `notification.otp_storage_failed`                | 500    | `OtpService` — a method of the store threw, rejected or could not be read, and it was not an outage                                                                                                                                                                           |
+| `notification.otp_invalid_length`                | 400    | module options validation and the code generator                                                                                                                                                                                                                              |
+| `notification.sms_provider_not_configured`       | 500    | reserved — the SMS channel is not implemented                                                                                                                                                                                                                                 |
+| `notification.sms_send_failed`                   | 502    | reserved — the SMS channel is not implemented                                                                                                                                                                                                                                 |
+| `notification.sms_invalid_recipient`             | 400    | reserved — the SMS channel is not implemented                                                                                                                                                                                                                                 |
+| `notification.push_provider_not_configured`      | 500    | `isConfigured()` of the push provider threw, did not answer a boolean, or answered `false` at startup (the boot fails)                                                                                                                                                        |
+| `notification.push_send_failed`                  | 502    | the push provider failed and nothing was sent (503 with `details.retryable: true` when a retry can succeed); carries no provider text                                                                                                                                         |
+| `notification.audit_log_failed`                  | 500    | `EmailService`, `OtpService`, `PushService` and `NotificationAuditInterceptor` — only with `audit.swallowErrors: false`                                                                                                                                                       |
+| `notification.channel_disabled`                  | 501    | `NotificationService` — the channel is absent, or its provider or storage is not usable                                                                                                                                                                                       |
+| `notification.invalid_scope_identifier`          | 400    | `OtpService`, `EmailService`, `PushService`, `NotificationPreferencesService`, `InboxService` and `NotificationAuditInterceptor` — a blank or control-character tenant, recipient or user id, or any send or OTP call made while `Object.prototype` holds a key it should not |
+| `notification.preferences_not_configured`        | 409    | `NotificationPreferencesService` — the module was registered without `preferences`                                                                                                                                                                                            |
+| `notification.preference_store_unavailable`      | 503    | `NotificationPreferencesService`, and a send with `preference` — the preference store threw, rejected or answered something that is not a row                                                                                                                                 |
+| `notification.preference_locked`                 | 409    | `NotificationPreferencesService` — `update` asked to switch off a locked pair                                                                                                                                                                                                 |
+| `notification.preference_conflict`               | 409    | `NotificationPreferencesService` — another write came first; read again and retry                                                                                                                                                                                             |
+| `notification.preference_row_full`               | 409    | `NotificationPreferencesService` — `update` would take the stored row past 400 events; `reset` clears it                                                                                                                                                                      |
+| `notification.preference_audit_failed`           | 500    | `NotificationPreferencesService` — the change was stored and its audit entry was not (only with `audit.swallowErrors: false`)                                                                                                                                                 |
+| `notification.preference_stored_not_read`        | 500    | `NotificationPreferencesService.update` — the change was stored and could not be read back                                                                                                                                                                                    |
+| `notification.invalid_query`                     | 400    | `NotificationPreferencesService`, `InboxService`, and a send with `preference` — an input, event, channel or cursor that is not valid; `details.field` names it                                                                                                               |
+| `notification.inbox_not_configured`              | 409    | `InboxService` — the module was registered without `inbox`                                                                                                                                                                                                                    |
+| `notification.inbox_store_unavailable`           | 503    | `InboxService` — the inbox store threw, rejected or answered something that is not what was asked                                                                                                                                                                             |
+| `notification.limit_exceeded`                    | 400    | `InboxService` — a `limit` above 100; it is refused, never cut down                                                                                                                                                                                                           |
 
 The library attaches the underlying error as the native `Error.cause`, as a **log-safe copy**: `name`, `message`, `stack` and the depth-bounded `cause` chain survive, and every other property is dropped, because SDK errors retain the request payload and, for an OTP email, that payload holds the code. The one exception is a failed send that publishes the provider's text (the default): the `cause` of `EMAIL_SEND_FAILED` is a fresh `Error` with the provider's message (secrets removed, every address-shaped token masked) and nothing else: no `code`, no chain. The provider's code is read for the status of the failure, and the reference adapters copy it to the error they throw unless it holds a value you declared secret. The cause never enters the HTTP response, and `details` stays client-safe. To attach one yourself, pass the options bag third: `new NotificationException('EMAIL_SEND_FAILED', { providerName }, { cause: error })`.
 

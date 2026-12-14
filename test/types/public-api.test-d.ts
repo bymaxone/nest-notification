@@ -30,14 +30,18 @@ import type {
   RedisLike,
   IPushProvider,
   PushSendResult,
-  PushService
+  PushService,
+  IInboxStore,
+  InboxService
 } from '@bymax-one/nest-notification'
 import {
   BymaxNotificationModule,
   SmtpEmailProvider,
   hashTenantRecipient,
   safeCompare,
-  toRetryAfterHeader
+  toRetryAfterHeader,
+  InMemoryInboxStore,
+  RedisInboxStore
 } from '@bymax-one/nest-notification'
 import type {
   NotificationErrorCode,
@@ -46,6 +50,7 @@ import type {
   PushTokenResult
 } from '@bymax-one/nest-notification/shared'
 import { NOTIFICATION_ERROR_CODES } from '@bymax-one/nest-notification/shared'
+import type { InboxItemView } from '@bymax-one/nest-notification/shared'
 import type { UseOtpInputState, UseOtpCountdownState } from '@bymax-one/nest-notification/react'
 import type { IHealthIndicator } from '@bymax-one/nest-core/health'
 import type { INotificationObserver } from '@bymax-one/nest-notification'
@@ -340,3 +345,17 @@ const _expoIsAPushProvider: IPushProvider = new ExpoPushProvider()
 type _ExpoOptionKeys = Expect<
   Equal<keyof ExpoPushProviderOptions, 'accessToken' | 'timeoutMs' | 'fetch'>
 >
+
+// ---------------------------------------------------------------------------
+// Inbox
+// ---------------------------------------------------------------------------
+
+// Both bundled stores are the port a consumer implements.
+type _MemoryInbox = Expect<InMemoryInboxStore extends IInboxStore ? true : false>
+type _RedisInbox = Expect<RedisInboxStore extends IInboxStore ? true : false>
+
+// A page carries the shared view of an item, which names neither tenant nor user.
+type _InboxItems = Expect<
+  Equal<Awaited<ReturnType<InboxService['list']>>['items'], InboxItemView[]>
+>
+type _InboxView = Expect<'tenantId' extends keyof InboxItemView ? false : true>

@@ -11,6 +11,23 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Added
+
+- **In-app inbox, reads.** An `inbox` module option takes a store and its bounds
+  (`maxItemsPerUser`, default 200, at most 1000; `retentionSeconds`, default 90 days);
+  `InboxService` answers `list()` (cursor paged, newest first), `countUnread()` and
+  `describeConfig()`. Without the option the service is registered and every read throws
+  `notification.inbox_not_configured`.
+- `IInboxStore` with `InMemoryInboxStore` and `RedisInboxStore`, the
+  `BYMAX_NOTIFICATION_INBOX_STORE` token, the `InboxItemView` and `InboxTarget` types (also from
+  `./shared`), and `inboxStoreContract` in `./testing`.
+- Error codes `notification.inbox_not_configured` (409),
+  `notification.inbox_store_unavailable` (503) and `notification.limit_exceeded` (400).
+
+#### Apply to a derived backend
+
+- Add the new codes to any exhaustive `switch` over `NotificationErrorCode`.
+
 ## [1.7.0] - 2026-12-14
 
 ### Added
