@@ -84,6 +84,17 @@ const BROKEN: Array<[string, () => IInboxStore, string]> = [
     'refuses an id that is not 1 to 128 printable ASCII characters'
   ],
   [
+    'keeps an item whose id it refused',
+    broken((inner) => ({
+      append: (item, maxItems, retention) =>
+        inner.append(item, maxItems, retention).catch(async (refusal: unknown) => {
+          await inner.append({ ...item, id: 'kept' }, maxItems, retention)
+          throw refusal
+        })
+    })),
+    'refuses an id that is not 1 to 128 printable ASCII characters'
+  ],
+  [
     'ignores beforeId',
     broken((inner) => ({
       list: (tenantId, userId, { beforeId: _before, ...params }) =>
