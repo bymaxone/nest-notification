@@ -7,11 +7,16 @@
 import { Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 
-import { BYMAX_NOTIFICATION_INBOX_STORE } from './bymax-notification.constants'
+import {
+  BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
+  BYMAX_NOTIFICATION_INBOX_STORE
+} from './bymax-notification.constants'
 import { BymaxNotificationModule } from './bymax-notification.module'
 import { InMemoryInboxStore } from './inbox/in-memory-inbox.store'
 import { InboxService } from './inbox/inbox.service'
+import type { IInboxAnnouncer, InboxAnnouncement } from './interfaces/inbox-announcer.interface'
 import type { BymaxNotificationModuleOptions } from './interfaces/notification-module-options.interface'
+import { InMemoryNotificationPreferenceStore } from './preferences/in-memory-preference.store'
 
 const push = {
   provider: {
@@ -64,10 +69,56 @@ describe.each(FORMS)('inbox registration with %s', (_label, register) => {
     expect(moduleRef.get('HELD')).toBe(store)
   })
 
+  it('hands each write to a configured announcer instance', async () => {
+    const events: InboxAnnouncement[] = []
+    const announcer: IInboxAnnouncer = { announce: (event) => void events.push(event) }
+    const moduleRef = await compile({ inbox: { store: new InMemoryInboxStore(), announcer } })
+    const inbox = moduleRef.get(InboxService)
+
+    await inbox.publish({ ...SCOPE, type: 'a', title: 'b' })
+
+    expect(moduleRef.get(BYMAX_NOTIFICATION_INBOX_ANNOUNCER)).toBe(announcer)
+    expect(inbox.describeConfig().hasAnnouncer).toBe(true)
+    expect(events.map(({ kind, unread }) => [kind, unread])).toEqual([['created', 1]])
+  })
+
+  // The service is handed the preferences by the container, which a hand-built one does not show.
+  it('refuses a publish the recipient switched off through the module', async () => {
+    const store = new InMemoryInboxStore()
+    const preferenceStore = new InMemoryNotificationPreferenceStore()
+    const overrides = { order: { in_app: false } }
+    await preferenceStore.set(SCOPE.tenantId, SCOPE.userId, { overrides, updatedAt: 0 }, null)
+    const moduleRef = await compile({
+      inbox: { store },
+      preferences: {
+        store: preferenceStore,
+        events: [{ key: 'order', channels: ['in_app'], defaults: { in_app: true } }]
+      }
+    })
+
+    await expect(
+      moduleRef
+        .get(InboxService)
+        .publish({ ...SCOPE, type: 'a', title: 'b', preference: { event: 'order' } })
+    ).resolves.toEqual({ id: null, isSkipped: true })
+    await expect(moduleRef.get(InboxService).countUnread(SCOPE)).resolves.toEqual({ unread: 0 })
+  })
+
+  it('instantiates an announcer class', async () => {
+    class Announcer implements IInboxAnnouncer {
+      announce(): void {}
+    }
+    const moduleRef = await compile({
+      inbox: { store: InMemoryInboxStore, announcer: Announcer }
+    })
+
+    expect(moduleRef.get(BYMAX_NOTIFICATION_INBOX_ANNOUNCER)).toBeInstanceOf(Announcer)
+  })
+
   it('exports every token it provides', () => {
     const { providers = [], exports = [] } = register({
       push,
-      inbox: { store: InMemoryInboxStore }
+      inbox: { store: InMemoryInboxStore, announcer: { announce: () => undefined } }
     })
     const tokens = providers
       .map((provider) => (typeof provider === 'function' ? provider : provider.provide))

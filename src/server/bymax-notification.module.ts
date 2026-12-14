@@ -28,6 +28,7 @@ import {
   BYMAX_NOTIFICATION_OBSERVER,
   BYMAX_NOTIFICATION_OPTIONS,
   BYMAX_NOTIFICATION_OTP_STORAGE,
+  BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
   BYMAX_NOTIFICATION_INBOX_STORE,
   BYMAX_NOTIFICATION_PREFERENCE_STORE,
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
@@ -41,6 +42,7 @@ import { NOTIFICATION_LOG_EVENTS } from './constants/log-events.constants'
 import { InboxService } from './inbox/inbox.service'
 import type { IEmailProvider } from './interfaces/email-provider.interface'
 import type { IEmailTemplateRenderer } from './interfaces/email-template-renderer.interface'
+import type { IInboxAnnouncer } from './interfaces/inbox-announcer.interface'
 import type { IInboxStore } from './interfaces/inbox-store.interface'
 import type { INotificationLogRepository } from './interfaces/notification-log-repository.interface'
 import type {
@@ -194,6 +196,7 @@ export class BymaxNotificationModule {
         BYMAX_NOTIFICATION_PUSH_PROVIDER,
         BYMAX_NOTIFICATION_PREFERENCE_STORE,
         BYMAX_NOTIFICATION_INBOX_STORE,
+        BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
         EmailService,
         OtpService,
         PushService,
@@ -263,7 +266,11 @@ export class BymaxNotificationModule {
 
   /** The optional stores of the async path. */
   private static asyncStoreProviders(): FactoryProvider[] {
-    return [BymaxNotificationModule.asyncPreferenceStoreProvider(), asyncInboxStoreProvider()]
+    return [
+      BymaxNotificationModule.asyncPreferenceStoreProvider(),
+      asyncInboxStoreProvider(),
+      asyncInboxAnnouncerProvider()
+    ]
   }
 
   /** The preference store of the async path: `null` without the `preferences` option. */
@@ -364,6 +371,9 @@ export class BymaxNotificationModule {
     if (resolved.inbox && options.inbox) {
       providers.push(resolveAsProvider(BYMAX_NOTIFICATION_INBOX_STORE, options.inbox.store))
     }
+    if (resolved.inbox && options.inbox?.announcer) {
+      providers.push(resolveAsProvider(BYMAX_NOTIFICATION_INBOX_ANNOUNCER, options.inbox.announcer))
+    }
     return providers
   }
 
@@ -406,6 +416,16 @@ function activeChannels(resolved: Readonly<ResolvedNotificationOptions>): string
     channels.push('push')
   }
   return channels
+}
+
+/** The announcer of the async path: `null` when the `inbox` option names none. */
+function asyncInboxAnnouncerProvider(): FactoryProvider {
+  return {
+    provide: BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
+    useFactory: (raw: BymaxNotificationModuleOptions): IInboxAnnouncer | null =>
+      raw.inbox?.announcer ? instantiate(raw.inbox.announcer) : null,
+    inject: [RAW_NOTIFICATION_OPTIONS]
+  }
 }
 
 /** The inbox store of the async path: `null` without the `inbox` option. */

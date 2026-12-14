@@ -32,7 +32,12 @@ import type {
   PushSendResult,
   PushService,
   IInboxStore,
-  InboxService
+  InboxService,
+  IInboxAnnouncer,
+  InboxAnnouncement,
+  InboxOptions,
+  InboxMarkResult,
+  InboxPublishResult
 } from '@bymax-one/nest-notification'
 import {
   BymaxNotificationModule,
@@ -49,7 +54,7 @@ import type {
   PushFailureReason,
   PushTokenResult
 } from '@bymax-one/nest-notification/shared'
-import { NOTIFICATION_ERROR_CODES } from '@bymax-one/nest-notification/shared'
+import { INBOX_EVENT_NAMES, NOTIFICATION_ERROR_CODES } from '@bymax-one/nest-notification/shared'
 import type { InboxItemView } from '@bymax-one/nest-notification/shared'
 import type { UseOtpInputState, UseOtpCountdownState } from '@bymax-one/nest-notification/react'
 import type { IHealthIndicator } from '@bymax-one/nest-core/health'
@@ -359,3 +364,19 @@ type _InboxItems = Expect<
   Equal<Awaited<ReturnType<InboxService['list']>>['items'], InboxItemView[]>
 >
 type _InboxView = Expect<'tenantId' extends keyof InboxItemView ? false : true>
+
+type _InboxPublished = Expect<
+  Equal<Awaited<ReturnType<InboxService['publish']>>, InboxPublishResult>
+>
+type _InboxMarked = Expect<Equal<Awaited<ReturnType<InboxService['markRead']>>, InboxMarkResult>>
+type _InboxAllMarked = Expect<
+  Equal<Awaited<ReturnType<InboxService['markAllRead']>>, InboxMarkResult>
+>
+// An announcer is a class or an instance, and may answer nothing or a promise.
+type _InboxAnnouncerOption = Expect<
+  IInboxAnnouncer extends NonNullable<InboxOptions['announcer']> ? true : false
+>
+type _InboxAnnounce = Expect<
+  Equal<Parameters<IInboxAnnouncer['announce']>, [event: InboxAnnouncement]>
+>
+const _inboxCreatedEvent: 'notification.created' = INBOX_EVENT_NAMES.created

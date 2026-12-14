@@ -61,7 +61,9 @@ export const NOTIFICATION_ERROR_CODES = {
   PREFERENCE_STORED_NOT_READ: 'notification.preference_stored_not_read',
   INBOX_NOT_CONFIGURED: 'notification.inbox_not_configured',
   INBOX_STORE_UNAVAILABLE: 'notification.inbox_store_unavailable',
-  LIMIT_EXCEEDED: 'notification.limit_exceeded'
+  LIMIT_EXCEEDED: 'notification.limit_exceeded',
+  INBOX_INVALID_ITEM: 'notification.inbox_invalid_item',
+  INBOX_AUDIT_FAILED: 'notification.inbox_audit_failed'
 } as const
 
 /**

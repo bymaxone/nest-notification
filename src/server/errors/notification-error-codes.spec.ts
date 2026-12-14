@@ -165,6 +165,16 @@ const EXPECTED_CATALOG = {
     status: HttpStatus.SERVICE_UNAVAILABLE,
     message: 'Inbox store unavailable'
   },
+  INBOX_INVALID_ITEM: {
+    code: 'notification.inbox_invalid_item',
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The inbox item is not valid'
+  },
+  INBOX_AUDIT_FAILED: {
+    code: 'notification.inbox_audit_failed',
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    message: 'The inbox write was not audited'
+  },
   LIMIT_EXCEEDED: {
     code: 'notification.limit_exceeded',
     status: HttpStatus.BAD_REQUEST,

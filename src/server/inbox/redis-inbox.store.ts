@@ -32,7 +32,7 @@ export interface RedisInboxStoreOptions {
 }
 
 // KEYS: 1 ids (sorted set scored by creation time, so its order is the id order), 2 item bodies,
-// 3 read instants. An item body is written once and never passes through `cjson`.
+// 3 read instants. An item body never passes through `cjson`.
 
 // ARGV: id, createdAt, body, readAt or '', maxItems, ttl in milliseconds, oldest createdAt kept.
 const APPEND_LUA = `
@@ -45,7 +45,11 @@ const APPEND_LUA = `
   end
   redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
   redis.call('HSET', KEYS[2], ARGV[1], ARGV[3])
-  if ARGV[4] ~= '' then redis.call('HSET', KEYS[3], ARGV[1], ARGV[4]) end
+  if ARGV[4] ~= '' then
+    redis.call('HSET', KEYS[3], ARGV[1], ARGV[4])
+  else
+    redis.call('HDEL', KEYS[3], ARGV[1])
+  end
   drop(redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', '(' .. ARGV[7]))
   local excess = redis.call('ZCARD', KEYS[1]) - tonumber(ARGV[5])
   if excess > 0 then drop(redis.call('ZRANGE', KEYS[1], 0, excess - 1)) end

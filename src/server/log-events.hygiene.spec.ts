@@ -23,6 +23,7 @@ import { PushService } from './services/push.service'
 import { NotificationService } from './services/notification.service'
 import { OtpService } from './services/otp.service'
 import { loggedAll, loggedEvent, loggedText } from './__tests__/logged'
+import { InboxAnnouncements } from './inbox/inbox-announcements'
 import { AuditWriteWarning } from './utils/audit-write-warning'
 
 // `mock`-prefixed names are allowed inside the hoisted jest.mock factories.
@@ -229,6 +230,20 @@ const ROWS: Record<NotificationLogEvent, Row> = {
       const provider = new SmtpEmailProvider({ host: 'h' })
       await provider.send(SEND_OPTIONS)
       await provider.close()
+    },
+    errCarriesSentinel: false
+  },
+  NOTIFICATION_INBOX_ANNOUNCE_FAILED: {
+    provoke: async () => {
+      const announcer = {
+        announce: () => Promise.reject(new Error(`announcer failed for ${SENTINEL}`))
+      }
+      await new InboxAnnouncements(announcer, new Logger('Test')).send({
+        tenantId: 'tenant-1',
+        userId: SENTINEL,
+        kind: 'read',
+        unread: 0
+      })
     },
     errCarriesSentinel: false
   }

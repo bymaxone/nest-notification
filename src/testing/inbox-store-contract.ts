@@ -161,6 +161,24 @@ async function orderAndPages(store: IInboxStore, scope: Scope): Promise<void> {
   check(numbers(gone) === '[2,1]', 'beforeId of an item that does not exist was not honoured')
 }
 
+/** Items of one creation instant, which only their ids order. */
+async function tiedPages(store: IInboxStore, scope: Scope): Promise<void> {
+  for (const n of [2, 5, 1, 4, 3]) {
+    await store.append(item(scope, n, { createdAt: scope.now }), 100, DAY_SECONDS)
+  }
+  const seen: InboxItem[] = []
+  // One call past the five items, so that a repeated item shows.
+  for (let walked = 0; walked <= 5; walked += 1) {
+    const last = seen.at(-1)
+    const after = last === undefined ? {} : { beforeId: last.id }
+    seen.push(...(await page(store, scope, { limit: 1, ...after })))
+  }
+  check(
+    numbers(seen) === '[5,4,3,2,1]',
+    'pages of one creation instant skipped or repeated an item'
+  )
+}
+
 async function trimming(store: IInboxStore, scope: Scope): Promise<void> {
   for (let n = 1; n <= 5; n += 1) {
     await store.append(item(scope, n), 3, DAY_SECONDS)
@@ -247,6 +265,11 @@ async function appendedAsRead(store: IInboxStore, scope: Scope): Promise<void> {
     (await store.countUnread(scope.tenantId, scope.userId, scope.now)) === 0,
     'an item appended as read counts as unread'
   )
+  await store.append(item(scope, 1), 100, DAY_SECONDS)
+  check(
+    (await store.countUnread(scope.tenantId, scope.userId, scope.now)) === 1,
+    'an item appended again as unread kept its old read instant'
+  )
 }
 
 async function isolation(store: IInboxStore, scope: Scope): Promise<void> {
@@ -273,6 +296,39 @@ async function isolation(store: IInboxStore, scope: Scope): Promise<void> {
     )
   }
   check((await store.countUnread(tenantId, userId, now)) === 2, 'another pair changed this one')
+  await sharedIds(store, scope)
+}
+
+// Run by `isolation`, on the two items it left. An id is unique inside a pair only, and a
+// `beforeId` is only a position: taken from another pair, it pages the caller's items alone.
+async function sharedIds(store: IInboxStore, scope: Scope): Promise<void> {
+  const other = { ...scope, userId: scope.otherUserId }
+  await store.append(item(other, 2, { title: 'Theirs' }), 100, DAY_SECONDS)
+  await store.append(item(other, 3), 100, DAY_SECONDS)
+  check(
+    (await store.markRead(other.tenantId, other.userId, [item(other, 2).id], scope.now, 0)) === 1,
+    'an id held by two pairs could not be marked in one'
+  )
+  check(
+    numbers(await page(store, scope, { isUnreadOnly: true })) === '[2,1]',
+    'marking an id read in one pair marked it in another'
+  )
+  const theirs = await page(store, other)
+  check(
+    numbers(theirs) === '[3,2]' && theirs[1]?.title === 'Theirs',
+    'one id under two pairs did not stay two items'
+  )
+  const below = await page(store, scope, { beforeId: item(other, 3).id })
+  check(numbers(below) === '[2,1]', 'beforeId of another pair did not page the caller alone')
+}
+
+// One id per pair is one item. Its read state is part of it: see `appendedAsRead`.
+async function replacedId(store: IInboxStore, scope: Scope): Promise<void> {
+  await fill(store, scope, 1, 2)
+  await store.append(item(scope, 1, { title: 'Again' }), 100, DAY_SECONDS)
+  const held = await page(store, scope)
+  check(numbers(held) === '[2,1]', 'appending a held id left two items')
+  check(held[1]?.title === 'Again', 'appending a held id did not replace the item')
 }
 
 const CASES: ReadonlyArray<readonly [string, Body]> = [
@@ -281,12 +337,14 @@ const CASES: ReadonlyArray<readonly [string, Body]> = [
   ['keeps an id of 128 characters whole', longestId],
   ['refuses an id that is not 1 to 128 printable ASCII characters', refusedIds],
   ['lists newest first, in pages below an id', orderAndPages],
+  ['pages items of one creation instant in id order', tiedPages],
   ['keeps the newest maxItems of a pair', trimming],
   ['trims atomically under concurrent appends', concurrentTrimming],
   ['hides what is older than notBefore', retention],
   ['marks only what was unread and answers how many', marking],
   ['keeps the read instant of an appended item', appendedAsRead],
-  ['keeps tenants and users apart', isolation]
+  ['keeps tenants and users apart', isolation],
+  ['replaces the item of an id it already holds', replacedId]
 ]
 
 /**

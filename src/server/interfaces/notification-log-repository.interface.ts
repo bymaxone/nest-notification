@@ -18,8 +18,11 @@ export type NotificationLogVerb =
   | 'max_attempts_exceeded'
   | 'skipped'
   | 'preferences_changed'
+  | 'inbox_published'
+  | 'inbox_read'
+  | 'inbox_all_read'
 
-/** The channel of an entry: a delivery channel, or `in_app`, which only preferences name. */
+/** The channel of an entry: a delivery channel, or `in_app`, which preferences and the inbox name. */
 export type NotificationLogChannel = NotificationChannel | 'in_app'
 
 /** A single audit-log entry. */

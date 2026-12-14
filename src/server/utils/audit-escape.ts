@@ -60,6 +60,16 @@ export function escapeAuditString(value: string): string {
   return value.replace(ESCAPED, sequenceOf)
 }
 
+/**
+ * Whether a string holds a character this module escapes, for text that is refused instead.
+ *
+ * @param value - The string.
+ * @returns `true` when it holds one.
+ */
+export function hasEscapedCharacter(value: string): boolean {
+  return value.match(ESCAPED) !== null
+}
+
 /** Whether `value` is an object literal or an object without a prototype. */
 function isPlainObject(value: object): boolean {
   const prototype: unknown = Object.getPrototypeOf(value)

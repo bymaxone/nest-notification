@@ -20,3 +20,4 @@ export type {
 export type { NotificationErrorResponse } from './types/notification-error.types'
 export { NOTIFICATION_ERROR_CODES, type NotificationErrorCode } from './constants/error-codes'
 export { DEFAULT_TTLS } from './constants/default-ttls'
+export { INBOX_EVENT_NAMES } from './constants/inbox-event-names'

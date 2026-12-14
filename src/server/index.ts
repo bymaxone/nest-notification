@@ -49,11 +49,16 @@ export type {
 export type {
   InboxConfig,
   InboxListInput,
+  InboxMarkReadInput,
+  InboxMarkResult,
   InboxOptions,
   InboxPage,
+  InboxPublishInput,
+  InboxPublishResult,
   InboxScope,
   InboxUnreadCount
 } from './interfaces/inbox.interface'
+export type { IInboxAnnouncer, InboxAnnouncement } from './interfaces/inbox-announcer.interface'
 export type { InboxItemView, InboxTarget } from '../shared/types/inbox.types'
 
 // Notification preferences
@@ -96,6 +101,7 @@ export {
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
   BYMAX_NOTIFICATION_PREFERENCE_STORE,
   BYMAX_NOTIFICATION_INBOX_STORE,
+  BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
   BYMAX_NOTIFICATION_LOG_REPOSITORY,
   BYMAX_NOTIFICATION_OBSERVER

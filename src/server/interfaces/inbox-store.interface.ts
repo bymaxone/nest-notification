@@ -35,7 +35,8 @@ export interface IInboxStore {
   readonly name: string
   /**
    * Stores an item and, in the same atomic step, removes the oldest items of its pair beyond
-   * `maxItems`. The store may remove anything older than `retentionSeconds`.
+   * `maxItems`. The store may remove anything older than `retentionSeconds`. A pair holds one
+   * item per id: appending an id it holds replaces that item, its `readAt` included.
    */
   append(item: InboxItem, maxItems: number, retentionSeconds: number): Promise<void>
   /** At most `limit` items, newest first. */
