@@ -255,7 +255,7 @@ const appendingAgain = (
     const seen = new Set<string>()
     return {
       append: async (item, maxItems, retention) => {
-        const key = `${item.tenantId} ${item.userId} ${item.id}`
+        const key = JSON.stringify([item.tenantId, item.userId, item.id])
         const kept = seen.has(key) ? again(inner, item) : item
         seen.add(key)
         if (kept) {
@@ -621,6 +621,20 @@ const BROKEN: Array<[string, () => IInboxStore, string, string]> = [
 ]
 
 describe('inboxStoreContract', () => {
+  it('has a replacing double that keeps apart pairs whose fields join to the same text', async () => {
+    let replacements = 0
+    const store = appendingAgain((_inner, item) => {
+      replacements += 1
+      return item
+    })()
+    const item = { id: 'd', type: 't', title: 'T', createdAt: 1, readAt: null }
+
+    await store.append({ ...item, tenantId: 'a b', userId: 'c' }, 10, 60)
+    await store.append({ ...item, tenantId: 'a', userId: 'b c' }, 10, 60)
+
+    expect(replacements).toBe(0)
+  })
+
   it('passes the reference store', async () => {
     await expect(failures(() => new InMemoryInboxStore())).resolves.toEqual([])
   })
