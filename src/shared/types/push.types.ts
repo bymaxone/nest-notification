@@ -65,7 +65,7 @@ export type PushPlatform = 'ios' | 'android' | 'web'
 
 /** A registered device as a client may see it. It never carries the push token. */
 export interface PushDeviceView {
-  /** Names the device without revealing its token; stable for one token and `idSecret`. */
+  /** Names the device without revealing its token; stable for one tenant, token and `idSecret`. */
   deviceId: string
   platform: PushPlatform
   label?: string
