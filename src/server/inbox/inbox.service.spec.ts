@@ -320,6 +320,36 @@ describe('InboxService.countUnread', () => {
     })
   })
 
+  it('says why it refused an answer', async () => {
+    await expect(serviceOver(answering('not a list')).list(SCOPE)).rejects.toMatchObject({
+      cause: { message: 'The inbox store answered something that is not what was asked' }
+    })
+  })
+
+  it('says why it refused an identifier that is too long', async () => {
+    await expect(
+      refusal(serviceOver(answering([])).countUnread({ ...SCOPE, userId: 'u'.repeat(129) }))
+    ).resolves.toMatchObject({ details: { reason: 'longer than 128 characters' } })
+  })
+
+  // Changed while the call is awaited, so the check made before the await has already passed.
+  it('refuses to answer after a realm that changed while the store was being awaited', async () => {
+    const store = answering([])
+    store.countUnread = async () => {
+      await null
+      Object.defineProperty(Object.prototype, 'planted', { configurable: true, value: 1 })
+      return 0
+    }
+
+    try {
+      await expect(refusal(serviceOver(store).countUnread(SCOPE))).resolves.toMatchObject({
+        code: 'notification.invalid_scope_identifier'
+      })
+    } finally {
+      delete (Object.prototype as { planted?: number }).planted
+    }
+  })
+
   // The store is host code: a realm it changed is refused, whatever it answered.
   it('refuses to answer after a store that changed the realm', async () => {
     const store = answering([])

@@ -72,6 +72,19 @@ describe('InMemoryInboxStore copies', () => {
   })
 })
 
+describe('InMemoryInboxStore order', () => {
+  it('lists the later of two appends under one id first', async () => {
+    const store = new InMemoryInboxStore()
+    await store.append({ ...ITEM, title: 'earlier' }, 10, 60)
+    await store.append({ ...ITEM, title: 'later' }, 10, 60)
+
+    expect((await store.list('t', 'u', ALL)).map(({ title }) => title)).toEqual([
+      'later',
+      'earlier'
+    ])
+  })
+})
+
 describe('RedisInboxStore keys and answers', () => {
   it('uses three keys of one cluster slot, under its namespace, naming no one', async () => {
     const redis = new InboxRedisDouble()
@@ -93,6 +106,16 @@ describe('RedisInboxStore keys and answers', () => {
     await new RedisInboxStore({ redisClient: redis }).countUnread('t', 'u', 0)
 
     expect(redis.calls[0]?.keys[0]).toMatch(/^notification:inbox:\{[0-9a-f]{64}\}:ids$/)
+  })
+
+  it.each([
+    [false, '0'],
+    [true, '1']
+  ])('asks the script for unread only as %s with %s', async (isUnreadOnly, flag) => {
+    const redis = new InboxRedisDouble()
+    await new RedisInboxStore({ redisClient: redis }).list('t', 'u', { ...ALL, isUnreadOnly })
+
+    expect(redis.calls[0]?.args).toEqual(['10', '', flag, '0'])
   })
 
   it('does not call the server to mark no id', async () => {

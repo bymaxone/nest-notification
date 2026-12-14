@@ -3,7 +3,7 @@
  * @layer test
  */
 
-import { cursorOf, idOfCursor, isItemId } from './inbox-cursor'
+import { assertItemId, cursorOf, idOfCursor, isItemId } from './inbox-cursor'
 
 /** An id at its bound: the longest cursor there is. */
 const LONGEST_ID = '~'.repeat(128)
@@ -67,5 +67,13 @@ describe('isItemId', () => {
     ['a number', 5]
   ])('refuses %s', (_title, id) => {
     expect(isItemId(id)).toBe(false)
+  })
+})
+
+describe('assertItemId', () => {
+  it('says what an id is when it refuses one', () => {
+    expect(() => assertItemId('')).toThrow(
+      new TypeError('An inbox item id is 1 to 128 printable ASCII characters')
+    )
   })
 })

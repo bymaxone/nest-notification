@@ -107,6 +107,9 @@ export class InboxRedisDouble implements RedisInboxLike {
     if (script.includes('HSETNX')) {
       return mark(inbox, argv)
     }
-    return since(inbox, Number(argv[0])).filter((id) => !inbox.read.has(id)).length
+    if (script.includes('HEXISTS')) {
+      return since(inbox, Number(argv[0])).filter((id) => !inbox.read.has(id)).length
+    }
+    throw new Error('the double knows no such script')
   }
 }

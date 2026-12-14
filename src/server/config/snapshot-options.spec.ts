@@ -416,3 +416,14 @@ describe('snapshotOptions', () => {
     })
   })
 })
+
+describe('snapshotOptions inbox section', () => {
+  it('copies the section, so it is not read again from the host object', () => {
+    const inbox = { store: {} as never, maxItemsPerUser: 5 }
+
+    const own = snapshotOptions({ inbox } as never)
+    inbox.maxItemsPerUser = 9
+
+    expect(own.inbox?.maxItemsPerUser).toBe(5)
+  })
+})
