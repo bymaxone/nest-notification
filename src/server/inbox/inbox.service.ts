@@ -36,7 +36,7 @@ import type {
   INotificationLogRepository,
   NotificationLogEntry
 } from '../interfaces/notification-log-repository.interface'
-import type { NotificationPreferencesService } from '../preferences/notification-preferences.service'
+import { NotificationPreferencesService } from '../preferences/notification-preferences.service'
 import { refusalOf } from '../preferences/preference-gate'
 import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
@@ -200,6 +200,7 @@ export class InboxService {
     @Inject(BYMAX_NOTIFICATION_INBOX_ANNOUNCER)
     announcer?: IInboxAnnouncer | null,
     @Optional()
+    @Inject(NotificationPreferencesService)
     private readonly preferences?: NotificationPreferencesService
   ) {
     this.announcements = announcer ? new InboxAnnouncements(announcer, this.logger) : undefined

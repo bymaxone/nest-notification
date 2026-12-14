@@ -16,6 +16,7 @@ import { InMemoryInboxStore } from './inbox/in-memory-inbox.store'
 import { InboxService } from './inbox/inbox.service'
 import type { IInboxAnnouncer, InboxAnnouncement } from './interfaces/inbox-announcer.interface'
 import type { BymaxNotificationModuleOptions } from './interfaces/notification-module-options.interface'
+import { InMemoryNotificationPreferenceStore } from './preferences/in-memory-preference.store'
 
 const push = {
   provider: {
@@ -79,6 +80,28 @@ describe.each(FORMS)('inbox registration with %s', (_label, register) => {
     expect(moduleRef.get(BYMAX_NOTIFICATION_INBOX_ANNOUNCER)).toBe(announcer)
     expect(inbox.describeConfig().hasAnnouncer).toBe(true)
     expect(events.map(({ kind, unread }) => [kind, unread])).toEqual([['created', 1]])
+  })
+
+  // The service is handed the preferences by the container, which a hand-built one does not show.
+  it('refuses a publish the recipient switched off through the module', async () => {
+    const store = new InMemoryInboxStore()
+    const preferenceStore = new InMemoryNotificationPreferenceStore()
+    const overrides = { order: { in_app: false } }
+    await preferenceStore.set(SCOPE.tenantId, SCOPE.userId, { overrides, updatedAt: 0 }, null)
+    const moduleRef = await compile({
+      inbox: { store },
+      preferences: {
+        store: preferenceStore,
+        events: [{ key: 'order', channels: ['in_app'], defaults: { in_app: true } }]
+      }
+    })
+
+    await expect(
+      moduleRef
+        .get(InboxService)
+        .publish({ ...SCOPE, type: 'a', title: 'b', preference: { event: 'order' } })
+    ).resolves.toEqual({ id: null, isSkipped: true })
+    await expect(moduleRef.get(InboxService).countUnread(SCOPE)).resolves.toEqual({ unread: 0 })
   })
 
   it('instantiates an announcer class', async () => {
