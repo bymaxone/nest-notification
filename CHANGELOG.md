@@ -57,7 +57,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
 ### Security
 
 - `pushDeviceStoreContract` checks that `remove` refuses a user who holds no device. Run it against
-  a device store of your own: only the user who holds a token may remove it.
+  a device store of your own: `remove` takes a token only from its holder.
 
 ## [1.7.0] - 2026-12-14
 
