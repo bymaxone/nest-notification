@@ -66,6 +66,60 @@ interface RigOptions {
   preferences?: boolean
 }
 
+const fakeProvider = (options: RigOptions, sent: PushSendOptions[]): IPushProvider => ({
+  name: 'fake',
+  isConfigured: () => true,
+  send: async (message) => {
+    sent.push(message)
+    if (options.throws) {
+      throw new Error('provider said no')
+    }
+    return {
+      results: [message.tokens].flat().map((token) => {
+        const reason = options.reasons?.[token]
+        if (reason === undefined) {
+          return { token, messageId: 'm' }
+        }
+        return reason === 'error' ? { token, error: 'boom' } : { token, reason, retryable: false }
+      })
+    } as never
+  }
+})
+
+const moduleOptions = (
+  options: RigOptions,
+  store: IPushDeviceStore,
+  provider: IPushProvider,
+  audit: NotificationLogEntry[]
+): BymaxNotificationModuleOptions => ({
+  push: {
+    provider,
+    ...(options.devices === false ? {} : { devices: { store, idSecret: SECRET } })
+  },
+  audit: {
+    repository: {
+      name: 'recorder',
+      create: async (entry) => {
+        if (options.auditFails?.(entry)) {
+          throw new Error('audit sink down')
+        }
+        audit.push(entry)
+      }
+    }
+  },
+  ...(options.preferences
+    ? {
+        preferences: {
+          store: new InMemoryNotificationPreferenceStore(),
+          events: [
+            { key: 'news', channels: ['push'], defaults: { push: false } },
+            { key: 'alerts', channels: ['push'], defaults: { push: true } }
+          ]
+        }
+      }
+    : {})
+})
+
 const rig = async (options: RigOptions = {}): Promise<Rig> => {
   const store = options.store ?? new InMemoryPushDeviceStore()
   for (const token of [TOKEN_A, TOKEN_B, TOKEN_C]) {
@@ -73,53 +127,7 @@ const rig = async (options: RigOptions = {}): Promise<Rig> => {
   }
   const sent: PushSendOptions[] = []
   const audit: NotificationLogEntry[] = []
-  const provider: IPushProvider = {
-    name: 'fake',
-    isConfigured: () => true,
-    send: async (message) => {
-      sent.push(message)
-      if (options.throws) {
-        throw new Error('provider said no')
-      }
-      return {
-        results: [message.tokens].flat().map((token) => {
-          const reason = options.reasons?.[token]
-          if (reason === undefined) {
-            return { token, messageId: 'm' }
-          }
-          return reason === 'error' ? { token, error: 'boom' } : { token, reason, retryable: false }
-        })
-      } as never
-    }
-  }
-  const module: BymaxNotificationModuleOptions = {
-    push: {
-      provider,
-      ...(options.devices === false ? {} : { devices: { store, idSecret: SECRET } })
-    },
-    audit: {
-      repository: {
-        name: 'recorder',
-        create: async (entry) => {
-          if (options.auditFails?.(entry)) {
-            throw new Error('audit sink down')
-          }
-          audit.push(entry)
-        }
-      }
-    },
-    ...(options.preferences
-      ? {
-          preferences: {
-            store: new InMemoryNotificationPreferenceStore(),
-            events: [
-              { key: 'news', channels: ['push'], defaults: { push: false } },
-              { key: 'alerts', channels: ['push'], defaults: { push: true } }
-            ]
-          }
-        }
-      : {})
-  }
+  const module = moduleOptions(options, store, fakeProvider(options, sent), audit)
   const moduleRef = await Test.createTestingModule({
     imports: [BymaxNotificationModule.forRoot(module)]
   }).compile()
