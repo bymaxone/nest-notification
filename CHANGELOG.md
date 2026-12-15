@@ -50,9 +50,9 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ### Changed
 
-- A `tenantId`, `userId` or `recipient` that is not well-formed UTF-16 (it holds an
-  unpaired surrogate) is refused with `notification.invalid_scope_identifier`. It was accepted
-  before. U+FFFD and surrogate pairs are accepted as before.
+- Where the library checks a `tenantId`, `userId` or `recipient`, one that is not well-formed
+  UTF-16 (it holds an unpaired surrogate) is refused with `notification.invalid_scope_identifier`.
+  It was accepted before. U+FFFD and surrogate pairs are accepted as before.
 
 #### Apply to a derived backend
 
