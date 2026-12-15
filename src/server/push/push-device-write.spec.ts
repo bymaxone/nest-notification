@@ -33,9 +33,25 @@ const untouched = {
   del: async () => 0
 } as never
 
+/**
+ * What each store holds after a refusal. The Redis store is built on a client that fails the test
+ * on any call, so a refusal that reached it never gets this far; the in-memory store is asked.
+ */
 const stores = [
-  ['InMemoryPushDeviceStore', () => new InMemoryPushDeviceStore()],
-  ['RedisPushDeviceStore', () => new RedisPushDeviceStore({ redisClient: untouched })]
+  [
+    'InMemoryPushDeviceStore',
+    () => {
+      const store = new InMemoryPushDeviceStore()
+      return { store, held: () => store.countAll() }
+    }
+  ],
+  [
+    'RedisPushDeviceStore',
+    () => ({
+      store: new RedisPushDeviceStore({ redisClient: untouched }),
+      held: async () => 0
+    })
+  ]
 ] as const
 
 const refusal = async (call: () => Promise<unknown>): Promise<NotificationException> => {
@@ -61,7 +77,9 @@ describe.each(stores)('%s write path', (_name, make) => {
   ]
 
   it.each(cases)('should refuse %s before it writes', async (_case, change, maxDevices) => {
-    const error = await refusal(() => make().upsert({ ...base, ...change }, maxDevices))
+    const { store, held } = make()
+    const error = await refusal(() => store.upsert({ ...base, ...change }, maxDevices))
+    await expect(held()).resolves.toBe(0)
     expect(error.code).toBe('notification.invalid_scope_identifier')
     const shown = inspect([error.message, error.getResponse()])
     expect(shown).not.toContain(TOKEN)

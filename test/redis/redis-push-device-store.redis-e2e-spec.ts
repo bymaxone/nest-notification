@@ -93,7 +93,9 @@ describe('RedisPushDeviceStore against a real Redis', () => {
   it('sets no expiry on any key', async () => {
     await store().upsert(device('a', 'u', 1), 10)
 
-    for (const key of await redis.keys(`${namespace}:*`)) {
+    const keys = await redis.keys(`${namespace}:*`)
+    expect(keys.length).toBeGreaterThan(0)
+    for (const key of keys) {
       await expect(redis.ttl(key)).resolves.toBe(-1)
     }
   })

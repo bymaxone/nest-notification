@@ -171,7 +171,7 @@ describe('PushDeviceService.register', () => {
     expect(kept.sort()).toEqual([OTHER, 'third-token-0123456789abcdef'].sort())
   })
 
-  it('should refuse bad input before the store or the audit is touched', async () => {
+  it('should refuse bad input without calling upsert or writing an audit entry', async () => {
     const { service, store } = await boot()
     const upsert = jest.spyOn(store, 'upsert')
     const error = await refusal(() => service.register({ ...reg, token: 'short' }))
@@ -180,7 +180,7 @@ describe('PushDeviceService.register', () => {
     expect(entries).toEqual([])
   })
 
-  it('should refuse every call without push.devices, and write no entry', async () => {
+  it('should refuse register and unregister without push.devices, and write no entry', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         BymaxNotificationModule.forRoot({
@@ -421,6 +421,7 @@ describe('PushDeviceService.unregister', () => {
       target: deviceId
     })
     expect(entries[1]).toMatchObject({ details: { isRemoved: true } })
+    expect(JSON.stringify(entries)).not.toContain(TOKEN)
   })
 
   it('should refuse with 503 and remove nothing when the requested entry is not written', async () => {
@@ -446,7 +447,7 @@ describe('PushDeviceService.unregister', () => {
     expect(entries.map((entry) => entry.outcome)).toEqual(['requested', 'failed'])
   })
 
-  it("should find a deviceId through the user's own devices only", async () => {
+  it('should find a deviceId with one listByUser call for the user and no countAll', async () => {
     const { service, store } = await boot()
     const listAll = jest.spyOn(store, 'countAll')
     const listByUser = jest.spyOn(store, 'listByUser')
@@ -594,7 +595,7 @@ describe('PushDeviceService audit under a changed realm', () => {
 describe('PushDeviceService.register without a label', () => {
   it('should store the device with no label', async () => {
     entries = []
-    const { service } = await boot()
+    const { service, store } = await boot()
     const { label: _omitted, ...bare } = reg
 
     await service.register(bare)
@@ -602,5 +603,7 @@ describe('PushDeviceService.register without a label', () => {
     const [view] = await service.listForUser({ tenantId: 't', userId: 'u' })
     expect(view).toMatchObject({ platform: 'android' })
     expect(view).not.toHaveProperty('label')
+    const [stored] = await store.listByUser('t', 'u')
+    expect(stored).not.toHaveProperty('label')
   })
 })

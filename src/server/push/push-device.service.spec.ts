@@ -186,7 +186,7 @@ describe('PushDeviceService', () => {
   })
 
   // Without the section the async token is null, and the service says so.
-  it('should hold no store under forRootAsync without the section', async () => {
+  it('should report itself not configured under forRootAsync without the section', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [BymaxNotificationModule.forRootAsync({ useFactory: () => ({ email }) })]
     }).compile()
@@ -255,6 +255,9 @@ describe('PushDeviceService', () => {
       response: { error: { details: { providerName: 'memory' } } }
     })
     expect((failure as Error).cause).toBeUndefined()
+    expect(
+      `${(failure as Error).message} ${JSON.stringify((failure as { response: unknown }).response)}`
+    ).not.toContain('connection lost')
     for (const spy of logged) {
       expect(spy).not.toHaveBeenCalled()
       spy.mockRestore()

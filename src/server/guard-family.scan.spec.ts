@@ -180,7 +180,7 @@ describe('the pinned-await rule', () => {
     expect(Object.keys(EXEMPT).filter((file) => !files.includes(file))).toStrictEqual([])
   })
 
-  it('should give every exemption a reason', () => {
+  it('should give every exemption a reason of at least 20 characters', () => {
     expect(Object.values(EXEMPT).filter((entry) => entry.reason.length < 20)).toStrictEqual([])
   })
 })
@@ -322,7 +322,7 @@ describe('the sealed-return rule', () => {
     expect(Object.keys(RETURN_EXEMPT).filter((file) => !files.includes(file))).toStrictEqual([])
   })
 
-  it('should give every exemption a reason', () => {
+  it('should give every exemption a reason of at least 20 characters', () => {
     expect(Object.values(RETURN_EXEMPT).filter((entry) => entry.reason.length < 20)).toStrictEqual(
       []
     )

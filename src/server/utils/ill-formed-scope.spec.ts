@@ -94,7 +94,7 @@ describe.each(ILL_FORMED)('an identifier with %s', (_name, bad) => {
     expect(await refusal(() => hashTenantRecipient('t', bad))).toEqual(REFUSED)
   })
 
-  it('should say what is wrong, and never carry the value', async () => {
+  it('should say what is wrong in a message that carries no value', async () => {
     const message = await refusalMessage(() => assertIdentifies('Owner', 'userId', bad))
 
     expect(message).toBe('[Owner] userId is not well-formed UTF-16')
