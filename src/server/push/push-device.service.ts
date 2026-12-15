@@ -95,7 +95,7 @@ export class PushDeviceService {
 
   /**
    * Registers a device for a user, or refreshes it. The `requested` audit entry is written before
-   * the store is touched and its failure refuses the call; the outcome entry is best effort.
+   * the store is written and its failure refuses the call; the outcome entry is best effort.
    *
    * @param input - The device and whose it is. The token is never answered, logged or audited.
    * @returns The device's id and whether the user held the token already.

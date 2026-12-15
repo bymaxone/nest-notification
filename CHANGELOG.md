@@ -50,7 +50,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - **Push device registry, writes.** `PushDeviceService.register()` answers `{ deviceId, isNew }` and
   `unregister()` answers `{ isRemoved }`, by `token` or by `deviceId`. A token is 16 to 256
   characters, a label at most 64. Each write that names a device makes a `requested` audit entry before the store is
-  touched and a `succeeded` or `failed` one after, with the verbs `push_device_registered` and
+  written and a `succeeded` or `failed` one after, with the verbs `push_device_registered` and
   `push_device_unregistered`; the `deviceId` is the target and no entry carries a token or a label.
 - Optional `action`, `outcome`, `actor`, `target` and `details` on `NotificationLogEntry`, with the
   `NotificationLogOutcome` and `NotificationLogActor` types. A sink that stores only the old fields
