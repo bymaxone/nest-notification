@@ -91,11 +91,14 @@ export function deviceViewsOf(
 
 /**
  * @param answer - What a counting method answered.
+ * @param atMost - The most devices the answer can name: a removal cannot remove more than it was asked to.
  * @returns The count.
- * @throws TypeError For anything that is not a non-negative safe integer.
+ * @throws TypeError For anything that is not a non-negative safe integer of at most `atMost`.
  */
-export function deviceCountOf(answer: unknown): number {
-  return Number.isSafeInteger(answer) && (answer as number) >= 0 ? (answer as number) : refuse()
+export function deviceCountOf(answer: unknown, atMost = Number.MAX_SAFE_INTEGER): number {
+  return Number.isSafeInteger(answer) && (answer as number) >= 0 && (answer as number) <= atMost
+    ? (answer as number)
+    : refuse()
 }
 
 /**

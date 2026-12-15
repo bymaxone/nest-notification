@@ -316,6 +316,33 @@ describe('PushService.sendToUser', () => {
     expect(audit.filter((entry) => entry.verb === 'push_device_unregistered')).toHaveLength(0)
   })
 
+  it('treats a count above the reported devices as a failed prune', async () => {
+    const { push, store, audit } = await rig({ reasons: { [TOKEN_A]: 'token_unregistered' } })
+    jest.spyOn(store, 'removeMany').mockResolvedValue(1000)
+
+    const result = await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(result).toMatchObject({ removed: 0, failures: { token_unregistered: 1 } })
+    expect(audit.filter((entry) => entry.verb === 'push_device_unregistered')).toHaveLength(0)
+  })
+
+  it.each(['tenantId', 'userId'])('refuses a %s longer than 128 characters', async (field) => {
+    const { push, sent } = await rig()
+
+    await expect(
+      push.sendToUser({ ...SCOPE, ...MESSAGE, [field]: 'x'.repeat(129) })
+    ).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+    expect(sent).toHaveLength(0)
+  })
+
+  it('accepts a tenantId and a userId of exactly 128 characters', async () => {
+    const { push } = await rig()
+
+    await expect(
+      push.sendToUser({ ...MESSAGE, tenantId: 'x'.repeat(128), userId: 'y'.repeat(128) })
+    ).resolves.toMatchObject({ devices: 0 })
+  })
+
   it('records the category as the purpose of the failed entry of a provider failure', async () => {
     const { push, audit } = await rig({ throws: true })
 
@@ -461,6 +488,19 @@ describe('PushService.sendToUser', () => {
       expect(sent).toHaveLength(0)
       expect(audit).toHaveLength(1)
       expect(audit[0]).toMatchObject({ verb: 'skipped', userId: 'u' })
+    })
+
+    it('records the category as the purpose of the skipped entry', async () => {
+      const { push, audit } = await rig({ preferences: true })
+
+      await push.sendToUser({
+        ...SCOPE,
+        ...MESSAGE,
+        category: 'security',
+        preference: { event: 'news' }
+      })
+
+      expect(audit[0]).toMatchObject({ verb: 'skipped', purpose: 'security' })
     })
 
     it('sends when the user allows the event', async () => {

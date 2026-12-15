@@ -67,6 +67,7 @@ import {
 import { PUSH_KEYS, isUsableToken, readIdList, readPush } from '../utils/push-send-input'
 import { readName } from '../utils/read-options'
 import { assertStandardRealmRoot, checkedAwait, own, ownChecked } from '../utils/realm-root'
+import { scopeIdentifier } from '../utils/scope-identifier'
 import { assertIdentifies } from '../utils/tenant-scope'
 
 const OWNER = 'PushService'
@@ -145,8 +146,8 @@ function readUserSend(raw: PushSendToUserInput): {
     'category',
     'preference'
   ]) as Record<string, unknown>
-  assertIdentifies(OWNER, 'tenantId', tenantId as string)
-  assertIdentifies(OWNER, 'userId', userId as string)
+  scopeIdentifier(OWNER, 'tenantId', tenantId)
+  scopeIdentifier(OWNER, 'userId', userId)
   const purpose = readCategory(OWNER, category)
   // The message is judged before anything is read, so a user with no device still refuses a bad one.
   const { message } = readPush(OWNER, {
@@ -403,7 +404,10 @@ export class PushService {
         typeof preference === 'object' && preference !== null
           ? { userId: scope.userId, event: readName(preference, 'event') }
           : preference
-      const refused = await own(this.skipped(ref, { ...scope, tokenCount: 0 }, progress), OWNER)
+      const refused = await own(
+        this.skipped(ref, { ...scope, tokenCount: 0, purpose }, progress),
+        OWNER
+      )
       if (refused) {
         assertStandardRealmRoot(OWNER)
         return noDevices(true)
@@ -533,7 +537,8 @@ export class PushService {
         recipient: `devices:${String(scope.tokenCount)}`,
         providerName: this.providerName(),
         userId: refused.userId,
-        metadata: { tokens: scope.tokenCount, event: refused.event }
+        metadata: { tokens: scope.tokenCount, event: refused.event },
+        ...(scope.purpose === undefined ? {} : { purpose: scope.purpose })
       }),
       OWNER
     )

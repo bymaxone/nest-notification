@@ -67,8 +67,10 @@ the entries that carry one, is the compatibility contract — read it, not the n
 preference?, ... })` reads the user's devices from the registry, sends once, and answers
   `{ devices, accepted, removed, failures, isSkipped? }`. A device the provider reports as
   `token_unregistered` is removed with one `removeMany` call, and when the store removed all of
-  them each removal makes a `push_device_unregistered` entry (`source: 'send'`). A `preference` the user refuses answers
-  `isSkipped` and reads no device. `category` is recorded as the `purpose` of the entry. The new log
+  them each removal makes a `push_device_unregistered` entry (`source: 'send'`); a count above the
+  devices asked for is a failed removal. A `preference` the user refuses answers `isSkipped`, records
+  a `skipped` entry with the category as `purpose` and reads no device. `tenantId` and `userId` are
+  1 to 128 characters. `category` is recorded as the `purpose` of the entry. The new log
   event `NOTIFICATION_PUSH_PRUNE_FAILED` tells a removal that failed; the send is not affected.
   Without `push.devices` the call throws `notification.push_devices_not_configured`. New types
   `PushSendToUserInput` and `PushSendToUserResult`.

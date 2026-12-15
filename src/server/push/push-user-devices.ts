@@ -66,7 +66,7 @@ export class PushUserDevices {
           this.store,
           this.owner,
           (store) => store.removeMany(scope.tenantId, tokens),
-          deviceCountOf
+          (answer) => deviceCountOf(answer, tokens.length)
         ),
         this.owner
       )
