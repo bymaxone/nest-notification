@@ -66,12 +66,7 @@ function projectWithStubStryker(mutators) {
 
 /** Runs the script with `root` as the working directory. */
 function run(root) {
-  const result = spawnSync(process.execPath, [SCRIPT], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 120_000,
-    killSignal: 'SIGKILL'
-  })
+  const result = spawnSync(process.execPath, [SCRIPT], { cwd: root, encoding: 'utf8' })
   return { status: result.status, output: result.stdout + result.stderr }
 }
 

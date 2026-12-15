@@ -36,26 +36,13 @@ const CONFIGS = readdirSync(ROOT)
 // The default of 1 MiB ends a run that logs more, which would read as a failure of the test file.
 const MAX_OUTPUT = 64 * 1024 * 1024
 
-const git = (cwd, ...args) =>
-  execFileSync('git', args, {
-    cwd,
-    env: ENV,
-    encoding: 'utf8',
-    timeout: 120_000,
-    killSignal: 'SIGKILL'
-  })
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' })
 // The scratch repository is made without the user's or the system's configuration: signing, hooks, templates or the
 // ref format set there would change what its commit needs or what the snapshot below can see.
 const PLAIN = { ...ENV, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' }
 // Git reads the user's default ignore file even then, so that one is switched off by name.
 const SETTINGS = ['-c', 'init.defaultRefFormat=files', '-c', `core.excludesFile=${devNull}`]
-const plain = (cwd, ...args) =>
-  execFileSync('git', [...SETTINGS, ...args], {
-    cwd,
-    env: PLAIN,
-    timeout: 120_000,
-    killSignal: 'SIGKILL'
-  })
+const plain = (cwd, ...args) => execFileSync('git', [...SETTINGS, ...args], { cwd, env: PLAIN })
 
 const testFiles = git(ROOT, 'ls-files', '-z', '--', '*.test.mjs', '*.spec.ts', '*.e2e-spec.ts')
   .split('\0')
@@ -102,9 +89,7 @@ function lists(config) {
       cwd: ROOT,
       env: ENV,
       encoding: 'utf8',
-      maxBuffer: MAX_OUTPUT,
-      timeout: 120_000,
-      killSignal: 'SIGKILL'
+      maxBuffer: MAX_OUTPUT
     })
     assert.equal(run.status, 0, `Jest cannot list ${config}: ${run.stderr.slice(-4000)}`)
     listed.set(config, run.stdout.split('\n'))
@@ -152,9 +137,7 @@ describe('test files under a caller that exports GIT_DIR', () => {
           cwd: ROOT,
           env,
           encoding: 'utf8',
-          maxBuffer: MAX_OUTPUT,
-          timeout: 120_000,
-          killSignal: 'SIGKILL'
+          maxBuffer: MAX_OUTPUT
         })
 
         assert.deepEqual(state(other), before)

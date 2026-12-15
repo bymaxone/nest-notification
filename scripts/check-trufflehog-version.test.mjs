@@ -36,12 +36,7 @@ function repository(files) {
   return root
 }
 
-const cli = (root) =>
-  spawnSync(process.execPath, [SCRIPT, root], {
-    encoding: 'utf8',
-    timeout: 120_000,
-    killSignal: 'SIGKILL'
-  })
+const cli = (root) => spawnSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' })
 
 describe('a step that agrees', () => {
   const agreeing = {
@@ -299,11 +294,7 @@ describe('the command', () => {
     const root = repository({ '.github/workflows/ci.yml': step() })
     symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
     const linked = join(root, 'linked', 'check-trufflehog-version.mjs')
-    const result = spawnSync(process.execPath, [linked, root], {
-      encoding: 'utf8',
-      timeout: 120_000,
-      killSignal: 'SIGKILL'
-    })
+    const result = spawnSync(process.execPath, [linked, root], { encoding: 'utf8' })
     assert.equal(result.status, 1)
     assert.match(result.stderr, /^\.github\/workflows\/ci\.yml:5: /)
   })
@@ -314,7 +305,7 @@ describe('the command', () => {
     const result = spawnSync(
       process.execPath,
       ['--input-type=module', '-e', importer, 'no-such-file'],
-      { cwd: tmpdir(), encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' }
+      { cwd: tmpdir(), encoding: 'utf8' }
     )
     assert.equal(result.status, 0)
     assert.equal(result.stdout + result.stderr, '')

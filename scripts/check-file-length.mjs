@@ -67,12 +67,7 @@ function lineCount(text) {
 
 /** Paths of the tracked source files, relative to the root. */
 function trackedSources(root) {
-  const listing = execFileSync('git', ['ls-files', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 120_000,
-    killSignal: 'SIGKILL'
-  })
+  const listing = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
   return listing.split('\0').filter((path) => path !== '' && SOURCE_EXTENSION.test(path))
 }
 
@@ -120,9 +115,7 @@ function baselineAt(root, ref, path) {
   try {
     execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
       cwd: root,
-      stdio: 'ignore',
-      timeout: 120_000,
-      killSignal: 'SIGKILL'
+      stdio: 'ignore'
     })
   } catch {
     throw new Error(`${ref}: not a revision in this repository`)
@@ -130,24 +123,11 @@ function baselineAt(root, ref, path) {
   // `./` reads the path from `root`; without it git reads it from the top of the repository.
   const spec = `${ref}:./${relative(root, path).split('\\').join('/')}`
   try {
-    execFileSync('git', ['cat-file', '-e', spec], {
-      cwd: root,
-      stdio: 'ignore',
-      timeout: 120_000,
-      killSignal: 'SIGKILL'
-    })
+    execFileSync('git', ['cat-file', '-e', spec], { cwd: root, stdio: 'ignore' })
   } catch {
     return new Map()
   }
-  return parseBaseline(
-    execFileSync('git', ['show', spec], {
-      cwd: root,
-      encoding: 'utf8',
-      timeout: 120_000,
-      killSignal: 'SIGKILL'
-    }),
-    spec
-  )
+  return parseBaseline(execFileSync('git', ['show', spec], { cwd: root, encoding: 'utf8' }), spec)
 }
 
 /** Problems with how the baseline differs from the base revision's: it may only lose or lower entries. */

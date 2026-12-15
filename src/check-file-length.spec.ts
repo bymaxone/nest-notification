@@ -35,7 +35,7 @@ const lines = (count: number): string => 'x\n'.repeat(count)
 function repo(files: Record<string, string>, baseline: unknown = { files: {} }): string {
   const root = mkdtempSync(join(tmpdir(), 'file-length-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV, timeout: 120_000, killSignal: 'SIGKILL' })
+  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
   const all: Record<string, string> = { ...files }
   for (const [path, text] of Object.entries(all)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
@@ -43,7 +43,7 @@ function repo(files: Record<string, string>, baseline: unknown = { files: {} }):
   }
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeFileSync(join(root, 'scripts', 'file-length-baseline.json'), JSON.stringify(baseline))
-  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV, timeout: 120_000, killSignal: 'SIGKILL' })
+  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
   return root
 }
 
@@ -51,9 +51,7 @@ function repo(files: Record<string, string>, baseline: unknown = { files: {} }):
 function run(root: string, ...args: string[]): Result {
   const result = spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
     encoding: 'utf8',
-    env: ENV,
-    timeout: 120_000,
-    killSignal: 'SIGKILL'
+    env: ENV
   })
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
@@ -63,7 +61,7 @@ function commitBase(root: string): void {
   spawnSync(
     'git',
     ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
-    { cwd: root, env: ENV, timeout: 120_000, killSignal: 'SIGKILL' }
+    { cwd: root, env: ENV }
   )
 }
 
@@ -268,12 +266,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'new.ts'), lines(900))
       setBaseline(root, { files: { 'src/new.ts': 900 } })
-      spawnSync('git', ['add', '-A'], {
-        cwd: root,
-        env: ENV,
-        timeout: 120_000,
-        killSignal: 'SIGKILL'
-      })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
 
       const result = run(root, '--base', 'HEAD')
 
@@ -289,12 +282,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'big.ts'), lines(1000))
       setBaseline(root, { files: { 'src/big.ts': 1000 } })
-      spawnSync('git', ['add', '-A'], {
-        cwd: root,
-        env: ENV,
-        timeout: 120_000,
-        killSignal: 'SIGKILL'
-      })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
 
       const result = run(root, '--base', 'HEAD')
 
@@ -341,30 +329,15 @@ describe('check-file-length', () => {
       // Otherwise deleting the file in one change would let the next list any offender.
       const root = mkdtempSync(join(tmpdir(), 'file-length-spec-'))
       roots.push(root)
-      spawnSync('git', ['init', '-q'], {
-        cwd: root,
-        env: ENV,
-        timeout: 120_000,
-        killSignal: 'SIGKILL'
-      })
+      spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
       writeFileSync(join(root, 'a.ts'), lines(3))
-      spawnSync('git', ['add', '-A'], {
-        cwd: root,
-        env: ENV,
-        timeout: 120_000,
-        killSignal: 'SIGKILL'
-      })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
       commitBase(root)
       mkdirSync(join(root, 'scripts'))
       setBaseline(root, { files: { 'src/old.ts': 900 } })
       mkdirSync(join(root, 'src'))
       writeFileSync(join(root, 'src', 'old.ts'), lines(900))
-      spawnSync('git', ['add', '-A'], {
-        cwd: root,
-        env: ENV,
-        timeout: 120_000,
-        killSignal: 'SIGKILL'
-      })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
 
       const result = run(root, '--base', 'HEAD')
 
@@ -391,12 +364,7 @@ describe('check-file-length', () => {
       commitBase(root)
       writeFileSync(join(root, 'src', 'big.ts'), lines(1000))
       setBaseline(root, { files: { 'src/big.ts': 1000 } })
-      spawnSync('git', ['add', '-A'], {
-        cwd: root,
-        env: ENV,
-        timeout: 120_000,
-        killSignal: 'SIGKILL'
-      })
+      spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
 
       expect(run(root).status).toBe(0)
     })

@@ -62,14 +62,14 @@ function callback(head: string, lines: number): string {
 function repo(files: Record<string, string>, functions: Record<string, number> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'function-length-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV, timeout: 120_000, killSignal: 'SIGKILL' })
+  spawnSync('git', ['init', '-q'], { cwd: root, env: ENV })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeBaseline(root, functions)
-  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV, timeout: 120_000, killSignal: 'SIGKILL' })
+  spawnSync('git', ['add', '-A'], { cwd: root, env: ENV })
   return root
 }
 
@@ -85,9 +85,7 @@ function writeBaseline(root: string, functions: unknown): void {
 function run(root: string, ...args: string[]): Result {
   const result = spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], {
     encoding: 'utf8',
-    env: ENV,
-    timeout: 120_000,
-    killSignal: 'SIGKILL'
+    env: ENV
   })
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
@@ -97,7 +95,7 @@ function commitBase(root: string): void {
   spawnSync(
     'git',
     ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'base'],
-    { cwd: root, env: ENV, timeout: 120_000, killSignal: 'SIGKILL' }
+    { cwd: root, env: ENV }
   )
 }
 

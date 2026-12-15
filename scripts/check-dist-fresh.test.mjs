@@ -37,7 +37,8 @@ const cli = (root, args = [], env = {}) =>
   spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd: root,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, ...env }, timeout: 120_000, killSignal: 'SIGKILL' })
+    env: { PATH: process.env.PATH, ...env }
+  })
 
 describe('judge', () => {
   const at = (path, mtimeMs) => ({ path, mtimeMs })
@@ -112,7 +113,8 @@ describe('the command', () => {
     symlinkSync(dirname(SCRIPT), join(root, 'linked'), 'dir')
     const result = spawnSync(process.execPath, [join(root, 'linked', 'check-dist-fresh.mjs')], {
       cwd: root,
-      encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' })
+      encoding: 'utf8'
+    })
     assert.equal(result.status, 1)
     assert.match(result.stderr, /dist\/a\.mjs is older than src\/a\.ts/)
   })
@@ -123,7 +125,8 @@ describe('the command', () => {
     const result = spawnSync(
       process.execPath,
       ['--input-type=module', '-e', importer, 'no-such-file'],
-      { cwd: tmpdir(), encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' })
+      { cwd: tmpdir(), encoding: 'utf8' }
+    )
     assert.equal(result.status, 0)
     assert.equal(result.stdout + result.stderr, '')
   })

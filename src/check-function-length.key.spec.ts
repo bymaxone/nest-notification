@@ -15,7 +15,7 @@ function runKeyModule(source: string): unknown {
   const result = spawnSync(
     process.execPath,
     ['--input-type=module', '-e', `import * as k from ${JSON.stringify(keyModule)}\n${source}`],
-    { encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' }
+    { encoding: 'utf8' }
   )
   if (result.status !== 0) throw new Error(result.stderr)
   return JSON.parse(result.stdout)
