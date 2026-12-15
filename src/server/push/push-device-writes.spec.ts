@@ -405,8 +405,12 @@ describe('PushDeviceService.unregister', () => {
   it("should find a deviceId through the user's own devices only", async () => {
     const { service, store } = await boot()
     const listAll = jest.spyOn(store, 'countAll')
+    const listByUser = jest.spyOn(store, 'listByUser')
     const { deviceId } = await service.register(reg)
+    listByUser.mockClear()
     await service.unregister({ tenantId: 't', userId: 'u', deviceId })
+    expect(listByUser).toHaveBeenCalledTimes(1)
+    expect(listByUser).toHaveBeenCalledWith('t', 'u')
     expect(listAll).not.toHaveBeenCalled()
   })
 })
