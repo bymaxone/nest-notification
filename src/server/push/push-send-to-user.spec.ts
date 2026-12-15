@@ -446,7 +446,10 @@ describe('PushService.sendToUser', () => {
 
       await expect(
         push.sendToUser({ ...SCOPE, ...MESSAGE, preference: 'news' as never })
-      ).rejects.toMatchObject({ code: 'notification.invalid_query' })
+      ).rejects.toMatchObject({
+        code: 'notification.invalid_query',
+        response: { error: { details: { field: 'preference' } } }
+      })
     })
   })
 
@@ -565,7 +568,10 @@ describe('PushService.sendToUser refusals', () => {
 
     await expect(
       push.sendToUser({ ...SCOPE, ...MESSAGE, preference: preference as never })
-    ).rejects.toMatchObject({ code: 'notification.invalid_query' })
+    ).rejects.toMatchObject({
+      code: 'notification.invalid_query',
+      response: { error: { details: { field: 'preference' } } }
+    })
     expect(sent).toHaveLength(0)
   })
 })
