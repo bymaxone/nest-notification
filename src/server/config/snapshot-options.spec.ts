@@ -6,7 +6,12 @@
  * @layer infrastructure
  */
 
-import type { BymaxNotificationModuleOptions, IEmailProvider, IOtpStorage } from '../interfaces'
+import type {
+  BymaxNotificationModuleOptions,
+  IEmailProvider,
+  IOtpStorage,
+  IPushProvider
+} from '../interfaces'
 import type {
   AuditOptions,
   EmailChannelOptions,
@@ -14,6 +19,7 @@ import type {
   OtpChannelOptions,
   OtpPurposeConfig
 } from '../interfaces/notification-module-options.interface'
+import type { IPushDeviceStore } from '../interfaces/push-device-store.interface'
 
 import { snapshotOptions } from './snapshot-options'
 
@@ -112,8 +118,14 @@ describe('snapshotOptions', () => {
 
   // The device section is a section like any other: what the host changes later is not read.
   it('should snapshot the push devices section', () => {
-    const devices = { maxDevicesPerUser: 5 }
-    const options = { push: { provider, devices } } as unknown as BymaxNotificationModuleOptions
+    const devices = {
+      store: {} as IPushDeviceStore,
+      idSecret: 's'.repeat(32),
+      maxDevicesPerUser: 5
+    }
+    const options: BymaxNotificationModuleOptions = {
+      push: { provider: {} as IPushProvider, devices }
+    }
 
     const copy = snapshotOptions(options)
     devices.maxDevicesPerUser = 99
