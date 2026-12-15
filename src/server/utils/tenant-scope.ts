@@ -26,6 +26,20 @@ import { NotificationException } from '../errors/notification-exception'
 /** C0 and C1 control characters and DEL: a newline in an identifier forges a log record. */
 const CONTROL_CHARACTER = /\p{Cc}/u
 
+/** Under the `u` flag a surrogate pair is one code point, so only an unpaired surrogate matches. */
+const UNPAIRED_SURROGATE = /\p{Cs}/u
+
+/**
+ * Whether a string is well-formed UTF-16. UTF-8 writes every unpaired surrogate as U+FFFD, so
+ * two strings that differ only there are one key once hashed or sent to a store.
+ *
+ * @param value - The string to check.
+ * @returns `false` when it holds an unpaired surrogate.
+ */
+export function isWellFormed(value: string): boolean {
+  return !UNPAIRED_SURROGATE.test(value)
+}
+
 /**
  * Builds the refusal, carrying the same facts in `details`, in the response message and in
  * the error's own `message`.
@@ -65,7 +79,8 @@ function refuse(owner: string, label: string, reason: string): NotificationExcep
  * @param label - Parameter name quoted in `details`.
  * @param value - The candidate value.
  * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` when the value is not a
- *   string, is empty or whitespace-only, or contains a control character.
+ *   string, is empty or whitespace-only, contains a control character or is not well-formed
+ *   UTF-16.
  */
 export function assertIdentifies(owner: string, label: string, value: string): void {
   if (typeof value !== 'string') {
@@ -76,6 +91,9 @@ export function assertIdentifies(owner: string, label: string, value: string): v
   }
   if (CONTROL_CHARACTER.test(value)) {
     throw refuse(owner, label, 'contains a control character')
+  }
+  if (!isWellFormed(value)) {
+    throw refuse(owner, label, 'is not well-formed UTF-16')
   }
 }
 

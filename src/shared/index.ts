@@ -12,7 +12,9 @@ export type { NotificationChannel } from './types/notification-channel.types'
 export type { PreferenceChannel } from './types/preference-channel.types'
 export type { InboxItemView, InboxTarget } from './types/inbox.types'
 export type {
+  PushDeviceView,
   PushFailureReason,
+  PushPlatform,
   PushReceiptResult,
   PushReceiptStatus,
   PushTokenResult

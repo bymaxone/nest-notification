@@ -6,7 +6,12 @@
  * @layer infrastructure
  */
 
-import type { BymaxNotificationModuleOptions, IEmailProvider, IOtpStorage } from '../interfaces'
+import type {
+  BymaxNotificationModuleOptions,
+  IEmailProvider,
+  IOtpStorage,
+  IPushProvider
+} from '../interfaces'
 import type {
   AuditOptions,
   EmailChannelOptions,
@@ -14,6 +19,7 @@ import type {
   OtpChannelOptions,
   OtpPurposeConfig
 } from '../interfaces/notification-module-options.interface'
+import type { IPushDeviceStore } from '../interfaces/push-device-store.interface'
 
 import { snapshotOptions } from './snapshot-options'
 
@@ -108,6 +114,23 @@ describe('snapshotOptions', () => {
     expect(copy.push).not.toBe(push)
     expect(copy.push?.defaultTtlSeconds).toBe(60)
     expect('push' in snapshotOptions({} as BymaxNotificationModuleOptions)).toBe(false)
+  })
+
+  // The device section is a section like any other: what the host changes later is not read.
+  it('should snapshot the push devices section', () => {
+    const devices = {
+      store: {} as IPushDeviceStore,
+      idSecret: 's'.repeat(32),
+      maxDevicesPerUser: 5
+    }
+    const options: BymaxNotificationModuleOptions = {
+      push: { provider: {} as IPushProvider, devices }
+    }
+
+    const copy = snapshotOptions(options)
+    devices.maxDevicesPerUser = 99
+
+    expect(copy.push?.devices?.maxDevicesPerUser).toBe(5)
   })
 
   // Providers, stores and repositories are the host's objects: they are not copied.

@@ -46,7 +46,7 @@ import type { DispatchInput } from '../services/notification.service'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
 import { describeError } from '../utils/describe-error'
 import { maskAddressTokens } from '../utils/mask-in-text'
-import { assertIdentifies, purposeProblem } from '../utils/tenant-scope'
+import { assertIdentifies, isWellFormed, purposeProblem } from '../utils/tenant-scope'
 
 /** Prefix quoted in guard failures raised by this interceptor. */
 const INTERCEPTOR_NAME = 'NotificationAuditInterceptor'
@@ -66,7 +66,8 @@ function claimOf(tenantId: string): { claimedTenantId?: string } {
   const plain =
     tenantId.length <= MAX_CLAIMED_TENANT_ID_LENGTH &&
     tenantId.trim() !== '' &&
-    !/\p{Cc}/u.test(tenantId)
+    !/\p{Cc}/u.test(tenantId) &&
+    isWellFormed(tenantId)
   return plain ? { claimedTenantId: tenantId } : {}
 }
 

@@ -37,7 +37,10 @@ import type {
   InboxAnnouncement,
   InboxOptions,
   InboxMarkResult,
-  InboxPublishResult
+  InboxPublishResult,
+  IPushDeviceStore,
+  PushDeviceService,
+  PushDevicesOptions
 } from '@bymax-one/nest-notification'
 import {
   BymaxNotificationModule,
@@ -46,7 +49,9 @@ import {
   safeCompare,
   toRetryAfterHeader,
   InMemoryInboxStore,
-  RedisInboxStore
+  RedisInboxStore,
+  InMemoryPushDeviceStore,
+  RedisPushDeviceStore
 } from '@bymax-one/nest-notification'
 import type {
   NotificationErrorCode,
@@ -55,7 +60,7 @@ import type {
   PushTokenResult
 } from '@bymax-one/nest-notification/shared'
 import { INBOX_EVENT_NAMES, NOTIFICATION_ERROR_CODES } from '@bymax-one/nest-notification/shared'
-import type { InboxItemView } from '@bymax-one/nest-notification/shared'
+import type { InboxItemView, PushDeviceView } from '@bymax-one/nest-notification/shared'
 import type { UseOtpInputState, UseOtpCountdownState } from '@bymax-one/nest-notification/react'
 import type { IHealthIndicator } from '@bymax-one/nest-core/health'
 import type { INotificationObserver } from '@bymax-one/nest-notification'
@@ -380,3 +385,22 @@ type _InboxAnnounce = Expect<
   Equal<Parameters<IInboxAnnouncer['announce']>, [event: InboxAnnouncement]>
 >
 const _inboxCreatedEvent: 'notification.created' = INBOX_EVENT_NAMES.created
+
+// ---------------------------------------------------------------------------
+// Push device registry
+// ---------------------------------------------------------------------------
+
+// Both bundled stores are the port a consumer implements.
+type _MemoryDevices = Expect<InMemoryPushDeviceStore extends IPushDeviceStore ? true : false>
+type _RedisDevices = Expect<RedisPushDeviceStore extends IPushDeviceStore ? true : false>
+
+// A listed device is the shared view, which carries no token and names neither tenant nor user.
+type _DeviceList = Expect<
+  Equal<Awaited<ReturnType<PushDeviceService['listForUser']>>, PushDeviceView[]>
+>
+type _DeviceView = Expect<
+  Equal<keyof PushDeviceView, 'deviceId' | 'platform' | 'label' | 'registeredAt' | 'lastSeenAt'>
+>
+type _DeviceOptionKeys = Expect<
+  Equal<keyof PushDevicesOptions, 'store' | 'maxDevicesPerUser' | 'idSecret'>
+>

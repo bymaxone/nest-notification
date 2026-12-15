@@ -31,6 +31,7 @@ import {
   BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
   BYMAX_NOTIFICATION_INBOX_STORE,
   BYMAX_NOTIFICATION_PREFERENCE_STORE,
+  BYMAX_NOTIFICATION_PUSH_DEVICE_STORE,
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER
 } from './bymax-notification.constants'
@@ -52,11 +53,13 @@ import type {
 import type { INotificationObserver } from './interfaces/notification-observer.interface'
 import type { INotificationPreferenceStore } from './interfaces/notification-preference-store.interface'
 import type { IOtpStorage } from './interfaces/otp-storage.interface'
+import type { IPushDeviceStore } from './interfaces/push-device-store.interface'
 import type { IPushProvider } from './interfaces/push-provider.interface'
 import { NotificationPreferencesService } from './preferences/notification-preferences.service'
 import { DefaultTemplateRenderer } from './providers/default-template-renderer'
 import { EscapingLogRepository } from './providers/escaping-log-repository'
 import { NoOpNotificationLogRepository } from './providers/no-op-notification-log.repository'
+import { PushDeviceService } from './push/push-device.service'
 import { EmailService } from './services/email.service'
 import { NotificationService } from './services/notification.service'
 import { OtpService } from './services/otp.service'
@@ -197,9 +200,11 @@ export class BymaxNotificationModule {
         BYMAX_NOTIFICATION_PREFERENCE_STORE,
         BYMAX_NOTIFICATION_INBOX_STORE,
         BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
+        BYMAX_NOTIFICATION_PUSH_DEVICE_STORE,
         EmailService,
         OtpService,
         PushService,
+        PushDeviceService,
         NotificationPreferencesService,
         InboxService,
         NotificationService
@@ -258,6 +263,7 @@ export class BymaxNotificationModule {
         ]
       },
       pushServiceProvider(),
+      PushDeviceService,
       NotificationPreferencesService,
       InboxService,
       NotificationService
@@ -269,7 +275,8 @@ export class BymaxNotificationModule {
     return [
       BymaxNotificationModule.asyncPreferenceStoreProvider(),
       asyncInboxStoreProvider(),
-      asyncInboxAnnouncerProvider()
+      asyncInboxAnnouncerProvider(),
+      asyncPushDeviceStoreProvider()
     ]
   }
 
@@ -368,6 +375,11 @@ export class BymaxNotificationModule {
         resolveAsProvider(BYMAX_NOTIFICATION_PREFERENCE_STORE, options.preferences.store)
       )
     }
+    if (resolved.push?.devices && options.push?.devices) {
+      providers.push(
+        resolveAsProvider(BYMAX_NOTIFICATION_PUSH_DEVICE_STORE, options.push.devices.store)
+      )
+    }
     if (resolved.inbox && options.inbox) {
       providers.push(resolveAsProvider(BYMAX_NOTIFICATION_INBOX_STORE, options.inbox.store))
     }
@@ -395,7 +407,12 @@ export class BymaxNotificationModule {
     if (resolved.push) {
       services.push(PushService)
     }
-    services.push(NotificationPreferencesService, InboxService, NotificationService)
+    services.push(
+      PushDeviceService,
+      NotificationPreferencesService,
+      InboxService,
+      NotificationService
+    )
     return services
   }
 }
@@ -424,6 +441,16 @@ function asyncInboxAnnouncerProvider(): FactoryProvider {
     provide: BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
     useFactory: (raw: BymaxNotificationModuleOptions): IInboxAnnouncer | null =>
       raw.inbox?.announcer ? instantiate(raw.inbox.announcer) : null,
+    inject: [RAW_NOTIFICATION_OPTIONS]
+  }
+}
+
+/** The device store of the async path: `null` without `push.devices`. */
+function asyncPushDeviceStoreProvider(): FactoryProvider {
+  return {
+    provide: BYMAX_NOTIFICATION_PUSH_DEVICE_STORE,
+    useFactory: (raw: BymaxNotificationModuleOptions): IPushDeviceStore | null =>
+      raw.push?.devices ? instantiate(raw.push.devices.store) : null,
     inject: [RAW_NOTIFICATION_OPTIONS]
   }
 }

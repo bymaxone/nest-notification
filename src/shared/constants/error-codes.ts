@@ -45,7 +45,7 @@ export const NOTIFICATION_ERROR_CODES = {
   /**
    * A `tenantId`, `recipient` or `purpose` that cannot scope an OTP reached a
    * scoping boundary: empty, whitespace-only, not a string at all, carrying a
-   * control character, or, for a purpose, longer than 64 characters or made of
+   * control character, not well-formed UTF-16, or, for a purpose, longer than 64 characters or made of
    * anything but `A-Z a-z 0-9 : _ -`. Distinct from
    * {@link EMAIL_INVALID_RECIPIENT}, which is about a malformed address rather
    * than a value that cannot scope anything.
@@ -63,7 +63,9 @@ export const NOTIFICATION_ERROR_CODES = {
   INBOX_STORE_UNAVAILABLE: 'notification.inbox_store_unavailable',
   LIMIT_EXCEEDED: 'notification.limit_exceeded',
   INBOX_INVALID_ITEM: 'notification.inbox_invalid_item',
-  INBOX_AUDIT_FAILED: 'notification.inbox_audit_failed'
+  INBOX_AUDIT_FAILED: 'notification.inbox_audit_failed',
+  PUSH_DEVICES_NOT_CONFIGURED: 'notification.push_devices_not_configured',
+  PUSH_DEVICE_STORE_UNAVAILABLE: 'notification.push_device_store_unavailable'
 } as const
 
 /**

@@ -3,7 +3,7 @@
  * @layer domain
  *
  * A provider sends one notification to many device tokens and answers per token, with a closed
- * {@link PushFailureReason} the host can act on. The library stores no tokens: the host does, and
+ * {@link PushFailureReason} the host can act on. A provider stores no tokens: the host does, and
  * deletes the ones a result reports as `token_unregistered`.
  */
 

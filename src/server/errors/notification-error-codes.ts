@@ -224,6 +224,16 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.INTERNAL_SERVER_ERROR,
     message: 'The inbox write was not audited'
   },
+  PUSH_DEVICES_NOT_CONFIGURED: {
+    code: NOTIFICATION_ERROR_CODES.PUSH_DEVICES_NOT_CONFIGURED,
+    status: HttpStatus.CONFLICT,
+    message: 'The push device registry is not configured'
+  },
+  PUSH_DEVICE_STORE_UNAVAILABLE: {
+    code: NOTIFICATION_ERROR_CODES.PUSH_DEVICE_STORE_UNAVAILABLE,
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'Push device store unavailable'
+  },
   INVALID_QUERY: {
     code: NOTIFICATION_ERROR_CODES.INVALID_QUERY,
     status: HttpStatus.BAD_REQUEST,

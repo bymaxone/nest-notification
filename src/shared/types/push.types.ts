@@ -59,3 +59,18 @@ export interface PushReceiptResult {
   /** Whether sending again is safe, when `status` is `error`. */
   retryable?: boolean
 }
+
+/** The platforms a registered device can run. */
+export type PushPlatform = 'ios' | 'android' | 'web'
+
+/** A registered device as a client may see it. It never carries the push token. */
+export interface PushDeviceView {
+  /** Names the device without revealing its token; stable for one tenant, token and `idSecret`. */
+  deviceId: string
+  platform: PushPlatform
+  label?: string
+  /** When the current owner registered the token, in epoch milliseconds. */
+  registeredAt: number
+  /** When the token was last registered again, in epoch milliseconds. */
+  lastSeenAt: number
+}

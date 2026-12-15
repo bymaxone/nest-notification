@@ -16,6 +16,7 @@ import type { InboxOptions } from './inbox.interface'
 import type { INotificationLogRepository } from './notification-log-repository.interface'
 import type { PreferencesOptions } from './notification-preferences.interface'
 import type { IOtpStorage } from './otp-storage.interface'
+import type { PushDevicesOptions } from './push-device.interface'
 import type { IPushProvider } from './push-provider.interface'
 import type { ISmsProvider } from './sms-provider.interface'
 
@@ -155,6 +156,8 @@ export interface SmsChannelOptions {
 export interface PushChannelOptions {
   provider: IPushProvider | Newable<IPushProvider>
   defaultTtlSeconds?: number
+  /** The device registry. Without it the host keeps the tokens itself. */
+  devices?: PushDevicesOptions
 }
 
 /** Audit-log configuration. Omitted when no audit sink is wired. */

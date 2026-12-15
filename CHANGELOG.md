@@ -35,12 +35,38 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `NOTIFICATION_INBOX_ANNOUNCE_FAILED`.
 - Error codes `notification.inbox_invalid_item` (400) and `notification.inbox_audit_failed` (500),
   and the audit verbs `inbox_published`, `inbox_read` and `inbox_all_read`.
+- **Push device registry, reads.** A `push.devices` option takes a store, `maxDevicesPerUser`
+  (default 10, at most 100) and an `idSecret` of at least 32 bytes; `PushDeviceService` answers
+  `listForUser()`, `count()`, `countPlatform()` and `describeConfig()`. It never answers a push
+  token: a device is named by a `deviceId` derived from it and the tenant. Without the option the service is
+  registered and every call but `describeConfig()` throws `notification.push_devices_not_configured`.
+- `IPushDeviceStore` with `InMemoryPushDeviceStore` and `RedisPushDeviceStore`, the
+  `BYMAX_NOTIFICATION_PUSH_DEVICE_STORE` token, the `PushDeviceView` and `PushPlatform` types
+  (also from `./shared`), `pushDeviceStoreContract` in `./testing`, and the reference schema
+  `docs/schemas/push-device.prisma`.
+- Error codes `notification.push_devices_not_configured` (409) and
+  `notification.push_device_store_unavailable` (503). The error a device store threw is not attached
+  to it as `cause`, because its text can quote a push token: log it inside your store.
+
+### Changed
+
+- Where the library checks a `tenantId`, `userId` or `recipient`, one that is not well-formed
+  UTF-16 (it holds an unpaired surrogate) is refused with `notification.invalid_scope_identifier`.
+  It was accepted before. U+FFFD and surrogate pairs are accepted as before. The audit interceptor
+  also leaves such a `tenantId` out of `metadata.claimedTenantId`.
 
 #### Apply to a derived backend
 
 - Add the new codes to any exhaustive `switch` over `NotificationErrorCode`.
 - Add the new verbs to any exhaustive `switch` over `NotificationLogVerb`, and to a database enum
   or check constraint of the audit table.
+
+### Security
+
+- `pushDeviceStoreContract` checks that `remove` refuses a user who holds no device. Run it against
+  a device store of your own: `remove` takes a token only from its holder.
+- Identifiers that are not well-formed UTF-16 are refused before a storage key is derived from
+  them, so two different identifiers no longer share a key.
 
 ## [1.7.0] - 2026-12-14
 

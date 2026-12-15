@@ -24,6 +24,7 @@ import type {
   PushChannelOptions
 } from '../interfaces/notification-module-options.interface'
 import { readPreferencesOptions } from '../preferences/preference-catalogue'
+import { readPushDevicesOptions } from '../push/push-device-options'
 import {
   isPlainOrClassInstance,
   namesOf,
@@ -81,7 +82,8 @@ export const EMAIL_KEYS = [
 /** Every key of the `push` section. */
 export const PUSH_KEYS = [
   'provider',
-  'defaultTtlSeconds'
+  'defaultTtlSeconds',
+  'devices'
 ] as const satisfies readonly (keyof PushChannelOptions)[]
 
 /** Every key of the `otp` section. */
@@ -178,7 +180,11 @@ export function snapshotOptions(
     read.email = email
   }
   if (read.push !== undefined) {
-    read.push = readOptionKeys(read.push, PUSH_KEYS)
+    const push = readOptionKeys(read.push, PUSH_KEYS)
+    if (push.devices !== undefined) {
+      push.devices = readPushDevicesOptions(push.devices)
+    }
+    read.push = push
   }
   if (read.audit !== undefined) {
     read.audit = readOptionKeys(read.audit, AUDIT_KEYS, AUDIT_WEAKER_WHEN_UNSET)
