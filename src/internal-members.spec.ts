@@ -11,6 +11,9 @@ import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+/** A reader that has not answered by now is hung; the kill turns that into a failing test. */
+const CHILD_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const
+
 const MODULE = pathToFileURL(resolve(__dirname, '..', 'scripts', 'internal-members.mjs')).href
 
 interface Reading {
@@ -36,8 +39,11 @@ function readTimed(snippets: readonly string[]): TimedReading[] {
   const run = spawnSync('node', ['--input-type=module', '-e', script], {
     encoding: 'utf8',
     input: JSON.stringify(snippets),
-    maxBuffer: 64 * 1024 * 1024
+    maxBuffer: 64 * 1024 * 1024,
+    ...CHILD_LIMITS
   })
+  // A child that outlives the timeout has no status; name that, not an empty stderr.
+  if (run.error) throw run.error
   if (run.status !== 0) throw new Error(run.stderr)
   return JSON.parse(run.stdout) as TimedReading[]
 }
@@ -110,6 +116,16 @@ describe('readInternalMembers', () => {
 
     expect(reading?.tags).toBe(1)
     expect(reading?.members.length).toBeLessThan(1)
+  })
+
+  it('should kill a reader that does not answer within the limits', () => {
+    const hung = spawnSync('node', ['-e', 'setInterval(() => {}, 1000)'], {
+      ...CHILD_LIMITS,
+      timeout: 300
+    })
+
+    expect(hung.error).toMatchObject({ code: 'ETIMEDOUT' })
+    expect(hung.signal).toBe('SIGKILL')
   })
 
   it('should read every tag in a file in order', () => {

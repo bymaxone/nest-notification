@@ -107,7 +107,9 @@ function loadTypeScript(root) {
 function candidateFiles(root, src, only) {
   const listing = execFileSync('git', ['ls-files', '-z', '--', src], {
     cwd: root,
-    encoding: 'utf8'
+    encoding: 'utf8',
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
   })
   return listing
     .split('\0')

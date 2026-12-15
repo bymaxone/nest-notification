@@ -46,7 +46,12 @@ const roots: string[] = []
 function repo(files: Record<string, string>, required: readonly string[]): string {
   const root = mkdtempSync(join(tmpdir(), 'mutate-const-spec-'))
   roots.push(root)
-  spawnSync('git', ['init', '-q'], { cwd: root, env: GIT_FREE_ENV })
+  spawnSync('git', ['init', '-q'], {
+    cwd: root,
+    env: GIT_FREE_ENV,
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
+  })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
@@ -68,7 +73,9 @@ function repo(files: Record<string, string>, required: readonly string[]): strin
   symlinkSync(REPOSITORY_MODULES, join(root, 'node_modules'))
   spawnSync('git', ['add', 'package.json', 'checker.mjs', ...Object.keys(files)], {
     cwd: root,
-    env: GIT_FREE_ENV
+    env: GIT_FREE_ENV,
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
   })
   return root
 }
@@ -80,7 +87,9 @@ function run(
 ): Result {
   const result = spawnSync('node', [SCRIPT, '--root', root, ...args], {
     encoding: 'utf8',
-    env: GIT_FREE_ENV
+    env: GIT_FREE_ENV,
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
   })
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
@@ -109,7 +118,12 @@ describe('mutate-const-tables', () => {
   // The verdicts (crash, load failure, timeout, rerun) are pinned by the script's `node --test`
   // file, which no other command of this repository runs.
   it('should pass its own verdict cases', () => {
-    const result = spawnSync('node', ['--test', SELF_TEST], { encoding: 'utf8', env: GIT_FREE_ENV })
+    const result = spawnSync('node', ['--test', SELF_TEST], {
+      encoding: 'utf8',
+      env: GIT_FREE_ENV,
+      timeout: 120_000,
+      killSignal: 'SIGKILL'
+    })
 
     expect(result.stdout).toContain('fail 0')
     expect(result.status).toBe(0)
@@ -403,7 +417,9 @@ describe('mutate-const-tables started through a symlinked path', () => {
       [link, '--root', root, '--', 'node', 'checker.mjs', '{file}'],
       {
         encoding: 'utf8',
-        env: GIT_FREE_ENV
+        env: GIT_FREE_ENV,
+        timeout: 120_000,
+        killSignal: 'SIGKILL'
       }
     )
 

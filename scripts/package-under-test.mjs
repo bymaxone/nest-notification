@@ -36,7 +36,11 @@ export function openPackage(root) {
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => process.exit(1))
   }
-  const unpacked = spawnSync('tar', ['-xzf', tarball, '-C', dir], { encoding: 'utf8' })
+  const unpacked = spawnSync('tar', ['-xzf', tarball, '-C', dir], {
+    encoding: 'utf8',
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
+  })
   if (unpacked.status !== 0) {
     console.error(`Cannot unpack ${tarball}: ${unpacked.stderr || unpacked.error?.message}`)
     process.exit(2)
@@ -50,7 +54,11 @@ export function openPackage(root) {
  *   `undefined` when it cannot be listed.
  */
 export function listTarball(tarball) {
-  const listed = spawnSync('tar', ['-tzf', tarball], { encoding: 'utf8' })
+  const listed = spawnSync('tar', ['-tzf', tarball], {
+    encoding: 'utf8',
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
+  })
   if (listed.status !== 0) {
     return undefined
   }

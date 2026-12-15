@@ -193,7 +193,12 @@ try {
       contentLines.includes(f) ? pass(`tarball holds ${f}`) : fail(`Tarball is missing ${f}`)
     }
   } else {
-    const packOut = execSync('npm pack --dry-run 2>&1', { cwd: ROOT, encoding: 'utf8' })
+    const packOut = execSync('npm pack --dry-run 2>&1', {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 600_000,
+      killSignal: 'SIGKILL'
+    })
     const SIZE_RE = /\s+[\d.]+\s*(?:[Mm][Bb]|[Kk][Bb]?|[Bb])\s+\S+/
     const SIZE_STRIP_RE = /.*npm notice\s+[\d.]+\s*(?:[Mm][Bb]|[Kk][Bb]?|[Bb])\s+/
     contentLines = packOut

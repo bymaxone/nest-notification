@@ -228,12 +228,11 @@ function measure(path, text) {
 function sourcesOf(root, ref) {
   const listing =
     ref === undefined
-      ? execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+      ? execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' })
       : execFileSync('git', ['ls-tree', '-r', '-z', '--name-only', ref], {
           cwd: root,
           encoding: 'utf8',
-          maxBuffer: 1 << 28
-        })
+          maxBuffer: 1 << 28, timeout: 120_000, killSignal: 'SIGKILL' })
   return listing
     .split('\0')
     .filter((p) => SCOPE.test(p) && SOURCE_EXTENSION.test(p) && !GENERATED.test(p))
@@ -245,8 +244,7 @@ function sourcesOf(root, ref) {
           : execFileSync('git', ['show', `${ref}:./${path}`], {
               cwd: root,
               encoding: 'utf8',
-              maxBuffer: 1 << 28
-            })
+              maxBuffer: 1 << 28, timeout: 120_000, killSignal: 'SIGKILL' })
     }))
 }
 
@@ -302,20 +300,19 @@ function baselineAt(root, ref, path) {
   try {
     execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
       cwd: root,
-      stdio: 'ignore'
-    })
+      stdio: 'ignore', timeout: 120_000, killSignal: 'SIGKILL' })
   } catch {
     throw new Error(`${ref}: not a revision in this repository`)
   }
   // `./` reads the path from `root`; without it git reads it from the top of the repository.
   const spec = `${ref}:./${relative(root, path).split('\\').join('/')}`
   try {
-    execFileSync('git', ['cat-file', '-e', spec], { cwd: root, stdio: 'ignore' })
+    execFileSync('git', ['cat-file', '-e', spec], { cwd: root, stdio: 'ignore', timeout: 120_000, killSignal: 'SIGKILL' })
   } catch {
     return new Map()
   }
   const table = parseBaseline(
-    execFileSync('git', ['show', spec], { cwd: root, encoding: 'utf8' }),
+    execFileSync('git', ['show', spec], { cwd: root, encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' }),
     spec
   )
   if ([...table.keys()].every(isKey)) return table

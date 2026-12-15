@@ -48,7 +48,12 @@ function layout(version: string, declarations: string, changelog?: string): stri
 function checkPair(before: string, after: string): Result {
   const previous = layout('1.4.4', before)
   const current = layout('1.4.5', after)
-  const run = spawnSync('node', [SCRIPT, '--against', previous], { cwd: current, encoding: 'utf8' })
+  const run = spawnSync('node', [SCRIPT, '--against', previous], {
+    cwd: current,
+    encoding: 'utf8',
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
+  })
   return { status: run.status, output: `${run.stdout}${run.stderr}` }
 }
 
@@ -56,7 +61,12 @@ function checkPair(before: string, after: string): Result {
 function check(declarations: string, next = '1.4.5', changelog?: string): Result {
   const previous = layout('1.4.4', BASE)
   const current = layout(next, declarations, changelog)
-  const run = spawnSync('node', [SCRIPT, '--against', previous], { cwd: current, encoding: 'utf8' })
+  const run = spawnSync('node', [SCRIPT, '--against', previous], {
+    cwd: current,
+    encoding: 'utf8',
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
+  })
   return { status: run.status, output: `${run.stdout}${run.stderr}` }
 }
 
@@ -271,7 +281,9 @@ describe('check-api-surface', () => {
       const current = layout('1.4.5', `${after.join('\n')}\n${BASE}`)
       const run = spawnSync('node', [SCRIPT, '--against', previous], {
         cwd: current,
-        encoding: 'utf8'
+        encoding: 'utf8',
+        timeout: 120_000,
+        killSignal: 'SIGKILL'
       })
       expect(run.status).toBe(1)
     }
@@ -417,7 +429,9 @@ describe('check-api-surface', () => {
     rmSync(join(current, 'dist', 'index.d.cts'))
     const run = spawnSync('node', [SCRIPT, '--against', previous], {
       cwd: current,
-      encoding: 'utf8'
+      encoding: 'utf8',
+      timeout: 120_000,
+      killSignal: 'SIGKILL'
     })
     expect(run.status).toBe(1)
     expect(run.stdout).toContain('index.d.cts')
@@ -438,7 +452,7 @@ describe('check-api-surface', () => {
 console.log(previousVersion(['1.4.3','1.4.4','1.4.5-rc.1','1.4.5','1.5.0','1.4.10'], '1.4.5'))
 console.log(String(previousVersion(['1.0.0'], '1.0.0')))`
       ],
-      { encoding: 'utf8' }
+      { encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' }
     )
     expect(run.stdout.trim().split('\n')).toEqual(['1.4.4', 'undefined'])
   })
@@ -454,7 +468,9 @@ describe('check-api-surface started through a symlinked path', () => {
 
     const run = spawnSync('node', [link, '--against', previous], {
       cwd: current,
-      encoding: 'utf8'
+      encoding: 'utf8',
+      timeout: 120_000,
+      killSignal: 'SIGKILL'
     })
 
     expect(run.stdout).toContain('no difference')

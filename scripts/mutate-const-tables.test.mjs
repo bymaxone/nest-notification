@@ -215,8 +215,18 @@ function repositoryWithTable() {
   )
   mkdirSync(join(root, 'src'))
   writeFileSync(join(root, 'src', 't.ts'), "export const T = ['a'] as const\n")
-  execFileSync('git', ['init', '--quiet'], { cwd: root, env: GIT_FREE_ENV })
-  execFileSync('git', ['add', 'src'], { cwd: root, env: GIT_FREE_ENV })
+  execFileSync('git', ['init', '--quiet'], {
+    cwd: root,
+    env: GIT_FREE_ENV,
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
+  })
+  execFileSync('git', ['add', 'src'], {
+    cwd: root,
+    env: GIT_FREE_ENV,
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
+  })
   return root
 }
 
@@ -238,7 +248,7 @@ test('the run is refused when the command fails in band on the unmutated file', 
     const run = spawnSync(
       process.execPath,
       [path, '--root', root, '--', process.execPath, '-e', script, '--'],
-      { encoding: 'utf8', env: GIT_FREE_ENV }
+      { encoding: 'utf8', env: GIT_FREE_ENV, timeout: 120_000, killSignal: 'SIGKILL' }
     )
     assert.equal(run.status, 2, run.stdout + run.stderr)
     assert.match(run.stderr, /--runInBand.*unmutated file src\/t\.ts/)
@@ -261,14 +271,19 @@ test('a file edited before its turn is left as edited, and the run is refused', 
   const root = repositoryWithTable()
   try {
     writeFileSync(join(root, 'src', 'u.ts'), "export const U = ['b'] as const\n")
-    execFileSync('git', ['add', 'src'], { cwd: root, env: GIT_FREE_ENV })
+    execFileSync('git', ['add', 'src'], {
+      cwd: root,
+      env: GIT_FREE_ENV,
+      timeout: 120_000,
+      killSignal: 'SIGKILL'
+    })
     const path = process.env.CONST_TABLES_SCRIPT
       ? resolve(process.env.CONST_TABLES_SCRIPT)
       : fileURLToPath(new URL('./mutate-const-tables.mjs', import.meta.url))
     const run = spawnSync(
       process.execPath,
       [path, '--root', root, '--', process.execPath, '-e', script, '--'],
-      { encoding: 'utf8', env: GIT_FREE_ENV }
+      { encoding: 'utf8', env: GIT_FREE_ENV, timeout: 120_000, killSignal: 'SIGKILL' }
     )
     assert.equal(
       readFileSync(join(root, 'src', 'u.ts'), 'utf8'),

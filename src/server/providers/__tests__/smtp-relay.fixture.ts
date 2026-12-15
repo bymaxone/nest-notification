@@ -70,7 +70,7 @@ export function makeCertificate(): TestCertificate {
         '-out',
         join(directory, 'cert.pem')
       ],
-      { stdio: 'ignore' }
+      { stdio: 'ignore', timeout: 120_000, killSignal: 'SIGKILL' }
     )
     return {
       cert: readFileSync(join(directory, 'cert.pem'), 'utf8'),

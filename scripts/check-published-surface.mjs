@@ -507,7 +507,12 @@ function checkChangelog() {
   }
   let released
   try {
-    released = execFileSync('git', ['tag', '--list', 'v*.*.*'], { cwd: ROOT, encoding: 'utf8' })
+    released = execFileSync('git', ['tag', '--list', 'v*.*.*'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 120_000,
+      killSignal: 'SIGKILL'
+    })
       .split('\n')
       .map((t) => t.trim().replace(/^v/, ''))
       .filter((t) => /^\d+\.\d+\.\d+$/.test(t))
@@ -524,7 +529,9 @@ function checkChangelog() {
     shallow =
       execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
         cwd: ROOT,
-        encoding: 'utf8'
+        encoding: 'utf8',
+        timeout: 120_000,
+        killSignal: 'SIGKILL'
       }).trim() === 'true'
   } catch {
     // Not a git repository at all; the tag list below is simply empty.
