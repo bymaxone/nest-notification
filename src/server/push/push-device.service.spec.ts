@@ -155,6 +155,8 @@ describe('PushDeviceService', () => {
     await expect(service.listForUser(scope)).rejects.toMatchObject(refused)
     await expect(service.count({ tenantId: 't' })).rejects.toMatchObject(refused)
     await expect(service.countPlatform()).rejects.toMatchObject(refused)
+    // Not being configured is said before the input is read.
+    await expect(service.count({ tenantId: '' })).rejects.toMatchObject(refused)
   })
 
   // The async path builds the store from the same option.
@@ -255,6 +257,24 @@ describe('PushDeviceService', () => {
     for (const spy of logged) {
       expect(spy).not.toHaveBeenCalled()
       spy.mockRestore()
+    }
+  })
+
+  // The store is host code: a realm it changed is refused, not reported as the store being down.
+  it('should refuse to answer after a store that changed the realm', async () => {
+    const store = answering([])
+    store.countByTenant = async () => {
+      Object.defineProperty(Object.prototype, 'planted', { configurable: true, value: 1 })
+      return 0
+    }
+    const service = await boot(withDevices(store))
+
+    try {
+      await expect(service.count({ tenantId: 't' })).rejects.toMatchObject({
+        response: { error: { code: 'notification.invalid_scope_identifier' } }
+      })
+    } finally {
+      delete (Object.prototype as { planted?: number }).planted
     }
   })
 

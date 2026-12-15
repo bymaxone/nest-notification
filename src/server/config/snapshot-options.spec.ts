@@ -110,6 +110,17 @@ describe('snapshotOptions', () => {
     expect('push' in snapshotOptions({} as BymaxNotificationModuleOptions)).toBe(false)
   })
 
+  // The device section is a section like any other: what the host changes later is not read.
+  it('should snapshot the push devices section', () => {
+    const devices = { maxDevicesPerUser: 5 }
+    const options = { push: { provider, devices } } as unknown as BymaxNotificationModuleOptions
+
+    const copy = snapshotOptions(options)
+    devices.maxDevicesPerUser = 99
+
+    expect(copy.push?.devices?.maxDevicesPerUser).toBe(5)
+  })
+
   // Providers, stores and repositories are the host's objects: they are not copied.
   it('should keep the host objects by reference', () => {
     const repository = { create: jest.fn() }

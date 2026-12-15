@@ -135,17 +135,19 @@ const CASES: readonly Case[] = [
   [
     'removes the oldest seen device of a user past the bound',
     async (store, scope): Promise<void> => {
-      await store.upsert(device(scope, 'b', 2), 3)
-      await store.upsert(device(scope, 'a', 1), 3)
+      await store.upsert(device(scope, 'a', 2), 3)
+      await store.upsert(device(scope, 'b', 1), 3)
       await store.upsert(device(scope, 'c', 3), 3)
       await store.upsert(device(scope, 'other', 0, { userId: scope.otherUserId }), 3)
       await store.upsert(device(scope, 'a', 4), 3)
+      const refreshed = await tokensOf(store, scope.tenantId, scope.userId)
+      check(refreshed === 'a,b,c', 'a refresh at the bound evicts nothing')
       await store.upsert(device(scope, 'd', 5), 3)
       check((await tokensOf(store, scope.tenantId, scope.userId)) === 'a,c,d', 'b was oldest')
       check((await store.countByTenant(scope.tenantId)) === 4, 'an evicted device is gone')
       await store.upsert(device(scope, 'e', 6), 1)
       check((await tokensOf(store, scope.tenantId, scope.userId)) === 'e', 'a lower bound holds')
-      check((await store.countByUser(scope.tenantId, scope.otherUserId)) === 1, 'only its user')
+      check((await tokensOf(store, scope.tenantId, scope.otherUserId)) === 'other', 'only its user')
     }
   ],
   [
@@ -153,6 +155,8 @@ const CASES: readonly Case[] = [
     async (store, scope): Promise<void> => {
       await store.upsert(device(scope, 'a', 5), 2)
       await store.upsert(device(scope, 'b', 6), 2)
+      const full = await tokensOf(store, scope.tenantId, scope.userId)
+      check(full === 'a,b', 'a user holds up to the bound')
       await store.upsert(device(scope, 'c', 0), 2)
       check((await tokensOf(store, scope.tenantId, scope.userId)) === 'b,c', 'a was evicted')
     }
@@ -183,13 +187,16 @@ const CASES: readonly Case[] = [
   [
     'removes a token only for the user who holds it',
     async (store, scope): Promise<void> => {
+      await store.upsert(device(scope, 'b', 0, { userId: scope.otherUserId }), 10)
       await store.upsert(device(scope, 'a'), 10)
       check(!(await store.remove(scope.tenantId, scope.otherUserId, 'a')), 'not of another user')
       check(!(await store.remove(scope.otherTenantId, scope.userId, 'a')), 'not of another tenant')
       check((await store.countByUser(scope.tenantId, scope.userId)) === 1, 'it is still there')
       check(await store.remove(scope.tenantId, scope.userId, 'a'), 'its user removes it')
       check(!(await store.remove(scope.tenantId, scope.userId, 'a')), 'once')
-      check((await store.countByTenant(scope.tenantId)) === 0, 'and it is gone')
+      const theirs = await tokensOf(store, scope.tenantId, scope.otherUserId)
+      const left = await store.countByTenant(scope.tenantId)
+      check(theirs === 'b' && left === 1, 'and it is gone')
     }
   ],
   [
@@ -199,7 +206,9 @@ const CASES: readonly Case[] = [
       await store.upsert(device(scope, 'b', 1, { userId: scope.otherUserId }), 10)
       await store.upsert(device(scope, 'c', 2), 10)
       await store.upsert(device(scope, 'a', 3, { tenantId: scope.otherTenantId }), 10)
-      const removed = await store.removeMany(scope.tenantId, ['a', 'b', 'a', 'unknown'])
+      // The two ids are tokens nobody registered.
+      const asked = ['a', 'b', 'a', scope.userId, scope.otherUserId]
+      const removed = await store.removeMany(scope.tenantId, asked)
       check(removed === 2, 'it must count the tokens that were there')
       check((await tokensOf(store, scope.tenantId, scope.userId)) === 'c', 'the rest stays')
       check((await store.countByUser(scope.tenantId, scope.otherUserId)) === 0, 'for any user')
@@ -213,8 +222,11 @@ const CASES: readonly Case[] = [
       await store.upsert(device(scope, 'a'), 10)
       await store.upsert(device(scope, 'b', 1, { userId: scope.otherUserId }), 10)
       await store.upsert(device(scope, 'c', 2, { tenantId: scope.otherTenantId }), 10)
-      check((await store.countByUser(scope.tenantId, scope.userId)) === 1, 'of the user')
-      check((await store.countByTenant(scope.tenantId)) === 2, 'of the tenant')
+      const mine = await tokensOf(store, scope.tenantId, scope.userId)
+      const theirs = await tokensOf(store, scope.tenantId, scope.otherUserId)
+      const ofUser = await store.countByUser(scope.tenantId, scope.userId)
+      check(mine === 'a' && ofUser === 1, 'of the user')
+      check(theirs === 'b' && (await store.countByTenant(scope.tenantId)) === 2, 'of the tenant')
       check((await store.countAll()) >= 3, 'of every tenant')
       check((await store.countByTenant(newScope().tenantId)) === 0, 'an unknown tenant has none')
     }

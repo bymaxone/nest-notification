@@ -94,6 +94,30 @@ describe('RedisPushDeviceStore over the double', () => {
     await expect(store.countAll()).resolves.toBe(0)
   })
 
+  // A removal that reached only some keys would leave a device half stored.
+  it('should leave no key of a removed token behind', async () => {
+    const redis = new PushRedisDouble()
+    const store = onDouble(redis)
+    await store.upsert(device('a'), 10)
+    await store.upsert(device('b'), 10)
+
+    await store.remove('t', 'u', 'a')
+    await store.removeMany('t', ['b'])
+
+    for (const held of [...redis.hashes.values(), ...redis.sets.values()]) {
+      expect(held.size).toBe(0)
+    }
+  })
+
+  // No user id is blank, so a prune that knows no owner cannot name one by chance.
+  it('should expect no owner when it first removes a token it was only given', async () => {
+    const redis = new PushRedisDouble()
+
+    await onDouble(redis).removeMany('t', ['a'])
+
+    expect(redis.calls[0]?.args).toEqual(['a', ''])
+  })
+
   // The device is stored before the total is written, so losing the total does not fail the call.
   it('should succeed when the platform total cannot be written', async () => {
     const redis = new PushRedisDouble()

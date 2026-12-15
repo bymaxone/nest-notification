@@ -85,6 +85,13 @@ describe('resolveOptions', () => {
     })
   })
 
+  // An option left out is absent from the resolved section, not present as undefined.
+  it('should leave an unset push ttl out', () => {
+    const resolved = resolveOptions({ push: { provider: {} as never } })
+
+    expect(resolved.push).not.toHaveProperty('defaultTtlSeconds')
+  })
+
   // OTP defaults must match the documented values, with consumeOnVerify false.
   it('should apply OTP defaults', () => {
     const resolved = resolveOptions({ otp: { storage: otpStorage } })

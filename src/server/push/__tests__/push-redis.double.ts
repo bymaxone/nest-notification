@@ -30,7 +30,8 @@ export class PushRedisDouble implements RedisPushDeviceLike {
     if (script.includes('tonumber(ARGV[2]) == 0')) return this.setTotal(keys, args)
     if (script.includes("redis.call('ZREM', KEYS[4]")) return this.drop(keys, args)
     if (script.includes("'ZCARD'")) return this.set(keys[0] as string).size
-    return this.hash(keys[0] as string).size
+    if (script.includes("'HLEN'")) return this.hash(keys[0] as string).size
+    throw new Error('The double does not know this script')
   }
 
   hash(key: string): Hash {
