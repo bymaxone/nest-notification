@@ -269,16 +269,22 @@ describe('PushDeviceService.register audit', () => {
     expect(entries.map((entry) => entry.outcome)).toEqual(['requested', 'failed'])
   })
 
-  it('should write failed only when a lost failed entry also happens, and still throw the store failure', async () => {
+  it('should attempt the failed entry and still throw the store failure when it is lost', async () => {
     const store = new InMemoryPushDeviceStore()
     jest.spyOn(store, 'upsert').mockRejectedValue(new Error('down'))
+    const attempted: unknown[] = []
     const { service } = await boot({
       store,
-      sink: failingSink((entry) => entry.outcome === 'failed')
+      sink: failingSink((entry) => {
+        attempted.push(entry.outcome)
+        return entry.outcome === 'failed'
+      })
     })
     expect((await refusal(() => service.register(reg))).code).toBe(
       'notification.push_device_store_unavailable'
     )
+    expect(attempted).toEqual(['requested', 'failed'])
+    expect(entries.map((entry) => entry.outcome)).toEqual(['requested'])
   })
 
   it('should run unaudited, and succeed, with no audit sink configured', async () => {
