@@ -43,8 +43,8 @@ afterEach(() => {
 })
 
 describe('PushDeviceAudit.requested', () => {
-  it('should throw an error that is not the library audit failure as it is, even with that code', async () => {
-    const foreign = Object.assign(new Error('not ours'), { code: 'notification.audit_failed' })
+  it('should throw an error that is not the library audit failure as it is, even with the code of one', async () => {
+    const foreign = Object.assign(new Error('not ours'), { code: 'notification.audit_log_failed' })
     const { trail } = await trailOn(async () => {
       throw foreign
     })

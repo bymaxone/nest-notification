@@ -344,6 +344,28 @@ describe('the words of a refusal', () => {
       'must be a string',
       ''
     ],
+    [
+      'a tenant that is blank',
+      register({ tenantId: '' }),
+      'tenantId',
+      'empty or whitespace-only',
+      'S'
+    ],
+    ['a user that is blank', register({ userId: '' }), 'userId', 'empty or whitespace-only', 'S'],
+    [
+      'a tenant that is blank when unregistering',
+      unregister({ tenantId: '' }),
+      'tenantId',
+      'empty or whitespace-only',
+      'S'
+    ],
+    [
+      'a user that is blank when unregistering',
+      unregister({ userId: '' }),
+      'userId',
+      'empty or whitespace-only',
+      'S'
+    ],
     ['an input that is not an object', () => registrationOf(4), 'input', 'expected an object', 'S'],
     [
       'an input that is not an object when unregistering',

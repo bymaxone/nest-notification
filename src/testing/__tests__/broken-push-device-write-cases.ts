@@ -80,6 +80,19 @@ export const WRITE_CASES: Array<[string, () => IPushDeviceStore, string, string]
     'it wrote something'
   ],
   [
+    'refuses a valid write',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> => {
+        if (device.token.length === 16) {
+          throw new Error('refused')
+        }
+        return inner.upsert(device, max)
+      }
+    })),
+    WRITE,
+    'a valid write was refused'
+  ],
+  [
     'drops a token of 256 characters',
     broken((inner) => ({
       upsert: async (device, max): Promise<PushDeviceUpsert> =>
