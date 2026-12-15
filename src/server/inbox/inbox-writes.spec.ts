@@ -469,27 +469,30 @@ describe('InboxService.markRead and markAllRead', () => {
   it.each([
     ['markRead', (service: InboxService) => service.markRead({ ...SCOPE, ids: ['a'] })],
     ['markAllRead', (service: InboxService) => service.markAllRead(SCOPE)]
-  ])('%s makes no entry when the store fails or answers no count', async (_title, call) => {
-    for (const answer of [down, async () => -1]) {
-      const service = serviceWith({
-        over: storeWith({ markRead: answer, markAllRead: answer })
-      })
-
-      await expect(refusal(call(service))).resolves.toEqual(
-        expect.objectContaining({
-          code: 'notification.inbox_store_unavailable',
-          details: { providerName: 'memory' }
+  ])(
+    '%s records the failure and announces nothing when the store fails or answers no count',
+    async (_title, call) => {
+      for (const answer of [down, async () => -1]) {
+        const service = serviceWith({
+          over: storeWith({ markRead: answer, markAllRead: answer })
         })
-      )
+
+        await expect(refusal(call(service))).resolves.toEqual(
+          expect.objectContaining({
+            code: 'notification.inbox_store_unavailable',
+            details: { providerName: 'memory' }
+          })
+        )
+      }
+      expect(entries.map((entry) => entry.outcome)).toEqual([
+        'requested',
+        'failed',
+        'requested',
+        'failed'
+      ])
+      expect(events).toEqual([])
     }
-    expect(entries.map((entry) => entry.outcome)).toEqual([
-      'requested',
-      'failed',
-      'requested',
-      'failed'
-    ])
-    expect(events).toEqual([])
-  })
+  )
 
   it('says the items were marked when the count cannot be read', async () => {
     const service = serviceWith({ over: storeWith({ countUnread: down }) })
