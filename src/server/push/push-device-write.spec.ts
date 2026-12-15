@@ -13,6 +13,7 @@ import { RedisPushDeviceStore } from './redis-push-device.store'
 import { MAX_REMOVE_MANY_TOKENS } from './push-device-write'
 
 const TOKEN = 'planted-token-0123456789abcdef'
+const PLANTED = 'PLANTED'
 const base: PushDevice = {
   tenantId: 't',
   userId: 'u',
@@ -48,12 +49,12 @@ const refusal = async (call: () => Promise<unknown>): Promise<NotificationExcept
 
 describe.each(stores)('%s write path', (_name, make) => {
   const cases: Array<[string, Partial<PushDevice>, number]> = [
-    ['a token over 256 characters', { token: 'a'.repeat(257) }, 3],
-    ['a token with a control character', { token: 'abcdefghijklmnop\u0007' }, 3],
+    ['a token over 256 characters', { token: `${PLANTED}${'a'.repeat(250)}` }, 3],
+    ['a token with a control character', { token: `${PLANTED}abcdefghi\u0007` }, 3],
     ['a non-finite registeredAt', { registeredAt: Number.NaN }, 3],
     ['a non-finite lastSeenAt', { lastSeenAt: Number.POSITIVE_INFINITY }, 3],
-    ['a label over 64 characters', { label: 'x'.repeat(65) }, 3],
-    ['an ill-formed label', { label: 'ab\ud800' }, 3],
+    ['a label over 64 characters', { label: `${PLANTED}${'x'.repeat(58)}` }, 3],
+    ['an ill-formed label', { label: `${PLANTED}\ud800` }, 3],
     ['a bound of 0', {}, 0],
     ['a fractional bound', {}, 1.5],
     ['a bound over the ceiling', {}, 101]
@@ -62,17 +63,19 @@ describe.each(stores)('%s write path', (_name, make) => {
   it.each(cases)('should refuse %s before it writes', async (_case, change, maxDevices) => {
     const error = await refusal(() => make().upsert({ ...base, ...change }, maxDevices))
     expect(error.code).toBe('notification.invalid_scope_identifier')
-    expect(inspect([error.message, error.getResponse()])).not.toContain(TOKEN)
+    const shown = inspect([error.message, error.getResponse()])
+    expect(shown).not.toContain(TOKEN)
+    expect(shown).not.toContain(PLANTED)
   })
 
   it('should refuse more than the batch cap of tokens for removeMany', async () => {
     const tokens = Array.from(
       { length: MAX_REMOVE_MANY_TOKENS + 1 },
-      (_, i) => `token-${String(i)}`
+      (_, i) => `${PLANTED}-${String(i)}`
     )
-    expect((await refusal(() => make().removeMany('t', tokens))).code).toBe(
-      'notification.invalid_scope_identifier'
-    )
+    const error = await refusal(() => make().removeMany('t', tokens))
+    expect(error.code).toBe('notification.invalid_scope_identifier')
+    expect(inspect([error.message, error.getResponse()])).not.toContain(PLANTED)
   })
 })
 

@@ -27,15 +27,49 @@ const refusal = (call: () => unknown): NotificationException => {
   throw new Error('expected a refusal')
 }
 
+/** An object whose fields are getters that count how often each one is read. */
+const withReads = (reads: Record<string, number>, fields: Record<string, unknown>): object =>
+  Object.defineProperties(
+    {},
+    Object.fromEntries(
+      Object.entries(fields).map(([key, value]) => [
+        key,
+        {
+          enumerable: true,
+          get: (): unknown => {
+            reads[key] = (reads[key] ?? 0) + 1
+            return value
+          }
+        }
+      ])
+    )
+  )
+
+/** What a refusal shows a caller: its message and its response, as text. */
+const shown = (error: NotificationException): string =>
+  `${error.message} ${JSON.stringify(error.getResponse())}`
+
+const PLANTED = 'PLANTED'
+const objectOf = (text: string): object => ({ toString: () => text })
+
 describe('registrationOf', () => {
-  it('should read the fields once and trim the label', () => {
-    expect(registrationOf({ ...valid, label: '  Phone  ' })).toEqual({
+  it('should read each field exactly once and trim the label', () => {
+    const reads: Record<string, number> = {}
+    const input = withReads(reads, {
+      tenantId: 't',
+      userId: 'u',
+      token: TOKEN,
+      platform: 'ios',
+      label: '  Phone  '
+    })
+    expect(registrationOf(input)).toEqual({
       tenantId: 't',
       userId: 'u',
       token: TOKEN,
       platform: 'ios',
       label: 'Phone'
     })
+    expect(reads).toEqual({ tenantId: 1, userId: 1, token: 1, platform: 1, label: 1 })
   })
 
   it('should leave the label out when none was given', () => {
@@ -128,12 +162,22 @@ describe('registrationOf', () => {
     )
   })
 
-  it('should never carry the value it refused', () => {
-    const planted = 'bad token with spaces ' + TOKEN
-    const error = refusal(() => registrationOf({ ...valid, token: planted }))
-    const everything = JSON.stringify([error.message, error.getResponse()])
-    expect(everything).not.toContain(TOKEN)
-    expect(everything).toContain('token')
+  it.each<[string, Record<string, unknown>]>([
+    ['a token that is too short', { token: `${PLANTED}short` }],
+    ['a token with whitespace', { token: `${PLANTED} token with spaces 0123456789` }],
+    ['an ill-formed token', { token: `${PLANTED}\ud800token0123456789` }],
+    ['a token that is not a string', { token: objectOf(`${PLANTED}token`) }],
+    ['a platform that is not offered', { platform: `${PLANTED}platform` }],
+    ['a platform that is not a string', { platform: objectOf(`${PLANTED}platform`) }],
+    ['a label that is too long', { label: `${PLANTED}${'x'.repeat(MAX_DEVICE_LABEL_LENGTH)}` }],
+    ['a label with a control character', { label: `${PLANTED}\u0001label` }],
+    ['an ill-formed label', { label: `${PLANTED}\ud800label` }],
+    ['a label that is not a string', { label: objectOf(`${PLANTED}label`) }]
+  ])('should not quote %s in its refusal', (_case, change) => {
+    const error = refusal(() => registrationOf({ ...valid, ...change }))
+    expect(error.code).toBe('notification.push_invalid_device')
+    expect(shown(error)).not.toContain(PLANTED)
+    expect(shown(error)).not.toContain(TOKEN)
   })
 })
 
@@ -188,10 +232,31 @@ describe('unregistrationOf', () => {
     ).toBe('notification.invalid_scope_identifier')
   })
 
-  it('should never carry the deviceId or token it refused', () => {
-    const error = refusal(() =>
-      unregistrationOf({ tenantId: 't', userId: 'u', token: TOKEN, deviceId: 'a'.repeat(16) })
+  it('should read each field exactly once, by token and by deviceId', () => {
+    const byToken: Record<string, number> = {}
+    unregistrationOf(
+      withReads(byToken, { tenantId: 't', userId: 'u', token: TOKEN, deviceId: undefined })
     )
-    expect(JSON.stringify([error.message, error.getResponse()])).not.toContain(TOKEN)
+    expect(byToken).toEqual({ tenantId: 1, userId: 1, token: 1, deviceId: 1 })
+    const byId: Record<string, number> = {}
+    unregistrationOf(
+      withReads(byId, { tenantId: 't', userId: 'u', token: undefined, deviceId: 'a'.repeat(16) })
+    )
+    expect(byId).toEqual({ tenantId: 1, userId: 1, token: 1, deviceId: 1 })
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['a deviceId that is not the issued shape', { deviceId: `${PLANTED}device` }],
+    ['a deviceId that is not a string', { deviceId: objectOf(`${PLANTED}device`) }],
+    ['a token that is too short', { token: `${PLANTED}short` }],
+    ['a token that is not a string', { token: objectOf(`${PLANTED}token`) }],
+    ['both a token and a deviceId', { token: `${PLANTED}${TOKEN}`, deviceId: 'a'.repeat(16) }],
+    ['neither a token nor a deviceId', {}]
+  ])('should not quote %s in its refusal', (_case, change) => {
+    const error = refusal(() => unregistrationOf({ tenantId: 't', userId: 'u', ...change }))
+    expect(error.code).toBe('notification.push_invalid_device')
+    expect(shown(error)).not.toContain(PLANTED)
+    expect(shown(error)).not.toContain(TOKEN)
+    expect(shown(error)).not.toContain('a'.repeat(16))
   })
 })
