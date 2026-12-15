@@ -20,6 +20,7 @@ import type { IPushDeviceStore, PushDevice } from '../interfaces/push-device-sto
 import type { IPushProvider } from '../interfaces/push-provider.interface'
 
 import { InMemoryPushDeviceStore } from './in-memory-push-device.store'
+import { PushDeviceAudit } from './push-device-audit'
 import { PushDeviceService } from './push-device.service'
 
 const SECRET = 'k'.repeat(32)
@@ -237,11 +238,48 @@ describe('PushDeviceService.register audit', () => {
     })
   })
 
+  it('should stamp every entry with the time of the write', async () => {
+    const { service } = await boot()
+    await service.register(reg)
+    expect(entries.map((entry) => entry.timestamp)).toEqual([1_700_000_000_000, 1_700_000_000_000])
+  })
+
+  it('should give each entry its own details, so a sink that edits one changes no other', async () => {
+    const seen: NotificationLogEntry[] = []
+    const sink: INotificationLogRepository = {
+      name: 'raw',
+      create: async (entry) => {
+        seen.push({ ...entry, details: { ...entry.details } })
+        Object.assign(entry.details ?? {}, { platform: 'edited-by-the-sink' })
+      }
+    }
+    const trail = new PushDeviceAudit(
+      sink,
+      new Logger('trail'),
+      (id) => `m:${id}`,
+      () => 's',
+      'T'
+    )
+    const facts = {
+      action: 'registered' as const,
+      tenantId: 't',
+      userId: 'u',
+      target: 'd',
+      details: { platform: 'android' }
+    }
+    await trail.requested(facts)
+    await trail.settled(facts, 'failed')
+    expect(seen.map((entry) => entry.outcome)).toEqual(['requested', 'failed'])
+    expect(seen[1]?.details).toEqual({ platform: 'android' })
+    expect(facts.details).toEqual({ platform: 'android' })
+  })
+
   it('should refuse with 503 and apply nothing when the requested entry is not written', async () => {
     const { service, store } = await boot({ sink: failingSink(() => true) })
     const error = await refusal(() => service.register(reg))
     expect(error.code).toBe('notification.audit_failed')
     expect(error.getStatus()).toBe(503)
+    expect(error.cause).toMatchObject({ message: 'database down' })
     expect(await store.listByUser('t', 'u')).toEqual([])
     expect(Object.keys(error.getResponse() as object)).not.toContain('isApplied')
   })
@@ -418,6 +456,30 @@ describe('PushDeviceService.unregister', () => {
     expect(listByUser).toHaveBeenCalledTimes(1)
     expect(listByUser).toHaveBeenCalledWith('t', 'u')
     expect(listAll).not.toHaveBeenCalled()
+  })
+
+  it("should remove the device the deviceId names, and keep the user's other devices", async () => {
+    const { service, store } = await boot()
+    await service.register(reg)
+    const second = await service.register({ ...reg, token: OTHER })
+    await expect(
+      service.unregister({ tenantId: 't', userId: 'u', deviceId: second.deviceId })
+    ).resolves.toEqual({ isRemoved: true })
+    const kept = await store.listByUser('t', 'u')
+    expect(kept.map((device) => device.token)).toEqual([TOKEN])
+  })
+
+  it("should treat a lookup answer that holds another user's device as the store failing", async () => {
+    const { service, store } = await boot()
+    const { deviceId } = await service.register(reg)
+    const own = await store.listByUser('t', 'u')
+    entries = []
+    jest
+      .spyOn(store, 'listByUser')
+      .mockResolvedValue(own.map((device) => ({ ...device, userId: 'v' })))
+    const error = await refusal(() => service.unregister({ tenantId: 't', userId: 'u', deviceId }))
+    expect(error.code).toBe('notification.push_device_store_unavailable')
+    expect(entries).toEqual([])
   })
 })
 

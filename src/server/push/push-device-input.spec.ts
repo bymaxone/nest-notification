@@ -66,12 +66,26 @@ describe('registrationOf', () => {
     ['a tab', 'planted\ttoken0123456789'],
     ['a newline', 'planted\ntoken0123456789'],
     ['a lone surrogate', 'planted-token-\ud800-0123456789'],
+    ['a NUL', 'planted\u0000token0123456789'],
+    ['the last C0 control', 'planted\u001ftoken0123456789'],
+    ['DEL', 'planted\u007ftoken0123456789'],
     ['a number', 1234567890123456],
     ['null', null]
   ])('should refuse a token with %s', (_name, token) => {
     const error = refusal(() => registrationOf({ ...valid, token }))
     expect(error.code).toBe('notification.push_invalid_device')
     expect(error.getStatus()).toBe(400)
+  })
+
+  it.each(['planted~token0123456789', 'planted\u0080token0123456789'])(
+    'should accept a token whose characters sit next to the controls: %j',
+    (token) => {
+      expect(registrationOf({ ...valid, token })).toMatchObject({ token })
+    }
+  )
+
+  it.each(['ios', 'android', 'web'])('should accept the platform %s', (platform) => {
+    expect(registrationOf({ ...valid, platform })).toMatchObject({ platform })
   })
 
   it.each(['windows', '', 'IOS', 1, undefined])('should refuse the platform %p', (platform) => {
@@ -84,6 +98,8 @@ describe('registrationOf', () => {
     ['blank', '   '],
     ['over the bound', 'x'.repeat(MAX_DEVICE_LABEL_LENGTH + 1)],
     ['with a control character', 'Pho\u0000ne'],
+    ['with the last C0 control', 'Pho\u001fne'],
+    ['with DEL', 'Pho\u007fne'],
     ['ill-formed', 'Pho\ud800ne'],
     ['not a string', 7]
   ])('should refuse a label that is %s', (_name, label) => {
@@ -148,10 +164,28 @@ describe('unregistrationOf', () => {
     ['a token of another kind', { token: 5 }],
     ['a short token', { token: 'short' }],
     ['a deviceId that is not 16 hex characters', { deviceId: 'ZZ' }],
+    ['a deviceId one character short', { deviceId: 'a'.repeat(15) }],
+    ['a deviceId one character long', { deviceId: 'a'.repeat(17) }],
+    ['a deviceId with a prefix', { deviceId: `zz${'a'.repeat(16)}` }],
+    ['a deviceId with a suffix', { deviceId: `${'a'.repeat(16)}zz` }],
     ['an upper-case deviceId', { deviceId: 'A'.repeat(16) }]
   ])('should refuse %s', (_name, extra) => {
     const error = refusal(() => unregistrationOf({ tenantId: 't', userId: 'u', ...extra }))
     expect(error.code).toBe('notification.push_invalid_device')
+  })
+
+  it('should say that exactly one of token or deviceId is required when neither is given', () => {
+    const error = refusal(() => unregistrationOf({ tenantId: 't', userId: 'u' }))
+    expect(error.message).toContain('exactly one of token or deviceId')
+  })
+
+  it('should refuse a tenant or user that identifies nothing as a scope identifier', () => {
+    expect(refusal(() => unregistrationOf({ tenantId: '', userId: 'u', token: TOKEN })).code).toBe(
+      'notification.invalid_scope_identifier'
+    )
+    expect(
+      refusal(() => unregistrationOf({ tenantId: 't', userId: 'u\u0000', token: TOKEN })).code
+    ).toBe('notification.invalid_scope_identifier')
   })
 
   it('should never carry the deviceId or token it refused', () => {
