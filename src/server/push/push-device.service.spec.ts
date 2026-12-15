@@ -263,7 +263,9 @@ describe('PushDeviceService', () => {
   // The store is host code: a realm it changed is refused, not reported as the store being down.
   it('should refuse to answer after a store that changed the realm', async () => {
     const store = answering([])
+    // Changed after an await, so the checks made while the call was starting have passed.
     store.countByTenant = async () => {
+      await null
       Object.defineProperty(Object.prototype, 'planted', { configurable: true, value: 1 })
       return 0
     }
