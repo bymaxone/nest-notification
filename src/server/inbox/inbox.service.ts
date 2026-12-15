@@ -32,14 +32,9 @@ import type {
   InboxScope,
   InboxUnreadCount
 } from '../interfaces/inbox.interface'
-import type {
-  INotificationLogRepository,
-  NotificationLogEntry
-} from '../interfaces/notification-log-repository.interface'
+import type { INotificationLogRepository } from '../interfaces/notification-log-repository.interface'
 import { NotificationPreferencesService } from '../preferences/notification-preferences.service'
 import { refusalOf } from '../preferences/preference-gate'
-import { writeAudit } from '../utils/audit-write'
-import { AuditWriteWarning } from '../utils/audit-write-warning'
 import { readHostName } from '../utils/host-name'
 import { isLibraryError } from '../utils/is-library-error'
 import { nullProto, readName } from '../utils/read-options'
@@ -47,6 +42,8 @@ import { assertStandardRealmRoot, checkedAwait, ownChecked } from '../utils/real
 import { scopeIdentifier } from '../utils/scope-identifier'
 import { InboxAnnouncements } from './inbox-announcements'
 import { countOf, itemsOf } from './inbox-answer'
+import { InboxAudit } from './inbox-audit'
+import type { InboxAuditFacts } from './inbox-audit'
 import { cursorOf, idOfCursor, isItemId } from './inbox-cursor'
 import { contentOf, newItemId, newView } from './inbox-item'
 import type { InboxContent } from './inbox-item'
@@ -60,13 +57,8 @@ export const DEFAULT_LIMIT = 20
 /** The largest page `list` answers. */
 export const MAX_LIMIT = 100
 
-const { AUDIT_LOG_FAILED } = NOTIFICATION_ERROR_CODES
-
 /** The most ids one `markRead` takes. */
 export const MAX_MARK_IDS = 100
-
-/** What an audit entry of the inbox says beyond who and when. */
-type AuditFacts = Pick<NotificationLogEntry, 'channel' | 'verb' | 'purpose' | 'metadata'>
 
 /** What one configured inbox is made of. */
 interface Configured {
@@ -168,8 +160,7 @@ function notBeforeOf({ retentionSeconds }: ResolvedInbox): number {
 @Injectable()
 export class InboxService {
   private readonly logger = new Logger(InboxService.name)
-  /** @internal */
-  private readonly auditWarning = new AuditWriteWarning(this.logger, 'inbox')
+  private readonly trail: InboxAudit
   private readonly announcements: InboxAnnouncements | undefined
 
   /**
@@ -186,7 +177,7 @@ export class InboxService {
     @Inject(BYMAX_NOTIFICATION_INBOX_STORE)
     private readonly store: IInboxStore | null | undefined,
     @Inject(BYMAX_NOTIFICATION_AUDIT_SINK)
-    private readonly auditLog: INotificationLogRepository,
+    auditLog: INotificationLogRepository,
     @Optional()
     @Inject(BYMAX_NOTIFICATION_INBOX_ANNOUNCER)
     announcer?: IInboxAnnouncer | null,
@@ -194,6 +185,7 @@ export class InboxService {
     @Inject(NotificationPreferencesService)
     private readonly preferences?: NotificationPreferencesService
   ) {
+    this.trail = new InboxAudit(auditLog, this.logger, options.audit, () => this.storeName(), OWNER)
     this.announcements = announcer ? new InboxAnnouncements(announcer, this.logger) : undefined
   }
 
@@ -248,8 +240,9 @@ export class InboxService {
    * @returns The id, or `isSkipped` when the user switched `in_app` off for `preference.event`.
    * @throws NotificationException `INBOX_NOT_CONFIGURED`, `INVALID_SCOPE_IDENTIFIER`,
    * `INVALID_QUERY`, `INBOX_INVALID_ITEM`, `PREFERENCE_STORE_UNAVAILABLE`,
-   * `INBOX_STORE_UNAVAILABLE` or `INBOX_AUDIT_FAILED` (only when `audit.swallowErrors` is `false`;
-   * `details.isApplied` says whether the item was stored).
+   * `INBOX_STORE_UNAVAILABLE` or `NOTIFICATION_AUDIT_FAILED` (the `requested` entry was not
+   * written, so nothing was stored; for a refused publish, only when `audit.swallowErrors` is
+   * `false`).
    */
   publish(input: InboxPublishInput): Promise<InboxPublishResult> {
     return ownChecked(this.published(input), OWNER)
@@ -262,7 +255,7 @@ export class InboxService {
    * @returns How many changed, and the unread count read afterwards.
    * @throws NotificationException `INBOX_NOT_CONFIGURED`, `INVALID_SCOPE_IDENTIFIER`,
    * `INVALID_QUERY`, `LIMIT_EXCEEDED`, `INBOX_STORE_UNAVAILABLE` (`details.isApplied` when the
-   * items were marked and the count could not be read) or `INBOX_AUDIT_FAILED`.
+   * items were marked and the count could not be read) or `NOTIFICATION_AUDIT_FAILED`.
    */
   markRead(input: InboxMarkReadInput): Promise<InboxMarkResult> {
     return ownChecked(this.marked(input), OWNER)
@@ -295,26 +288,27 @@ export class InboxService {
     const createdAt = Date.now()
     const id = newItemId(createdAt)
     const item: InboxItem = { ...newView(id, content, createdAt), ...scope }
-    await checkedAwait(
-      this.ask(
-        (store) => store.append(item, inbox.maxItemsPerUser, inbox.retentionSeconds),
-        () => undefined
-      ),
-      OWNER
-    )
-    const facts: AuditFacts = {
-      channel: 'in_app',
+    const facts: InboxAuditFacts = {
       verb: 'inbox_published',
       purpose: content.type,
       metadata: { itemId: id }
     }
-    const failure = await checkedAwait(this.audit(scope, facts, true), OWNER)
+    await checkedAwait(
+      this.applied(
+        scope,
+        facts,
+        () =>
+          this.ask(
+            (store) => store.append(item, inbox.maxItemsPerUser, inbox.retentionSeconds),
+            () => undefined
+          ),
+        () => facts
+      ),
+      OWNER
+    )
     // Built again, not shared with the store's copy: the announcer is host code too.
     const view = newView(id, content, createdAt)
     await checkedAwait(this.announceCreated(scope, view, notBeforeOf(inbox)), OWNER)
-    if (failure) {
-      throw failure
-    }
     return { id, isSkipped: false }
   }
 
@@ -341,11 +335,7 @@ export class InboxService {
 
   /** Records a publish the user's preferences refused: nothing is stored or announced. */
   private async skipped(scope: InboxScope, content: InboxContent): Promise<InboxPublishResult> {
-    const facts: AuditFacts = { channel: 'in_app', verb: 'skipped', purpose: content.type }
-    const failure = await checkedAwait(this.audit(scope, facts, false), OWNER)
-    if (failure) {
-      throw failure
-    }
+    await checkedAwait(this.trail.alone(scope, { verb: 'skipped', purpose: content.type }), OWNER)
     return { id: null, isSkipped: true }
   }
 
@@ -355,14 +345,12 @@ export class InboxService {
     const scope = scopeOf(fields.tenantId, fields.userId)
     const ids = idsOf(fields.ids)
     const notBefore = notBeforeOf(inbox)
-    const updated = await checkedAwait(
-      this.ask(
-        (store) => store.markRead(scope.tenantId, scope.userId, ids, Date.now(), notBefore),
-        countOf
-      ),
-      OWNER
+    return this.marking(
+      scope,
+      { verb: 'inbox_read' },
+      (store) => store.markRead(scope.tenantId, scope.userId, ids, Date.now(), notBefore),
+      notBefore
     )
-    return checkedAwait(this.settled(scope, 'read', updated, notBefore), OWNER)
   }
 
   private async allMarked(input: InboxScope): Promise<InboxMarkResult> {
@@ -370,40 +358,58 @@ export class InboxService {
     const fields = fieldsOf(input)
     const scope = scopeOf(fields.tenantId, fields.userId)
     const notBefore = notBeforeOf(inbox)
+    return this.marking(
+      scope,
+      { verb: 'inbox_all_read' },
+      (store) => store.markAllRead(scope.tenantId, scope.userId, Date.now(), notBefore),
+      notBefore
+    )
+  }
+
+  /** A mark: its `requested` entry, the write, its outcome, the unread count and the announcement. */
+  private async marking(
+    scope: InboxScope,
+    facts: InboxAuditFacts,
+    mark: (store: IInboxStore) => Promise<unknown>,
+    notBefore: number
+  ): Promise<InboxMarkResult> {
     const updated = await checkedAwait(
-      this.ask(
-        (store) => store.markAllRead(scope.tenantId, scope.userId, Date.now(), notBefore),
-        countOf
+      this.applied(
+        scope,
+        facts,
+        () => this.ask(mark, countOf),
+        (count) => ({ ...facts, metadata: { count } })
       ),
       OWNER
     )
-    return checkedAwait(this.settled(scope, 'all_read', updated, notBefore), OWNER)
-  }
-
-  /** What follows a mark that is stored: its audit entry, the unread count and the announcement. */
-  private async settled(
-    scope: InboxScope,
-    kind: 'read' | 'all_read',
-    updated: number,
-    notBefore: number
-  ): Promise<InboxMarkResult> {
-    const verb = kind === 'read' ? 'inbox_read' : 'inbox_all_read'
-    const facts: AuditFacts = { channel: 'in_app', verb, metadata: { count: updated } }
-    const failure = await checkedAwait(this.audit(scope, facts, true), OWNER)
-    let unread: number
-    try {
-      unread = await checkedAwait(this.unreadAfterWrite(scope, notBefore), OWNER)
-    } catch (error) {
-      // The lost entry is told first: nothing else would report it.
-      throw failure && isStoreFailure(error) ? failure : error
-    }
+    const unread = await checkedAwait(this.unreadAfterWrite(scope, notBefore), OWNER)
     if (updated > 0) {
+      const kind = facts.verb === 'inbox_read' ? 'read' : 'all_read'
       await checkedAwait(this.announce({ ...scope, kind, unread }), OWNER)
     }
-    if (failure) {
-      throw failure
-    }
     return { updated, unread }
+  }
+
+  /**
+   * Runs a write between its entries: `requested` first, whose loss refuses it, then the outcome,
+   * which is best effort. A write that fails is recorded as `failed` and its error is not changed.
+   */
+  private async applied<T>(
+    scope: InboxScope,
+    facts: InboxAuditFacts,
+    change: () => Promise<T>,
+    settledOf: (result: T) => InboxAuditFacts
+  ): Promise<T> {
+    await checkedAwait(this.trail.requested(scope, facts), OWNER)
+    let result: T
+    try {
+      result = await checkedAwait(change(), OWNER)
+    } catch (error) {
+      await checkedAwait(this.trail.settled(scope, facts, 'failed'), OWNER)
+      throw error
+    }
+    await checkedAwait(this.trail.settled(scope, settledOf(result), 'succeeded'), OWNER)
+    return result
   }
 
   /** The unread count of a mark: its failure says the items were marked. */
@@ -446,45 +452,6 @@ export class InboxService {
 
   private async announce(event: InboxAnnouncement): Promise<void> {
     await checkedAwait(this.announcements?.send(nullProto(event)) as Promise<void>, OWNER)
-  }
-
-  /**
-   * Writes one entry, and answers the failure to throw once the rest of the write is done; a
-   * swallowed failure is warned about and answers nothing.
-   */
-  private async audit(
-    scope: InboxScope,
-    facts: AuditFacts,
-    isApplied: boolean
-  ): Promise<NotificationException | undefined> {
-    const entry = (): NotificationLogEntry => ({
-      timestamp: Date.now(),
-      tenantId: scope.tenantId,
-      recipient: this.options.audit.maskRecipient(scope.userId),
-      userId: scope.userId,
-      providerName: this.storeName(),
-      ...facts
-    })
-    try {
-      await checkedAwait(
-        writeAudit(
-          () => this.auditLog.create(entry()),
-          this.options.audit.swallowErrors,
-          (error) => {
-            this.auditWarning.warn(error)
-          },
-          OWNER
-        ),
-        OWNER
-      )
-      return undefined
-    } catch (error) {
-      if (!isLibraryError(error) || (error as NotificationException).code !== AUDIT_LOG_FAILED) {
-        throw error
-      }
-      const { cause } = error as NotificationException
-      return new NotificationException('INBOX_AUDIT_FAILED', { isApplied }, { cause })
-    }
   }
 
   private storeName(): string {

@@ -33,8 +33,13 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - The `inbox.announcer` option with `IInboxAnnouncer`, the `BYMAX_NOTIFICATION_INBOX_ANNOUNCER`
   token, `INBOX_EVENT_NAMES` in `./shared`, and the log event
   `NOTIFICATION_INBOX_ANNOUNCE_FAILED`.
-- Error codes `notification.inbox_invalid_item` (400) and `notification.inbox_audit_failed` (500),
-  and the audit verbs `inbox_published`, `inbox_read` and `inbox_all_read`.
+- The error code `notification.inbox_invalid_item` (400), and the audit verbs `inbox_published`,
+  `inbox_read` and `inbox_all_read`. Each inbox write makes a `requested` audit entry before the
+  store is written and a `succeeded` or `failed` one after, as the push device registry does. If
+  the `requested` entry cannot be written the call fails with `notification.audit_failed` (503)
+  and nothing is applied, whatever `audit.swallowErrors` says; an outcome entry that cannot be
+  written is logged and never changes the answer. A publish the user's preferences refuse makes
+  one `skipped` entry, and its loss is told only with `audit.swallowErrors: false`.
 - **Push device registry, reads.** A `push.devices` option takes a store, `maxDevicesPerUser`
   (default 10, at most 100) and an `idSecret` of at least 32 bytes; `PushDeviceService` answers
   `listForUser()`, `count()`, `countPlatform()` and `describeConfig()`. It never answers a push
@@ -74,6 +79,10 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - Add the new codes to any exhaustive `switch` over `NotificationErrorCode`.
 - Add the new verbs to any exhaustive `switch` over `NotificationLogVerb`, and to a database enum
   or check constraint of the audit table.
+- An inbox write is audited as the device writes are: handle `notification.audit_failed` where you
+  call `publish`, `markRead` and `markAllRead`, and make an audit repository accept an entry whose
+  `outcome` is `requested`, `succeeded` or `failed`, or has none (`skipped`), on channel `in_app`. The inbox first appeared in
+  this unreleased version, so no earlier behavior changes.
 - A device store of your own must refuse what the contract now refuses (see above) and take at most
   500 tokens in `removeMany`; run `pushDeviceStoreContract` against it. The registry first appeared
   in this unreleased version, so no stored device needs a migration.
