@@ -84,7 +84,8 @@ describe('the claimed tenant id', () => {
     ['longer than 128 characters', 't'.repeat(129)],
     ['empty', ''],
     ['blank', '   '],
-    ['carrying a control character', 'acme\nforged']
+    ['carrying a control character', 'acme\nforged'],
+    ['not well-formed UTF-16', 'acme\ud800']
   ])('is left out when it is %s, and the entry is still written', async (_label, tenantId) => {
     expect(await claimOf(tenantId)).toBeUndefined()
   })
