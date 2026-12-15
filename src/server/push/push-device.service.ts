@@ -23,7 +23,7 @@ import { refuseInput } from '../utils/bounded-list'
 import { readHostName } from '../utils/host-name'
 import { assertStandardRealmRoot, checkedAwait, ownChecked } from '../utils/realm-root'
 import { scopeIdentifier } from '../utils/scope-identifier'
-import { deviceCountOf, deviceViewsOf } from './push-device-answer'
+import { deviceCountOf, deviceViewsOf, PushDeviceAnswerError } from './push-device-answer'
 import type { ResolvedPushDevices } from './push-device-options'
 
 const OWNER = 'PushDeviceService'
@@ -157,18 +157,21 @@ export class PushDeviceService {
     return { devices, store: this.store }
   }
 
-  /** Calls the store and reads its answer; any failure of either is the store's. */
+  /**
+   * Calls the store and reads its answer; any failure of either is the store's. A store's error is
+   * not attached: its message or stack can quote a token, and a logger that walks causes prints it.
+   */
   private async ask<T>(
     call: (store: IPushDeviceStore) => Promise<unknown>,
     read: (answer: unknown) => T
   ): Promise<T> {
     const { store } = this.require()
     let result: T | undefined
-    let failure: { cause: unknown } | undefined
+    let failure: { cause?: PushDeviceAnswerError } | undefined
     try {
       result = read(await checkedAwait(call(store), OWNER))
-    } catch (cause) {
-      failure = { cause }
+    } catch (error) {
+      failure = error instanceof PushDeviceAnswerError ? { cause: error } : {}
     }
     assertStandardRealmRoot(OWNER)
     if (failure) {

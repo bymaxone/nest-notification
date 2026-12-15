@@ -3,6 +3,8 @@
  * @layer test
  */
 
+import { inspect } from 'node:util'
+
 import { Logger } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 
@@ -238,10 +240,9 @@ describe('PushDeviceService', () => {
   })
 
   // The failure is answered with the store's name, and nothing is logged.
-  it('should report a store that rejects, with its cause and without logging', async () => {
-    const cause = new Error('connection lost')
+  it('should report a store that rejects, without its error and without logging', async () => {
     const store = Object.assign(new InMemoryPushDeviceStore(), {
-      listByUser: async () => Promise.reject(cause)
+      listByUser: async () => Promise.reject(new Error('connection lost'))
     })
     const service = await boot(withDevices(store))
     const logged = ['log', 'warn', 'error', 'debug'].map((level) =>
@@ -251,13 +252,42 @@ describe('PushDeviceService', () => {
     const failure = await service.listForUser(scope).catch((error: unknown) => error)
 
     expect(failure).toMatchObject({
-      response: { error: { details: { providerName: 'memory' } } },
-      cause
+      response: { error: { details: { providerName: 'memory' } } }
     })
+    expect((failure as Error).cause).toBeUndefined()
     for (const spy of logged) {
       expect(spy).not.toHaveBeenCalled()
       spy.mockRestore()
     }
+  })
+
+  // A store's error can quote a token it holds, and a logger that walks causes would print it.
+  const leaking = (): never => {
+    throw new Error(`Cannot decode device ${TOKEN}`)
+  }
+  it.each<[string, Partial<IPushDeviceStore>, (service: PushDeviceService) => Promise<unknown>]>([
+    ['a list that rejects', { listByUser: async () => leaking() }, (s) => s.listForUser(scope)],
+    ['a list that throws', { listByUser: leaking }, (s) => s.listForUser(scope)],
+    [
+      'an entry that throws when read',
+      {
+        listByUser: async () => [
+          Object.defineProperty({ ...scope }, 'token', { get: leaking }) as never
+        ]
+      },
+      (s) => s.listForUser(scope)
+    ],
+    ['a tenant count', { countByTenant: async () => leaking() }, (s) => s.count({ tenantId: 't' })],
+    ['a platform count', { countAll: async () => leaking() }, (s) => s.countPlatform()]
+  ])('should keep a token out of the failure of %s', async (_case, broken, read) => {
+    const service = await boot(withDevices(Object.assign(new InMemoryPushDeviceStore(), broken)))
+
+    const failure = await read(service).catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({
+      response: { error: { code: 'notification.push_device_store_unavailable' } }
+    })
+    expect(inspect(failure, { depth: null, showHidden: true })).not.toContain(TOKEN)
   })
 
   // The store is host code: a realm it changed is refused, not reported as the store being down.
@@ -331,7 +361,9 @@ describe('PushDeviceService', () => {
     const service = await boot(withDevices(answering(listed)))
 
     await expect(service.listForUser(scope)).rejects.toMatchObject({
-      cause: new TypeError('The push device store answered something that is not what was asked')
+      cause: expect.objectContaining({
+        message: 'The push device store answered something that is not what was asked'
+      })
     })
   })
 

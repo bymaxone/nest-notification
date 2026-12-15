@@ -10,9 +10,16 @@ import { MAX_DEVICES_CEILING } from './push-device-options'
 
 const PLATFORMS: readonly string[] = ['ios', 'android', 'web']
 
-/** The refusal of an answer of the wrong kind; the caller reports it as the store's failure. */
+/**
+ * The refusal of an answer of the wrong kind; the caller reports it as the store's failure. Its
+ * text is the library's and quotes nothing of the answer, so it is safe to keep as a cause.
+ */
+export class PushDeviceAnswerError extends TypeError {}
+
 function refuse(): never {
-  throw new TypeError('The push device store answered something that is not what was asked')
+  throw new PushDeviceAnswerError(
+    'The push device store answered something that is not what was asked'
+  )
 }
 
 function text(value: unknown): string {

@@ -366,6 +366,23 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
     'a user holds up to the bound'
   ],
   [
+    'evicts only for a registration that does not race another',
+    broken((inner) => {
+      let running = 0
+      return {
+        upsert: async (device, max) => {
+          const isRaced = running++ > 0
+          await null
+          const answer = await inner.upsert(device, isRaced ? 1000 : max)
+          running -= 1
+          return answer
+        }
+      }
+    }),
+    RACE,
+    'never past the bound'
+  ],
+  [
     'counts past the bound after a race',
     broken((inner) => ({
       countByUser: async (tenantId, userId) => {

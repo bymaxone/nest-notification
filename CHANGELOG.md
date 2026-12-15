@@ -45,7 +45,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
   (also from `./shared`), `pushDeviceStoreContract` in `./testing`, and the reference schema
   `docs/schemas/push-device.prisma`.
 - Error codes `notification.push_devices_not_configured` (409) and
-  `notification.push_device_store_unavailable` (503).
+  `notification.push_device_store_unavailable` (503). The error a device store threw is not attached
+  to it as `cause`, because its text can quote a push token: log it inside your store.
 
 #### Apply to a derived backend
 
