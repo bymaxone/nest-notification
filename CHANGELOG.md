@@ -63,6 +63,15 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - Error codes `notification.push_invalid_device` (400) and `notification.audit_failed` (503). A
   `requested` entry that cannot be written refuses the write with the second code, whatever
   `audit.swallowErrors` says, and nothing is applied.
+- **Push, send to a user.** `PushService.sendToUser({ tenantId, userId, title, body, category?,
+preference?, ... })` reads the user's devices from the registry, sends once, and answers
+  `{ devices, accepted, removed, failures, isSkipped? }`. A device the provider reports as
+  `token_unregistered` is removed with one `removeMany` call, and each removal makes a
+  `push_device_unregistered` entry (`source: 'send'`). A `preference` the user refuses answers
+  `isSkipped` and reads no device. `category` is recorded as the `purpose` of the entry. The new log
+  event `NOTIFICATION_PUSH_PRUNE_FAILED` tells a removal that failed; the send is not affected.
+  Without `push.devices` the call throws `notification.push_devices_not_configured`. New types
+  `PushSendToUserInput` and `PushSendToUserResult`.
 - Both device stores refuse a token over 256 characters, a non-finite instant, a label over 64
   characters and a `maxDevices` outside 1 to 100, and `removeMany` takes at most 500 tokens. The
   contract checks all of it. The reference schema uses `VarChar(256)` for the token.
@@ -86,6 +95,9 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - A device store of your own must refuse what the contract now refuses (see above) and take at most
   500 tokens in `removeMany`; run `pushDeviceStoreContract` against it. The registry first appeared
   in this unreleased version, so no stored device needs a migration.
+- Add `NOTIFICATION_PUSH_PRUNE_FAILED` to any exhaustive map over `NotificationLogEvent`. A removal
+  entry from `sendToUser` carries `action: 'unregistered'`, so the audit repository needs no new
+  verb. `sendToUser` first appeared in this unreleased version, so no earlier behavior changes.
 
 ### Security
 

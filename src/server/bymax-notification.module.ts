@@ -477,15 +477,19 @@ function pushServiceProvider(): FactoryProvider {
       provider: IPushProvider | null,
       auditLog: INotificationLogRepository,
       preferences: NotificationPreferencesService,
-      observer?: INotificationObserver
+      observer?: INotificationObserver,
+      deviceStore?: IPushDeviceStore | null
     ): PushService | undefined =>
-      provider ? new PushService(options, provider, auditLog, observer, preferences) : undefined,
+      provider
+        ? new PushService(options, provider, auditLog, observer, preferences, deviceStore)
+        : undefined,
     inject: [
       BYMAX_NOTIFICATION_OPTIONS,
       BYMAX_NOTIFICATION_PUSH_PROVIDER,
       BYMAX_NOTIFICATION_AUDIT_SINK,
       NotificationPreferencesService,
-      { token: BYMAX_NOTIFICATION_OBSERVER, optional: true }
+      { token: BYMAX_NOTIFICATION_OBSERVER, optional: true },
+      { token: BYMAX_NOTIFICATION_PUSH_DEVICE_STORE, optional: true }
     ]
   }
 }

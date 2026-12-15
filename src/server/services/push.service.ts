@@ -13,11 +13,12 @@
 
 import { HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common'
 
-import type { PushReceiptResult } from '../../shared/types/push.types'
+import type { PushFailureReason, PushReceiptResult } from '../../shared/types/push.types'
 import {
   BYMAX_NOTIFICATION_AUDIT_SINK,
   BYMAX_NOTIFICATION_OBSERVER,
   BYMAX_NOTIFICATION_OPTIONS,
+  BYMAX_NOTIFICATION_PUSH_DEVICE_STORE,
   BYMAX_NOTIFICATION_PUSH_PROVIDER
 } from '../bymax-notification.constants'
 import type { ResolvedNotificationOptions } from '../config/resolved-options'
@@ -31,6 +32,12 @@ import type {
   NotificationSendOutcome
 } from '../interfaces/notification-observer.interface'
 import type { NotificationPreferenceRef } from '../interfaces/notification-preferences.interface'
+import type { IPushDeviceStore } from '../interfaces/push-device-store.interface'
+import type {
+  PushDeviceScope,
+  PushSendToUserInput,
+  PushSendToUserResult
+} from '../interfaces/push-device.interface'
 import type {
   IPushProvider,
   PushSendOptions,
@@ -38,6 +45,10 @@ import type {
 } from '../interfaces/push-provider.interface'
 import { NotificationPreferencesService } from '../preferences/notification-preferences.service'
 import { refusalOf } from '../preferences/preference-gate'
+import { PushDeviceAudit } from '../push/push-device-audit'
+import { storeNameOf } from '../push/push-store-ask'
+import { PushUserDevices } from '../push/push-user-devices'
+import { readCategory } from '../push/push-user-input'
 import { accepted, auditAfterAcceptance, isAccepted } from '../utils/accepted-answer'
 import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
@@ -47,8 +58,14 @@ import { readHostName } from '../utils/host-name'
 import { isLibraryError } from '../utils/is-library-error'
 import { reportSend, runInSpan } from '../utils/observe'
 import { rethrowRefusal } from '../utils/provider-refusal'
-import { failsTheSend, logPushFailure, reasonOfError } from '../utils/push-failure-log'
-import { isUsableToken, readIdList, readPush } from '../utils/push-send-input'
+import {
+  closedReason,
+  failsTheSend,
+  logPushFailure,
+  reasonOfError
+} from '../utils/push-failure-log'
+import { PUSH_KEYS, isUsableToken, readIdList, readPush } from '../utils/push-send-input'
+import { readName } from '../utils/read-options'
 import { assertStandardRealmRoot, checkedAwait, own, ownChecked } from '../utils/realm-root'
 import { assertIdentifies } from '../utils/tenant-scope'
 
@@ -70,6 +87,8 @@ interface SendScope {
   tenantId: string
   userId: string | undefined
   tokenCount: number
+  /** The category of a send to a user, recorded as the entry's `purpose`. */
+  purpose?: string | undefined
 }
 
 /** How far a send got, which decides how the observer counts it. */
@@ -94,6 +113,64 @@ function outcomeOf(progress: SendProgress, error: unknown): NotificationSendOutc
     return 'failed'
   }
   return isLibraryError(error) ? 'rejected' : 'failed'
+}
+
+/** A token that passes the message checks of a send to a user that has no device yet. */
+const PLACEHOLDER_TOKEN = 'placeholder-token'
+
+/** What a send to a user answers when it sent nothing. */
+function noDevices(isSkipped: boolean): PushSendToUserResult {
+  return {
+    devices: 0,
+    accepted: 0,
+    removed: 0,
+    failures: {},
+    ...(isSkipped ? { isSkipped: true } : {})
+  }
+}
+
+/** What a send to a user reads from its input, judged before anything is read from the registry. */
+function readUserSend(raw: PushSendToUserInput): {
+  scope: PushDeviceScope
+  purpose: string | undefined
+  message: Omit<PushSendOptions, 'tokens'>
+  preference: unknown
+} {
+  if (typeof raw !== 'object' || raw === null) {
+    throw refuseInput(OWNER, 'input', 'must be an object')
+  }
+  const { tenantId, userId, category, preference } = copyByName(raw, [
+    'tenantId',
+    'userId',
+    'category',
+    'preference'
+  ]) as Record<string, unknown>
+  assertIdentifies(OWNER, 'tenantId', tenantId as string)
+  assertIdentifies(OWNER, 'userId', userId as string)
+  const purpose = readCategory(OWNER, category)
+  // The message is judged before anything is read, so a user with no device still refuses a bad one.
+  const { message } = readPush(OWNER, {
+    ...copyByName(raw, PUSH_KEYS),
+    tokens: [PLACEHOLDER_TOKEN]
+  } as PushSendOptions)
+  const scope = { tenantId: tenantId as string, userId: userId as string }
+  return { scope, purpose, message, preference }
+}
+
+/** The tally of a send to a user: how many were accepted, and how many failed for each reason. */
+function tallyOf(results: PushSendResult['results'], removed: number): PushSendToUserResult {
+  const counted = new Map<PushFailureReason, number>()
+  for (const result of results.filter(hasFailed)) {
+    const reason = closedReason(Reflect.get(result, 'reason'))
+    counted.set(reason, (counted.get(reason) ?? 0) + 1)
+  }
+  const failures: Partial<Record<PushFailureReason, number>> = Object.fromEntries(counted)
+  return {
+    devices: results.length,
+    accepted: results.filter((result) => !hasFailed(result)).length,
+    removed,
+    failures
+  }
 }
 
 /** The result of a token that never reached the provider because it cannot be a token. */
@@ -153,6 +230,8 @@ function answerOf(tokens: readonly string[], delivered: readonly unknown[]): Pus
 export class PushService {
   private readonly logger = new Logger(PushService.name)
 
+  private userDevicesOf?: PushUserDevices
+
   /** @internal */
   private readonly auditWarning = new AuditWriteWarning(this.logger, 'push')
 
@@ -162,6 +241,7 @@ export class PushService {
    * @param auditLog - The audit-log repository (no-op when none configured).
    * @param observer - The optional metrics/tracing observer.
    * @param preferences - Asked about a send that carries `preference`.
+   * @param deviceStore - The device registry's store; absent without `push.devices`.
    */
   constructor(
     @Inject(BYMAX_NOTIFICATION_OPTIONS)
@@ -175,7 +255,10 @@ export class PushService {
     private readonly observer?: INotificationObserver,
     @Optional()
     @Inject(NotificationPreferencesService)
-    private readonly preferences?: NotificationPreferencesService
+    private readonly preferences?: NotificationPreferencesService,
+    @Optional()
+    @Inject(BYMAX_NOTIFICATION_PUSH_DEVICE_STORE)
+    private readonly deviceStore?: IPushDeviceStore | null
   ) {}
 
   /**
@@ -213,6 +296,25 @@ export class PushService {
   send(input: PushSendInput): Promise<PushSendResult> {
     return ownChecked(
       this.observed((progress) => this.sendUnobserved(input, progress)),
+      OWNER
+    )
+  }
+
+  /**
+   * Sends a push to every device a user has registered, and removes the devices the provider
+   * reports unregistered. Nothing it answers, logs or audits carries a device token.
+   *
+   * @param input - Whose devices, and the message.
+   * @returns How many devices there were, how many the provider accepted, how many were removed
+   * and how many failed, by reason. A user with no device answers zeros and no provider is called.
+   * @throws NotificationException `PUSH_DEVICES_NOT_CONFIGURED` (checked first, before anything is
+   * audited), `INVALID_SCOPE_IDENTIFIER`, `PUSH_DEVICE_STORE_UNAVAILABLE`, or what `send` throws.
+   * With `preference` and the `preferences` option, also `INVALID_QUERY` and
+   * `PREFERENCE_STORE_UNAVAILABLE`.
+   */
+  sendToUser(input: PushSendToUserInput): Promise<PushSendToUserResult> {
+    return ownChecked(
+      this.observed((progress) => this.sendToUserUnobserved(input, progress)),
       OWNER
     )
   }
@@ -290,9 +392,69 @@ export class PushService {
     return result
   }
 
+  private async sendToUserUnobserved(
+    raw: PushSendToUserInput,
+    progress: SendProgress
+  ): Promise<PushSendToUserResult> {
+    const devices = this.userDevices()
+    const { scope, purpose, message, preference } = readUserSend(raw)
+    if (preference !== undefined) {
+      const ref =
+        typeof preference === 'object' && preference !== null
+          ? { userId: scope.userId, event: readName(preference, 'event') }
+          : preference
+      const refused = await own(this.skipped(ref, { ...scope, tokenCount: 0 }, progress), OWNER)
+      if (refused) {
+        assertStandardRealmRoot(OWNER)
+        return noDevices(true)
+      }
+    }
+    const tokens = await own(devices.tokensOf(scope), OWNER)
+    if (tokens.length === 0) {
+      progress.stage = 'skipped'
+      assertStandardRealmRoot(OWNER)
+      return noDevices(false)
+    }
+    const answer = await own(
+      this.sendUnobserved({ ...message, tokens, ...scope }, progress, purpose),
+      OWNER
+    )
+    const unregistered = answer.results
+      .filter((result) => Reflect.get(result, 'reason') === 'token_unregistered')
+      .map((result) => result.token)
+    const removed =
+      unregistered.length === 0 ? 0 : await own(devices.prune(scope, unregistered), OWNER)
+    assertStandardRealmRoot(OWNER)
+    return tallyOf(answer.results, removed)
+  }
+
+  /** The registry reads and prunes of a send to a user. */
+  private userDevices(): PushUserDevices {
+    const devices = this.options.push?.devices
+    const store = this.deviceStore
+    if (!devices || !store) {
+      throw new NotificationException('PUSH_DEVICES_NOT_CONFIGURED')
+    }
+    this.userDevicesOf ??= new PushUserDevices(
+      devices,
+      store,
+      this.logger,
+      new PushDeviceAudit(
+        this.auditLog,
+        this.logger,
+        (userId) => this.options.audit.maskRecipient(userId),
+        () => storeNameOf(store),
+        OWNER
+      ),
+      OWNER
+    )
+    return this.userDevicesOf
+  }
+
   private async sendUnobserved(
     raw: PushSendInput,
-    progress: SendProgress
+    progress: SendProgress,
+    purpose?: string
   ): Promise<PushSendResult> {
     const push = this.requireOptions()
     if (typeof raw !== 'object' || raw === null) {
@@ -319,7 +481,7 @@ export class PushService {
       tokens: usable,
       ...(ttlSeconds === undefined ? {} : { ttlSeconds })
     }
-    const scope: SendScope = { tenantId, userId, tokenCount: read.tokens.length }
+    const scope: SendScope = { tenantId, userId, tokenCount: read.tokens.length, purpose }
     const delivered: readonly unknown[] =
       usable.length === 0 ? usable : (await own(this.deliver(send, scope, progress), OWNER)).results
     const answer = answerOf(read.tokens, delivered)
@@ -451,7 +613,8 @@ export class PushService {
         providerName: this.providerName(),
         errorMessage: 'push provider failed',
         metadata: { tokens: scope.tokenCount },
-        ...(scope.userId === undefined ? {} : { userId: scope.userId })
+        ...(scope.userId === undefined ? {} : { userId: scope.userId }),
+        ...(scope.purpose === undefined ? {} : { purpose: scope.purpose })
       }),
       OWNER
     )
@@ -482,7 +645,7 @@ export class PushService {
 
   /** The audit entry of a send the provider answered. */
   private auditEntry(scope: SendScope, answer: PushSendResult): NotificationLogEntry {
-    const { tenantId, userId, tokenCount } = scope
+    const { tenantId, userId, tokenCount, purpose } = scope
     const failed = answer.results.filter(hasFailed).length
     return {
       timestamp: Date.now(),
@@ -492,7 +655,8 @@ export class PushService {
       recipient: `devices:${String(tokenCount)}`,
       providerName: this.providerName(),
       metadata: { tokens: tokenCount, failed },
-      ...(userId === undefined ? {} : { userId })
+      ...(userId === undefined ? {} : { userId }),
+      ...(purpose === undefined ? {} : { purpose })
     }
   }
 

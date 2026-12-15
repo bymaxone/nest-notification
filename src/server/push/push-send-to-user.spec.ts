@@ -1,0 +1,522 @@
+/**
+ * @fileoverview `PushService.sendToUser`: sends to a user's devices, prunes the unregistered ones,
+ * and never lets a device token out.
+ * @layer test
+ */
+
+import { inspect } from 'node:util'
+
+import { Logger } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+
+import type { PushFailureReason } from '../../shared/types/push.types'
+import { BymaxNotificationModule } from '../bymax-notification.module'
+import type { BymaxNotificationModuleOptions } from '../interfaces/notification-module-options.interface'
+import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
+import type { IPushDeviceStore, PushDevice } from '../interfaces/push-device-store.interface'
+import type { IPushProvider, PushSendOptions } from '../interfaces/push-provider.interface'
+import { PushService } from '../services/push.service'
+import { loggedEvent } from '../__tests__/logged'
+
+import { InMemoryNotificationPreferenceStore } from '../preferences/in-memory-preference.store'
+
+import { InMemoryPushDeviceStore } from './in-memory-push-device.store'
+
+const SECRET = 'k'.repeat(32)
+const TOKEN_A = 'planted-token-aaaaaaaaaaaa'
+const TOKEN_B = 'planted-token-bbbbbbbbbbbb'
+const TOKEN_C = 'planted-token-cccccccccccc'
+const SCOPE = { tenantId: 't', userId: 'u' }
+const MESSAGE = { title: 'Hello', body: 'World' }
+
+const REASONS: readonly PushFailureReason[] = [
+  'token_unregistered',
+  'token_invalid',
+  'message_too_big',
+  'rate_limited',
+  'provider_unavailable',
+  'credentials',
+  'unknown'
+]
+
+const device = (token: string, lastSeenAt = 1): PushDevice => ({
+  tenantId: 't',
+  userId: 'u',
+  token,
+  platform: 'android',
+  registeredAt: 1,
+  lastSeenAt
+})
+
+interface Rig {
+  push: PushService
+  store: IPushDeviceStore
+  sent: PushSendOptions[]
+  audit: NotificationLogEntry[]
+  warn: jest.SpyInstance
+}
+
+interface RigOptions {
+  /** The reason the provider gives a token, by token; a token not named is accepted. */
+  reasons?: Record<string, PushFailureReason | 'error'>
+  throws?: boolean
+  store?: IPushDeviceStore
+  devices?: boolean
+  auditFails?: (entry: NotificationLogEntry) => boolean
+  preferences?: boolean
+}
+
+const rig = async (options: RigOptions = {}): Promise<Rig> => {
+  const store = options.store ?? new InMemoryPushDeviceStore()
+  for (const token of [TOKEN_A, TOKEN_B, TOKEN_C]) {
+    await store.upsert(device(token), 10)
+  }
+  const sent: PushSendOptions[] = []
+  const audit: NotificationLogEntry[] = []
+  const provider: IPushProvider = {
+    name: 'fake',
+    isConfigured: () => true,
+    send: async (message) => {
+      sent.push(message)
+      if (options.throws) {
+        throw new Error('provider said no')
+      }
+      return {
+        results: [message.tokens].flat().map((token) => {
+          const reason = options.reasons?.[token]
+          if (reason === undefined) {
+            return { token, messageId: 'm' }
+          }
+          return reason === 'error' ? { token, error: 'boom' } : { token, reason, retryable: false }
+        })
+      } as never
+    }
+  }
+  const module: BymaxNotificationModuleOptions = {
+    push: {
+      provider,
+      ...(options.devices === false ? {} : { devices: { store, idSecret: SECRET } })
+    },
+    audit: {
+      repository: {
+        name: 'recorder',
+        create: async (entry) => {
+          if (options.auditFails?.(entry)) {
+            throw new Error('audit sink down')
+          }
+          audit.push(entry)
+        }
+      }
+    },
+    ...(options.preferences
+      ? {
+          preferences: {
+            store: new InMemoryNotificationPreferenceStore(),
+            events: [
+              { key: 'news', channels: ['push'], defaults: { push: false } },
+              { key: 'alerts', channels: ['push'], defaults: { push: true } }
+            ]
+          }
+        }
+      : {})
+  }
+  const moduleRef = await Test.createTestingModule({
+    imports: [BymaxNotificationModule.forRoot(module)]
+  }).compile()
+  return {
+    push: moduleRef.get(PushService),
+    store,
+    sent,
+    audit,
+    warn: jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+  }
+}
+
+const everything = (value: unknown): string => inspect(value, { depth: 12, showHidden: true })
+
+afterEach(() => {
+  jest.restoreAllMocks()
+})
+
+describe('PushService.sendToUser registration', () => {
+  it('reads the devices of the registry when the module is built by forRootAsync', async () => {
+    const store = new InMemoryPushDeviceStore()
+    await store.upsert(device(TOKEN_A), 10)
+    const sent: PushSendOptions[] = []
+    const provider: IPushProvider = {
+      name: 'fake',
+      isConfigured: () => true,
+      send: async (message) => {
+        sent.push(message)
+        return { results: [{ token: TOKEN_A, messageId: 'm' }] } as never
+      }
+    }
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        BymaxNotificationModule.forRootAsync({
+          useFactory: () => ({ push: { provider, devices: { store, idSecret: SECRET } } })
+        })
+      ]
+    }).compile()
+
+    const result = await moduleRef.get(PushService).sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(result).toStrictEqual({ devices: 1, accepted: 1, removed: 0, failures: {} })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('refuses a user send from forRootAsync without push.devices', async () => {
+    const provider: IPushProvider = {
+      name: 'fake',
+      isConfigured: () => true,
+      send: async () => ({ results: [] }) as never
+    }
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        BymaxNotificationModule.forRootAsync({ useFactory: () => ({ push: { provider } }) })
+      ]
+    }).compile()
+
+    await expect(
+      moduleRef.get(PushService).sendToUser({ ...SCOPE, ...MESSAGE })
+    ).rejects.toMatchObject({ code: 'notification.push_devices_not_configured' })
+  })
+})
+
+describe('PushService.sendToUser', () => {
+  it('sends once to every device of the user and tallies the answer', async () => {
+    const { push, sent } = await rig({ reasons: { [TOKEN_B]: 'rate_limited', [TOKEN_C]: 'error' } })
+
+    const result = await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(sent).toHaveLength(1)
+    expect([sent[0]?.tokens].flat().sort()).toEqual([TOKEN_A, TOKEN_B, TOKEN_C])
+    expect(result).toStrictEqual({
+      devices: 3,
+      accepted: 1,
+      removed: 0,
+      failures: { rate_limited: 1, unknown: 1 }
+    })
+  })
+
+  it('records one entry of the send, with the category as purpose and the user', async () => {
+    const { push, audit } = await rig()
+
+    await push.sendToUser({ ...SCOPE, ...MESSAGE, category: 'order.shipped' })
+
+    expect(audit).toHaveLength(1)
+    expect(audit[0]).toMatchObject({
+      channel: 'push',
+      verb: 'sent',
+      purpose: 'order.shipped',
+      userId: 'u',
+      recipient: 'devices:3',
+      metadata: { tokens: 3, failed: 0 }
+    })
+  })
+
+  it('records no purpose when no category is given', async () => {
+    const { push, audit } = await rig()
+
+    await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(audit[0]).not.toHaveProperty('purpose')
+  })
+
+  it.each(REASONS)(
+    'on %s, removes the device only when it is token_unregistered',
+    async (reason) => {
+      const { push, store } = await rig({ reasons: { [TOKEN_B]: reason } })
+
+      const result = await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+      const expected = reason === 'token_unregistered' ? 1 : 0
+      expect(result.removed).toBe(expected)
+      expect(await store.countByUser('t', 'u')).toBe(3 - expected)
+    }
+  )
+
+  it('removes every unregistered device in one call and records each by its id', async () => {
+    const { push, store, audit } = await rig({
+      reasons: { [TOKEN_A]: 'token_unregistered', [TOKEN_C]: 'token_unregistered' }
+    })
+    const removeMany = jest.spyOn(store, 'removeMany')
+
+    const result = await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(removeMany).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ devices: 3, accepted: 1, removed: 2 })
+    const removed = audit.filter((entry) => entry.verb === 'push_device_unregistered')
+    expect(removed).toHaveLength(2)
+    expect(removed[0]).toMatchObject({
+      action: 'notification.push_device.unregistered',
+      outcome: 'succeeded',
+      details: { reason: 'token_unregistered', source: 'send' },
+      userId: 'u'
+    })
+    expect(removed.map((entry) => entry.target)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^[0-9a-f]{16}$/)])
+    )
+  })
+
+  it('answers zeros and calls no provider when the user has no device', async () => {
+    const { push, sent, audit } = await rig()
+    await push.sendToUser({ tenantId: 't', userId: 'nobody', ...MESSAGE }).then((result) => {
+      expect(result).toStrictEqual({ devices: 0, accepted: 0, removed: 0, failures: {} })
+    })
+
+    expect(sent).toHaveLength(0)
+    expect(audit).toHaveLength(0)
+  })
+
+  it('still refuses a bad message for a user with no device', async () => {
+    const { push } = await rig()
+
+    await expect(
+      push.sendToUser({ tenantId: 't', userId: 'nobody', title: 7 as never, body: 'x' })
+    ).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+  })
+
+  it('records no removal entry when the store reports that it removed none', async () => {
+    const { push, store, audit } = await rig({ reasons: { [TOKEN_A]: 'token_unregistered' } })
+    jest.spyOn(store, 'removeMany').mockResolvedValue(0)
+
+    const result = await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(result).toMatchObject({ removed: 0, failures: { token_unregistered: 1 } })
+    expect(audit.filter((entry) => entry.verb === 'push_device_unregistered')).toHaveLength(0)
+  })
+
+  it('records the category as the purpose of the failed entry of a provider failure', async () => {
+    const { push, audit } = await rig({ throws: true })
+
+    await expect(
+      push.sendToUser({ ...SCOPE, ...MESSAGE, category: 'order.shipped' })
+    ).rejects.toMatchObject({ code: 'notification.push_send_failed' })
+
+    expect(audit.filter((entry) => entry.verb === 'failed')).toEqual([
+      expect.objectContaining({ purpose: 'order.shipped', userId: 'u' })
+    ])
+  })
+
+  it('rethrows a provider failure and removes nothing', async () => {
+    const { push, store } = await rig({ throws: true })
+
+    await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).rejects.toMatchObject({
+      code: 'notification.push_send_failed'
+    })
+    expect(await store.countByUser('t', 'u')).toBe(3)
+  })
+
+  it('warns and reports none removed when the store cannot remove, and still resolves', async () => {
+    const store = new InMemoryPushDeviceStore()
+    jest.spyOn(store, 'removeMany').mockRejectedValue(new Error(`store said ${TOKEN_A}`))
+    const { push, warn, audit } = await rig({ store, reasons: { [TOKEN_A]: 'token_unregistered' } })
+
+    const result = await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(result).toMatchObject({ devices: 3, accepted: 2, removed: 0 })
+    const lines = warn.mock.calls.filter(
+      (call) => loggedEvent(call) === 'NOTIFICATION_PUSH_PRUNE_FAILED'
+    )
+    expect(lines).toHaveLength(1)
+    expect(lines[0]?.[0]).toMatchObject({ tokens: 1 })
+    expect(audit.some((entry) => entry.verb === 'push_device_unregistered')).toBe(false)
+  })
+
+  it.each([
+    ['a wrong count', 'many'],
+    ['a negative count', -1]
+  ])('treats %s from the store as a failed prune', async (_title, answer) => {
+    const store = new InMemoryPushDeviceStore()
+    jest.spyOn(store, 'removeMany').mockResolvedValue(answer as never)
+    const { push } = await rig({ store, reasons: { [TOKEN_A]: 'token_unregistered' } })
+
+    await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).resolves.toMatchObject({ removed: 0 })
+  })
+
+  it('does not fail the send when the entry of a removal is not written', async () => {
+    const { push } = await rig({
+      reasons: { [TOKEN_A]: 'token_unregistered' },
+      auditFails: (entry) => entry.verb === 'push_device_unregistered'
+    })
+
+    await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).resolves.toMatchObject({ removed: 1 })
+  })
+
+  it('reads the devices before it audits and refuses without the registry', async () => {
+    const { push, audit, sent } = await rig({ devices: false })
+
+    await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).rejects.toMatchObject({
+      code: 'notification.push_devices_not_configured'
+    })
+    expect(audit).toHaveLength(0)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('does not change what send does without the registry', async () => {
+    const { push, sent } = await rig({ devices: false })
+
+    await expect(
+      push.send({ tenantId: 't', tokens: [TOKEN_A], ...MESSAGE })
+    ).resolves.toMatchObject({ results: [{ token: TOKEN_A }] })
+    expect(sent).toHaveLength(1)
+  })
+
+  it.each([
+    ['an input that is not an object', null],
+    ['a blank tenant', { ...SCOPE, tenantId: ' ', ...MESSAGE }],
+    ['a blank user', { ...SCOPE, userId: '', ...MESSAGE }],
+    ['a category with a capital', { ...SCOPE, ...MESSAGE, category: 'Order' }],
+    ['an empty category', { ...SCOPE, ...MESSAGE, category: '' }],
+    ['a category of 65 characters', { ...SCOPE, ...MESSAGE, category: 'a'.repeat(65) }],
+    ['a category that is not text', { ...SCOPE, ...MESSAGE, category: 7 }]
+  ])('refuses %s before it reads or sends', async (_title, input) => {
+    const { push, sent, store } = await rig()
+    const list = jest.spyOn(store, 'listByUser')
+
+    await expect(push.sendToUser(input as never)).rejects.toMatchObject({
+      code: 'notification.invalid_scope_identifier'
+    })
+    expect(list).not.toHaveBeenCalled()
+    expect(sent).toHaveLength(0)
+  })
+
+  it('accepts a category of 64 characters of the allowed set', async () => {
+    const { push, audit } = await rig()
+    const category = 'a0_.-'.repeat(12) + 'abcd'
+
+    await push.sendToUser({ ...SCOPE, ...MESSAGE, category })
+
+    expect(audit[0]).toMatchObject({ purpose: category })
+  })
+
+  it('reports the store as unavailable when it cannot list, and sends nothing', async () => {
+    const store = new InMemoryPushDeviceStore()
+    jest.spyOn(store, 'listByUser').mockRejectedValue(new Error(`store said ${TOKEN_A}`))
+    const { push, sent } = await rig({ store })
+
+    const failure = await push.sendToUser({ ...SCOPE, ...MESSAGE }).catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({ code: 'notification.push_device_store_unavailable' })
+    expect(everything(failure)).not.toContain(TOKEN_A)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('reports the store as unavailable when it answers something that is not a device list', async () => {
+    const store = new InMemoryPushDeviceStore()
+    jest.spyOn(store, 'listByUser').mockResolvedValue([{ token: TOKEN_A }] as never)
+    const { push, sent } = await rig({ store })
+
+    await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).rejects.toMatchObject({
+      code: 'notification.push_device_store_unavailable'
+    })
+    expect(sent).toHaveLength(0)
+  })
+
+  describe('with preferences', () => {
+    it('answers a refusal as skipped, reads no device and calls no provider', async () => {
+      const { push, store, sent, audit } = await rig({ preferences: true })
+      const list = jest.spyOn(store, 'listByUser')
+
+      const result = await push.sendToUser({ ...SCOPE, ...MESSAGE, preference: { event: 'news' } })
+
+      expect(result).toStrictEqual({
+        devices: 0,
+        accepted: 0,
+        removed: 0,
+        failures: {},
+        isSkipped: true
+      })
+      expect(list).not.toHaveBeenCalled()
+      expect(sent).toHaveLength(0)
+      expect(audit).toHaveLength(1)
+      expect(audit[0]).toMatchObject({ verb: 'skipped', userId: 'u' })
+    })
+
+    it('sends when the user allows the event', async () => {
+      const { push, sent } = await rig({ preferences: true })
+
+      const result = await push.sendToUser({
+        ...SCOPE,
+        ...MESSAGE,
+        preference: { event: 'alerts' }
+      })
+
+      expect(result).toMatchObject({ devices: 3, accepted: 3 })
+      expect(result).not.toHaveProperty('isSkipped')
+      expect(sent).toHaveLength(1)
+    })
+
+    it('refuses a preference that is not an object', async () => {
+      const { push } = await rig({ preferences: true })
+
+      await expect(
+        push.sendToUser({ ...SCOPE, ...MESSAGE, preference: 'news' as never })
+      ).rejects.toMatchObject({ code: 'notification.invalid_query' })
+    })
+  })
+
+  describe('a planted token', () => {
+    const leaks = (rigged: Rig, ...outcomes: unknown[]): string =>
+      everything([
+        outcomes,
+        rigged.audit,
+        rigged.warn.mock.calls,
+        jest.mocked(Logger.prototype.log).mock?.calls ?? []
+      ])
+
+    it.each([TOKEN_A, TOKEN_B, TOKEN_C])(
+      'is never in an answer, entry or line of %s',
+      async (token) => {
+        const rigged = await rig({ reasons: { [token]: 'token_unregistered' } })
+
+        const result = await rigged.push.sendToUser({ ...SCOPE, ...MESSAGE, category: 'x' })
+
+        expect(leaks(rigged, result)).not.toContain('planted-token')
+      }
+    )
+
+    it('is never in the failure of a provider that throws', async () => {
+      const rigged = await rig({ throws: true })
+
+      const failure = await rigged.push
+        .sendToUser({ ...SCOPE, ...MESSAGE })
+        .catch((e: unknown) => e)
+
+      expect(leaks(rigged, failure)).not.toContain('planted-token')
+    })
+
+    it('is never in a refusal by preference', async () => {
+      const rigged = await rig({ preferences: true })
+
+      const result = await rigged.push.sendToUser({
+        ...SCOPE,
+        ...MESSAGE,
+        preference: { event: 'news' }
+      })
+
+      expect(leaks(rigged, result)).not.toContain('planted-token')
+    })
+
+    it('is never in a refusal of the input', async () => {
+      const rigged = await rig()
+
+      const failure = await rigged.push
+        .sendToUser({ ...SCOPE, ...MESSAGE, category: TOKEN_A.toUpperCase() })
+        .catch((e: unknown) => e)
+
+      expect(leaks(rigged, failure).toLowerCase()).not.toContain('planted-token')
+    })
+
+    it('is never in the failure of a prune', async () => {
+      const store = new InMemoryPushDeviceStore()
+      jest.spyOn(store, 'removeMany').mockRejectedValue(new Error(`store said ${TOKEN_A}`))
+      const rigged = await rig({ store, reasons: { [TOKEN_A]: 'token_unregistered' } })
+
+      const result = await rigged.push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+      expect(leaks(rigged, result)).not.toContain('planted-token')
+    })
+  })
+})
