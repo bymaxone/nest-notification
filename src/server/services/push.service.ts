@@ -116,9 +116,6 @@ function outcomeOf(progress: SendProgress, error: unknown): NotificationSendOutc
   return isLibraryError(error) ? 'rejected' : 'failed'
 }
 
-/** A token that passes the message checks of a send to a user that has no device yet. */
-const PLACEHOLDER_TOKEN = 'placeholder-token'
-
 /** What a send to a user answers when it sent nothing. */
 function noDevices(isSkipped: boolean): PushSendToUserResult {
   return {
@@ -150,9 +147,10 @@ function readUserSend(raw: PushSendToUserInput): {
   scopeIdentifier(OWNER, 'userId', userId)
   const purpose = readCategory(OWNER, category)
   // The message is judged before anything is read, so a user with no device still refuses a bad one.
+  // The user id stands in for the token the message checks need: no device has been read yet.
   const { message } = readPush(OWNER, {
     ...copyByName(raw, PUSH_KEYS),
-    tokens: [PLACEHOLDER_TOKEN]
+    tokens: [userId as string]
   } as PushSendOptions)
   const scope = { tenantId: tenantId as string, userId: userId as string }
   return { scope, purpose, message, preference }
@@ -409,15 +407,14 @@ export class PushService {
         OWNER
       )
       if (refused) {
-        assertStandardRealmRoot(OWNER)
-        return noDevices(true)
+        // Every host call is judged already: resolving the answer reads nothing a caller planted.
+        return accepted(noDevices(true))
       }
     }
     const tokens = await own(devices.tokensOf(scope), OWNER)
     if (tokens.length === 0) {
       progress.stage = 'skipped'
-      assertStandardRealmRoot(OWNER)
-      return noDevices(false)
+      return accepted(noDevices(false))
     }
     const answer = await own(
       this.sendUnobserved({ ...message, tokens, ...scope }, progress, purpose),

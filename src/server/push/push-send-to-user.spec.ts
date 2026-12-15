@@ -16,7 +16,7 @@ import type { NotificationLogEntry } from '../interfaces/notification-log-reposi
 import type { IPushDeviceStore, PushDevice } from '../interfaces/push-device-store.interface'
 import type { IPushProvider, PushSendOptions } from '../interfaces/push-provider.interface'
 import { PushService } from '../services/push.service'
-import { loggedEvent } from '../__tests__/logged'
+import { loggedEvent, loggedText } from '../__tests__/logged'
 
 import { InMemoryNotificationPreferenceStore } from '../preferences/in-memory-preference.store'
 
@@ -64,6 +64,8 @@ interface RigOptions {
   devices?: boolean
   auditFails?: (entry: NotificationLogEntry) => boolean
   preferences?: boolean
+  /** The preference store of the module, so a case can have it answer in its own way. */
+  preferenceStore?: InMemoryNotificationPreferenceStore
   /** Makes the provider's answer plant a property on `Object.prototype` when its token is read. */
   plants?: boolean
 }
@@ -120,7 +122,7 @@ const moduleOptions = (
   ...(options.preferences
     ? {
         preferences: {
-          store: new InMemoryNotificationPreferenceStore(),
+          store: options.preferenceStore ?? new InMemoryNotificationPreferenceStore(),
           events: [
             { key: 'news', channels: ['push'], defaults: { push: false } },
             { key: 'alerts', channels: ['push'], defaults: { push: true } }
@@ -610,6 +612,176 @@ describe('PushService.sendToUser', () => {
       const result = await rigged.push.sendToUser({ ...SCOPE, ...MESSAGE })
 
       expect(leaks(rigged, result)).not.toContain('planted-token')
+    })
+  })
+})
+
+/** What a refusal of this service names: the boundary, the parameter and the reason. */
+const refusal = (parameter: string, reason: string): object => ({
+  code: 'notification.invalid_scope_identifier',
+  details: { boundary: 'PushService', parameter, reason }
+})
+
+describe('PushService.sendToUser refusals', () => {
+  it.each([
+    ['null', null],
+    ['a string', 'user'],
+    ['a number', 5]
+  ])('names the input as what it refuses when it is %s', async (_title, input) => {
+    const { push } = await rig()
+
+    await expect(push.sendToUser(input as never)).rejects.toMatchObject({
+      response: { error: expect.objectContaining(refusal('input', 'must be an object')) }
+    })
+  })
+
+  it.each(['tenantId', 'userId'])('names %s as what it refuses', async (field) => {
+    const { push } = await rig()
+
+    await expect(
+      push.sendToUser({ ...SCOPE, ...MESSAGE, [field]: 'x'.repeat(129) })
+    ).rejects.toMatchObject({
+      response: { error: { details: { boundary: 'PushService', parameter: field } } }
+    })
+  })
+
+  it('names the category as what it refuses, and says what it takes', async () => {
+    const { push } = await rig()
+
+    await expect(
+      push.sendToUser({ ...SCOPE, ...MESSAGE, category: 'Not A Category' })
+    ).rejects.toMatchObject({
+      response: {
+        error: expect.objectContaining(
+          refusal('category', 'must be 1 to 64 characters of a-z, 0-9, _, . and -')
+        )
+      }
+    })
+  })
+
+  it.each([
+    ['null', null],
+    ['a number', 5]
+  ])('refuses a preference that is %s as an invalid query', async (_title, preference) => {
+    const { push, sent } = await rig({ preferences: true })
+
+    await expect(
+      push.sendToUser({ ...SCOPE, ...MESSAGE, preference: preference as never })
+    ).rejects.toMatchObject({ code: 'notification.invalid_query' })
+    expect(sent).toHaveLength(0)
+  })
+})
+
+describe('PushService.sendToUser without a preference', () => {
+  it('sends when the module has preferences and the call names none', async () => {
+    const { push } = await rig({ preferences: true })
+
+    await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).resolves.toMatchObject({
+      devices: 3,
+      accepted: 3
+    })
+  })
+
+  it('does not say the module lacks preferences when the call names none', async () => {
+    const { push, warn } = await rig()
+
+    await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(
+      warn.mock.calls.filter(
+        (call) => loggedEvent(call) === 'NOTIFICATION_PREFERENCES_NOT_CONFIGURED'
+      )
+    ).toHaveLength(0)
+  })
+
+  it('asks the store to remove nothing when the provider reported no device unregistered', async () => {
+    const { push, store } = await rig()
+    const remove = jest.spyOn(store, 'removeMany')
+
+    await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(remove).not.toHaveBeenCalled()
+  })
+})
+
+describe('PushService.sendToUser when host code changes the realm', () => {
+  const plant = (): void => {
+    Reflect.set(Object.prototype, 'plantedByHost', 1)
+  }
+  const unplant = (): void => {
+    Reflect.deleteProperty(Object.prototype, 'plantedByHost')
+  }
+
+  it('refuses a send the preferences refused when the preference store changed the realm', async () => {
+    const preferenceStore = new InMemoryNotificationPreferenceStore()
+    jest.spyOn(preferenceStore, 'get').mockImplementation(async () => {
+      plant()
+      return null
+    })
+    const { push, sent } = await rig({ preferences: true, preferenceStore })
+
+    try {
+      await expect(
+        push.sendToUser({ ...SCOPE, ...MESSAGE, preference: { event: 'news' } })
+      ).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+    } finally {
+      unplant()
+    }
+    expect(sent).toHaveLength(0)
+  })
+
+  it('refuses a send to a user with no device when the registry changed the realm', async () => {
+    const { push, store, sent } = await rig()
+    jest.spyOn(store, 'listByUser').mockImplementation(async () => {
+      plant()
+      return []
+    })
+
+    try {
+      await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).rejects.toMatchObject({
+        code: 'notification.invalid_scope_identifier'
+      })
+    } finally {
+      unplant()
+    }
+    expect(sent).toHaveLength(0)
+  })
+})
+
+describe('PushService.sendToUser prune failure', () => {
+  it('says in the warning that the send is not affected', async () => {
+    const store = new InMemoryPushDeviceStore()
+    jest.spyOn(store, 'removeMany').mockRejectedValue(new Error('down'))
+    const { push, warn } = await rig({ store, reasons: { [TOKEN_A]: 'token_unregistered' } })
+
+    await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    const line = warn.mock.calls.find(
+      (call) => loggedEvent(call) === 'NOTIFICATION_PUSH_PRUNE_FAILED'
+    )
+    expect(loggedText(line)).toBe(
+      '[PUSH_PRUNE_FAILED] Devices the provider reported unregistered could not be removed; the send is not affected.'
+    )
+  })
+})
+
+describe('PushService.sendToUser on the async path without a registry', () => {
+  it('starts and refuses a send, since the module has no device store', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        BymaxNotificationModule.forRootAsync({
+          useFactory: () => ({
+            push: { provider: fakeProvider({}, []) },
+            audit: { repository: { name: 'recorder', create: async () => undefined } }
+          })
+        })
+      ]
+    }).compile()
+
+    await expect(
+      moduleRef.get(PushService).sendToUser({ ...SCOPE, ...MESSAGE })
+    ).rejects.toMatchObject({
+      code: 'notification.push_devices_not_configured'
     })
   })
 })

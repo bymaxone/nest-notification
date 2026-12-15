@@ -489,7 +489,7 @@ function pushServiceProvider(): FactoryProvider {
       BYMAX_NOTIFICATION_AUDIT_SINK,
       NotificationPreferencesService,
       { token: BYMAX_NOTIFICATION_OBSERVER, optional: true },
-      { token: BYMAX_NOTIFICATION_PUSH_DEVICE_STORE, optional: true }
+      BYMAX_NOTIFICATION_PUSH_DEVICE_STORE
     ]
   }
 }
