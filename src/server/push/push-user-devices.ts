@@ -12,7 +12,7 @@ import { NOTIFICATION_LOG_EVENTS } from '../constants/log-events.constants'
 import type { IPushDeviceStore } from '../interfaces/push-device-store.interface'
 import type { PushDeviceScope } from '../interfaces/push-device.interface'
 import { logEvent } from '../utils/log-event'
-import { checkedAwait } from '../utils/realm-root'
+import { checkedAwait, own } from '../utils/realm-root'
 import { deviceCountOf, deviceTokensOf } from './push-device-answer'
 import type { PushDeviceAudit } from './push-device-audit'
 import type { ResolvedPushDevices } from './push-device-options'
@@ -84,17 +84,14 @@ export class PushUserDevices {
     }
     if (removed === tokens.length) {
       for (const token of tokens) {
-        await checkedAwait(
-          this.trail.settled(
-            {
-              action: 'unregistered',
-              tenantId: scope.tenantId,
-              userId: scope.userId,
-              target: this.devices.deviceIdOf(scope.tenantId, token),
-              details: { reason: 'token_unregistered', source: 'send' }
-            },
-            'succeeded'
-          ),
+        await own(
+          this.trail.afterAcceptance({
+            action: 'unregistered',
+            tenantId: scope.tenantId,
+            userId: scope.userId,
+            target: this.devices.deviceIdOf(scope.tenantId, token),
+            details: { reason: 'token_unregistered', source: 'send' }
+          }),
           this.owner
         )
       }
