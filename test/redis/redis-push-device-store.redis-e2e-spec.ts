@@ -126,7 +126,7 @@ describe('RedisPushDeviceStore against a real Redis', () => {
     await expect(store().countByTenant('t')).resolves.toBe(1)
   })
 
-  it('refuses a token over 256 characters before it reaches the server', async () => {
+  it('refuses a token over 256 characters and leaves no key behind', async () => {
     await expect(store().upsert(device('x'.repeat(257), 'u', 1), 10)).rejects.toMatchObject({
       code: 'notification.invalid_scope_identifier'
     })

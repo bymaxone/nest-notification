@@ -433,6 +433,7 @@ describe('PushDeviceService.unregister', () => {
       failing.service.unregister({ tenantId: 't', userId: 'u', token: TOKEN })
     )
     expect(error.code).toBe('notification.audit_failed')
+    expect(error.getStatus()).toBe(503)
     expect(await store.listByUser('t', 'u')).toHaveLength(1)
   })
 

@@ -183,6 +183,8 @@ describe('registrationOf', () => {
 
 describe('unregistrationOf', () => {
   it('should read a deviceId of the length the service issues', () => {
+    const deviceId = 'a'.repeat(DEVICE_ID_LENGTH)
+    expect(unregistrationOf({ tenantId: 't', userId: 'u', deviceId })).toMatchObject({ deviceId })
     expect(DEVICE_ID_LENGTH).toBe(16)
   })
 
