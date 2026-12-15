@@ -19,6 +19,7 @@ import { SmtpEmailProvider } from './providers/smtp-email.provider'
 import { makeAudit, makeProvider, makeRenderer } from './services/__tests__/email-service.fixtures'
 import { dummyRepo } from './services/__tests__/otp-service.fixtures'
 import { EmailService } from './services/email.service'
+import { InMemoryPushDeviceStore } from './push/in-memory-push-device.store'
 import { PushService } from './services/push.service'
 import { NotificationService } from './services/notification.service'
 import { OtpService } from './services/otp.service'
@@ -220,6 +221,38 @@ const ROWS: Record<NotificationLogEvent, Row> = {
     },
     errCarriesSentinel: false,
     fields: ['provider', 'reason', 'retryable', 'tokens', 'failed', 'answered']
+  },
+  NOTIFICATION_PUSH_PRUNE_FAILED: {
+    provoke: async () => {
+      // The store's error and the device token both carry the sentinel.
+      const token = `ExponentPushToken[${SENTINEL}]`
+      const store = new InMemoryPushDeviceStore()
+      await store.upsert(
+        { tenantId: 't', userId: 'u', token, platform: 'ios', registeredAt: 1, lastSeenAt: 1 },
+        5
+      )
+      jest.spyOn(store, 'removeMany').mockRejectedValue(new Error(`store said ${SENTINEL}`))
+      const provider = {
+        name: 'expo',
+        isConfigured: () => true,
+        send: () => Promise.resolve({ results: [{ token, reason: 'token_unregistered' as const }] })
+      }
+      const options = resolveOptions({
+        push: { provider, devices: { store, idSecret: 'k'.repeat(32) } },
+        audit: { repository: dummyRepo }
+      })
+      const service = new PushService(
+        options,
+        provider as never,
+        makeAudit(),
+        undefined,
+        undefined,
+        store
+      )
+      await service.sendToUser({ tenantId: 't', userId: 'u', title: 'Hello', body: 'World' })
+    },
+    errCarriesSentinel: false,
+    fields: ['tokens']
   },
   NOTIFICATION_SMTP_CLOSE_FAILED: {
     provoke: async () => {

@@ -55,6 +55,8 @@ export type {
   PushDeviceRegisterInput,
   PushDeviceRegisterResult,
   PushDeviceScope,
+  PushSendToUserInput,
+  PushSendToUserResult,
   PushDevicesOptions,
   PushDeviceTenantScope,
   PushDeviceUnregisterInput,

@@ -91,11 +91,14 @@ export function deviceViewsOf(
 
 /**
  * @param answer - What a counting method answered.
+ * @param atMost - The most devices the answer can name: a removal cannot remove more than it was asked to.
  * @returns The count.
- * @throws TypeError For anything that is not a non-negative safe integer.
+ * @throws TypeError For anything that is not a non-negative safe integer of at most `atMost`.
  */
-export function deviceCountOf(answer: unknown): number {
-  return Number.isSafeInteger(answer) && (answer as number) >= 0 ? (answer as number) : refuse()
+export function deviceCountOf(answer: unknown, atMost = Number.MAX_SAFE_INTEGER): number {
+  return Number.isSafeInteger(answer) && (answer as number) >= 0 && (answer as number) <= atMost
+    ? (answer as number)
+    : refuse()
 }
 
 /**
@@ -140,4 +143,22 @@ export function tokenOfDevice(
   return (answer as unknown[])
     .map((entry) => text(readName(entry as object, 'token')))
     .find((token) => deviceIdOf(scope.tenantId, token) === deviceId)
+}
+
+/**
+ * @param answer - What `listByUser` answered.
+ * @param scope - Whose devices were asked for.
+ * @param deviceIdOf - Turns a tenant's token into its id.
+ * @returns The tokens of the user's devices, for the one call that sends to them. They go no
+ * further than that call.
+ * @throws TypeError For anything that is not a list of devices of that pair.
+ */
+export function deviceTokensOf(
+  answer: unknown,
+  scope: PushDeviceScope,
+  deviceIdOf: (tenantId: string, token: string) => string
+): string[] {
+  // The whole list is read and judged, as a read of it is: a wrong entry is the store's failure.
+  deviceViewsOf(answer, scope, deviceIdOf)
+  return (answer as unknown[]).map((entry) => text(readName(entry as object, 'token')))
 }

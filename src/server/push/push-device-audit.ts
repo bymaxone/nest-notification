@@ -13,10 +13,11 @@ import type {
   NotificationLogOutcome,
   NotificationLogVerb
 } from '../interfaces/notification-log-repository.interface'
+import { auditAfterAcceptance } from '../utils/accepted-answer'
 import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
 import { isLibraryError } from '../utils/is-library-error'
-import { checkedAwait } from '../utils/realm-root'
+import { checkedAwait, own } from '../utils/realm-root'
 
 const { AUDIT_LOG_FAILED } = NOTIFICATION_ERROR_CODES
 
@@ -103,6 +104,20 @@ export class PushDeviceAudit {
       writeAudit(() => this.sink.create(this.entry(facts, outcome)), true, this.warn, this.owner),
       this.owner
     )
+  }
+
+  /**
+   * Records an action a send applied after the provider had the messages. A sink that changes the
+   * realm is warned about and goes no further: refusing now would have the caller send again.
+   */
+  async afterAcceptance(facts: DeviceAuditFacts): Promise<void> {
+    const write = writeAudit(
+      () => this.sink.create(this.entry(facts, 'succeeded')),
+      true,
+      this.warn,
+      this.owner
+    )
+    await own(auditAfterAcceptance(write, this.warn, this.owner), this.owner)
   }
 
   private entry(facts: DeviceAuditFacts, outcome: NotificationLogOutcome): NotificationLogEntry {

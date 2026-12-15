@@ -3,8 +3,9 @@
  * @layer domain
  */
 
-import type { PushPlatform } from '../../shared/types/push.types'
+import type { PushFailureReason, PushPlatform } from '../../shared/types/push.types'
 import type { IPushDeviceStore } from './push-device-store.interface'
+import type { PushSendOptions } from './push-provider.interface'
 
 /** The device registry of the push channel. */
 export interface PushDevicesOptions {
@@ -68,4 +69,29 @@ export interface PushDeviceConfig {
   maxDevicesPerUser: number | null
   /** Whether `idSecret` is set. The secret itself is never answered. */
   idSecretConfigured: boolean
+}
+
+/** A push for every device a user has registered. The message fields are those of `PushSendOptions`. */
+export interface PushSendToUserInput extends Omit<PushSendOptions, 'tokens'> {
+  tenantId: string
+  /** Whose devices receive it; also the user the entries of the send are recorded for. */
+  userId: string
+  /** What the push is about: 1 to 64 characters of `a-z`, `0-9`, `_`, `.` and `-`, recorded as the entry's `purpose`. */
+  category?: string
+  /** Send only if the user's preferences allow this event on `push`. */
+  preference?: { event: string }
+}
+
+/** What a send to a user answers. No device token and no `deviceId` is among it. */
+export interface PushSendToUserResult {
+  /** How many devices the user had. */
+  devices: number
+  /** How many of them the provider accepted. */
+  accepted: number
+  /** How many tokens the send removed because the provider reported them unregistered. */
+  removed: number
+  /** How many devices failed, by the provider's reason. */
+  failures: Partial<Record<PushFailureReason, number>>
+  /** `true` when the user's preferences refused the push: nothing was read or sent. */
+  isSkipped?: true
 }

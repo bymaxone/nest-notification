@@ -662,7 +662,7 @@ The `./react` subpath ships no `useInbox` hook: read the list through your own c
 
 ### 10. Push device registry
 
-`push.devices` keeps the devices of each user. `PushDeviceService` reads and writes the registry: it lists a user's devices, counts them per tenant and across tenants, registers a device and unregisters one. Sending to a user is not in this release, and `PushService.send` still takes the tokens you pass.
+`push.devices` keeps the devices of each user. `PushDeviceService` reads and writes the registry. `PushService.sendToUser` sends to a user's devices; `PushService.send` still takes the tokens you pass.
 
 ```typescript
 import { BymaxNotificationModule, RedisPushDeviceStore } from '@bymax-one/nest-notification'
@@ -734,6 +734,32 @@ export class RegisterDeviceController {
 }
 ```
 
+**Sending to a user.** `PushService.sendToUser` reads the user's devices, sends the message to all of them in one provider call, and removes the devices the provider reports as `token_unregistered`. It needs `push.devices` and a push provider.
+
+```typescript
+import { Injectable } from '@nestjs/common'
+import { PushService } from '@bymax-one/nest-notification'
+
+@Injectable()
+export class OrderNotifier {
+  constructor(private readonly push: PushService) {}
+
+  async shipped(tenantId: string, userId: string) {
+    // { devices, accepted, removed, failures }, for example { devices: 3, accepted: 2, removed: 1, failures: { token_unregistered: 1 } }
+    return this.push.sendToUser({
+      tenantId,
+      userId,
+      title: 'Your order shipped',
+      body: 'It arrives on Friday.',
+      category: 'order.shipped',
+      preference: { event: 'order_updates' }
+    })
+  }
+}
+```
+
+`category` is 1 to 64 characters of `a-z`, `0-9`, `_`, `.` and `-`, and is recorded as the `purpose` of the send's audit entry. With `preference: { event }` and the `preferences` option the user's `push` preference decides first: a refusal answers `{ devices: 0, accepted: 0, removed: 0, failures: {}, isSkipped: true }`, records one `skipped` entry with the category as its `purpose`, reads no device and calls no provider. A user with no device answers zeros and calls no provider. Only `token_unregistered` removes a device. `failures` counts the failed devices by reason. The removal is one `removeMany` call, and when the store removed all of them, each gets an entry with the verb `push_device_unregistered`, the `deviceId` as the target and `{ reason: 'token_unregistered', source: 'send' }` as details; a store that removed fewer answers a count that names no device, so none is recorded, and a count above the devices it was asked to remove is a failed removal. If the store cannot remove them, the send still resolves with `removed: 0` and `NOTIFICATION_PUSH_PRUNE_FAILED` is logged with the count; a removal entry that cannot be written never fails the send. A provider that throws removes nothing and `sendToUser` throws `notification.push_send_failed`. Without `push.devices` it throws `notification.push_devices_not_configured` before anything is read or audited. No answer, entry, log line or error carries a token.
+
 **Audit.** With an `audit` repository configured, each write that names a device records two entries: `requested` before the store is written and `succeeded` or `failed` after, with the verbs `push_device_registered` and `push_device_unregistered`, the `deviceId` as the target and the platform, `isNew` or `isRemoved` as details. If the `requested` entry cannot be written the call fails with `notification.audit_failed` and nothing is applied, whatever `audit.swallowErrors` says; an outcome entry that cannot be written is logged and never changes the answer. Without an `audit` repository the writes run unaudited. The library puts no timeout on the sink, so bound it in your own repository. No entry, log line or error carries a token or a label.
 
 **A push token is a credential.** No method of the service answers one: a device is named by its `deviceId`, the first 16 hexadecimal characters of an HMAC-SHA-256, under `idSecret`, of the tenant id, a NUL and the token, so one token has another `deviceId` in another tenant. The secret is at least 32 bytes, changing it changes every `deviceId`, and `describeConfig()` says only whether it is set.
@@ -784,22 +810,23 @@ Without `otp.codeSecret`, codes are stored in plaintext and the startup warning 
 
 Every operational line the library writes carries an `event` field and, in `message`, its human-readable text. With `@bymax-one/nest-logger` 1.4.23 or later `event` is a field of the entry, so match on it; with the default Nest logger the line prints as the object. `message` is the library's own text, bracketed tag included, and never the text of an error from a provider, a relay or your own code. Three events report such an error (`NOTIFICATION_RESEND_SEND_FAILED`, `NOTIFICATION_SMTP_SEND_FAILED` and `NOTIFICATION_OTP_TEMPLATE_NOT_RESOLVED`): they carry it as an `Error` in the `err` field, a copy with control characters written as visible sequences; for Resend and SMTP it is also scrubbed like the error your call receives, and a send whose provider text is withheld has no `err`. An event names what happened and never what it happened to: no recipient, identifier or error text is a field of it. The one exception to the shape is `NOTIFICATION_PUSH_SEND_FAILED`, which also carries closed fields: `provider` (the provider's `name`, bounded as above), `reason` (one value of `PushFailureReason`, or `mixed` when the failed tokens differ), `retryable` (whether sending again can be expected to succeed), `tokens` and `failed` (counts) and `answered` (`true` when the provider answered per token, `false` when it threw or answered in a shape that cannot be matched to the tokens). It carries no device token, title, body, data, credential or provider text, and no `err`. A line is written through one helper that catches what your logger throws, so a logger that throws synchronously loses the line and never fails a send, a verification or the module's start. Nest's `Logger` discards what your logger returns, so a logger method that is `async` and rejects cannot be caught by the library: the rejection is unhandled and, unless your application handles `unhandledRejection`, ends the Node process. Keep the logger methods synchronous, or catch inside them. In the entry `event` and `message` are the last keys, after `err` when there is one. A name your configuration supplies and the library writes into a line, an error or an audit entry (the storage's `name`, which also fills `providerName` in the audit entry and in the `OTP_STORAGE_UNAVAILABLE` and `OTP_STORAGE_FAILED` details; the email provider's `name`; the audit repository's `name`; `global.defaultLocale`; the class name `forRootAsync` refuses) is cut at 200 code points of the name, counted before any escaping, marked with `…`, and has each control, format (bidi, zero-width, byte order mark), line-separator and paragraph-separator character, and each lone surrogate, written as a visible `\uXXXX` sequence, so a name cannot start a second log line or reorder the text. A name that is not a string, or a getter that throws, is written as `[unreadable]`; the exception is `global.defaultLocale` and the other options, which are read once while the module is built, where a getter that throws fails the build with your own error.
 
-| Event                                     | Level   | When                                                                                                                           | Tag in the text                                   |
-| ----------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| `NOTIFICATION_BOOTSTRAP_OK`               | `log`   | `forRoot` built the module; the message names the active channels. `forRootAsync` does not log it.                             | `[BYMAX_NOTIFICATION_MODULE_BOOTSTRAP_OK]`        |
-| `NOTIFICATION_PLAINTEXT_OTP_CODES`        | `warn`  | `forRoot` or `forRootAsync` with an `otp` channel and no `otp.codeSecret`.                                                     | `[BYMAX_NOTIFICATION_PLAINTEXT_OTP_CODES]`        |
-| `NOTIFICATION_REDIS_NAMESPACE_UNUSED`     | `warn`  | `global.redisNamespace` is set; it does not reach `RedisOtpStorage`, which takes its own `namespace`. Constant text, no value. | `[BYMAX_NOTIFICATION_REDIS_NAMESPACE_UNUSED]`     |
-| `NOTIFICATION_CHANNEL_NOT_USABLE`         | `warn`  | A configured email or OTP channel's provider or storage reports `isConfigured()` as `false` at startup.                        | `[BYMAX_NOTIFICATION_CHANNEL_NOT_USABLE]`         |
-| `NOTIFICATION_OTP_FAILURES_NOT_CARRIED`   | `warn`  | The OTP storage lacks `getFailures`, `recordFailure` and `clearFailures`.                                                      | `[BYMAX_NOTIFICATION_OTP_FAILURES_NOT_CARRIED]`   |
-| `NOTIFICATION_OTP_TEMPLATE_NOT_RESOLVED`  | `warn`  | The default OTP email template does not resolve, or could not be checked.                                                      | `[BYMAX_NOTIFICATION_OTP_TEMPLATE_NOT_RESOLVED]`  |
-| `NOTIFICATION_AUDIT_WRITE_FAILED`         | `warn`  | An audit entry was not confirmed as written and the caller was not told (rate limited).                                        | `[BYMAX_NOTIFICATION_AUDIT_WRITE_FAILED]`         |
-| `NOTIFICATION_RESEND_SEND_FAILED`         | `warn`  | The Resend API call failed.                                                                                                    | `[RESEND_SEND_FAILED]`                            |
-| `NOTIFICATION_SMTP_SEND_FAILED`           | `warn`  | The SMTP send failed.                                                                                                          | `[SMTP_SEND_FAILED]`                              |
-| `NOTIFICATION_PUSH_SEND_FAILED`           | `warn`  | A push send failed: the provider threw, or every token failed and not only for token reasons. One line per send.               | `[PUSH_SEND_FAILED]`                              |
-| `NOTIFICATION_SMTP_CLOSE_FAILED`          | `warn`  | The SMTP transport could not be closed at shutdown.                                                                            | `[SMTP_CLOSE_FAILED]`                             |
-| `NOTIFICATION_NOOP_EMAIL`                 | `debug` | `NoOpEmailProvider` recorded a send, with the recipient masked.                                                                | `[NoOpEmail]`                                     |
-| `NOTIFICATION_INBOX_ANNOUNCE_FAILED`      | `warn`  | An inbox announcement failed, took over 2,000 ms or could not be made (at most one line a minute).                             | `[BYMAX_NOTIFICATION_INBOX_ANNOUNCE_FAILED]`      |
-| `NOTIFICATION_PREFERENCES_NOT_CONFIGURED` | `warn`  | A send carried `preference` and the module has no `preferences` option; it was made. Once per module.                          | `[BYMAX_NOTIFICATION_PREFERENCES_NOT_CONFIGURED]` |
+| Event                                     | Level   | When                                                                                                                                | Tag in the text                                   |
+| ----------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `NOTIFICATION_BOOTSTRAP_OK`               | `log`   | `forRoot` built the module; the message names the active channels. `forRootAsync` does not log it.                                  | `[BYMAX_NOTIFICATION_MODULE_BOOTSTRAP_OK]`        |
+| `NOTIFICATION_PLAINTEXT_OTP_CODES`        | `warn`  | `forRoot` or `forRootAsync` with an `otp` channel and no `otp.codeSecret`.                                                          | `[BYMAX_NOTIFICATION_PLAINTEXT_OTP_CODES]`        |
+| `NOTIFICATION_REDIS_NAMESPACE_UNUSED`     | `warn`  | `global.redisNamespace` is set; it does not reach `RedisOtpStorage`, which takes its own `namespace`. Constant text, no value.      | `[BYMAX_NOTIFICATION_REDIS_NAMESPACE_UNUSED]`     |
+| `NOTIFICATION_CHANNEL_NOT_USABLE`         | `warn`  | A configured email or OTP channel's provider or storage reports `isConfigured()` as `false` at startup.                             | `[BYMAX_NOTIFICATION_CHANNEL_NOT_USABLE]`         |
+| `NOTIFICATION_OTP_FAILURES_NOT_CARRIED`   | `warn`  | The OTP storage lacks `getFailures`, `recordFailure` and `clearFailures`.                                                           | `[BYMAX_NOTIFICATION_OTP_FAILURES_NOT_CARRIED]`   |
+| `NOTIFICATION_OTP_TEMPLATE_NOT_RESOLVED`  | `warn`  | The default OTP email template does not resolve, or could not be checked.                                                           | `[BYMAX_NOTIFICATION_OTP_TEMPLATE_NOT_RESOLVED]`  |
+| `NOTIFICATION_AUDIT_WRITE_FAILED`         | `warn`  | An audit entry was not confirmed as written and the caller was not told (rate limited).                                             | `[BYMAX_NOTIFICATION_AUDIT_WRITE_FAILED]`         |
+| `NOTIFICATION_RESEND_SEND_FAILED`         | `warn`  | The Resend API call failed.                                                                                                         | `[RESEND_SEND_FAILED]`                            |
+| `NOTIFICATION_SMTP_SEND_FAILED`           | `warn`  | The SMTP send failed.                                                                                                               | `[SMTP_SEND_FAILED]`                              |
+| `NOTIFICATION_PUSH_SEND_FAILED`           | `warn`  | A push send failed: the provider threw, or every token failed and not only for token reasons. One line per send.                    | `[PUSH_SEND_FAILED]`                              |
+| `NOTIFICATION_PUSH_PRUNE_FAILED`          | `warn`  | `sendToUser` could not remove the devices the provider reported unregistered; the send is not affected. Carries `tokens` (a count). | `[PUSH_PRUNE_FAILED]`                             |
+| `NOTIFICATION_SMTP_CLOSE_FAILED`          | `warn`  | The SMTP transport could not be closed at shutdown.                                                                                 | `[SMTP_CLOSE_FAILED]`                             |
+| `NOTIFICATION_NOOP_EMAIL`                 | `debug` | `NoOpEmailProvider` recorded a send, with the recipient masked.                                                                     | `[NoOpEmail]`                                     |
+| `NOTIFICATION_INBOX_ANNOUNCE_FAILED`      | `warn`  | An inbox announcement failed, took over 2,000 ms or could not be made (at most one line a minute).                                  | `[BYMAX_NOTIFICATION_INBOX_ANNOUNCE_FAILED]`      |
+| `NOTIFICATION_PREFERENCES_NOT_CONFIGURED` | `warn`  | A send carried `preference` and the module has no `preferences` option; it was made. Once per module.                               | `[BYMAX_NOTIFICATION_PREFERENCES_NOT_CONFIGURED]` |
 
 ### Metrics
 
@@ -1117,20 +1144,21 @@ pnpm mutation      # Stryker mutation testing
 
 ### Services
 
-| Service               | Method                                  | Returns                          | Purpose                                                               |
-| --------------------- | --------------------------------------- | -------------------------------- | --------------------------------------------------------------------- |
-| `OtpService`          | `generate()`                            | `{ expiresAt, cooldownSeconds }` | Mint a code, store it, optionally deliver it — never returns the code |
-| `OtpService`          | `verify()`                              | `OtpVerifyResult`                | Spend one attempt and compare in constant time                        |
-| `OtpService`          | `consume()`                             | `void`                           | Invalidate a verified code so it cannot be replayed                   |
-| `OtpService`          | `resend()`                              | `{ expiresAt, cooldownSeconds }` | Re-issue under the atomic cooldown                                    |
-| `OtpService`          | `getStatus()`                           | `OtpStatusResult`                | Read-only view (existence, expiry, attempts) — never the code         |
-| `EmailService`        | `send()`                                | `{ messageId }`                  | Send a literal subject + body                                         |
-| `EmailService`        | `sendTemplate()`                        | `{ messageId }`                  | Render a named template for a locale, then send                       |
-| `NotificationService` | `dispatch()`                            | `DispatchResult`                 | Channel-agnostic façade over the configured channels                  |
-| `NotificationService` | `getEnabledChannels()`                  | `NotificationChannel[]`          | Which channels this instance actually registered                      |
-| `NotificationService` | `getEmail()` / `getOtp()` / `getPush()` | the channel service              | Direct access when you already know the channel                       |
-| `PushService`         | `send()`                                | `PushSendResult`                 | Send one push to up to 1000 tokens                                    |
-| `PushService`         | `fetchReceipts()`                       | `PushReceiptResult[]`            | Ask the provider what became of accepted sends                        |
+| Service               | Method                                  | Returns                          | Purpose                                                                  |
+| --------------------- | --------------------------------------- | -------------------------------- | ------------------------------------------------------------------------ |
+| `OtpService`          | `generate()`                            | `{ expiresAt, cooldownSeconds }` | Mint a code, store it, optionally deliver it — never returns the code    |
+| `OtpService`          | `verify()`                              | `OtpVerifyResult`                | Spend one attempt and compare in constant time                           |
+| `OtpService`          | `consume()`                             | `void`                           | Invalidate a verified code so it cannot be replayed                      |
+| `OtpService`          | `resend()`                              | `{ expiresAt, cooldownSeconds }` | Re-issue under the atomic cooldown                                       |
+| `OtpService`          | `getStatus()`                           | `OtpStatusResult`                | Read-only view (existence, expiry, attempts) — never the code            |
+| `EmailService`        | `send()`                                | `{ messageId }`                  | Send a literal subject + body                                            |
+| `EmailService`        | `sendTemplate()`                        | `{ messageId }`                  | Render a named template for a locale, then send                          |
+| `NotificationService` | `dispatch()`                            | `DispatchResult`                 | Channel-agnostic façade over the configured channels                     |
+| `NotificationService` | `getEnabledChannels()`                  | `NotificationChannel[]`          | Which channels this instance actually registered                         |
+| `NotificationService` | `getEmail()` / `getOtp()` / `getPush()` | the channel service              | Direct access when you already know the channel                          |
+| `PushService`         | `send()`                                | `PushSendResult`                 | Send one push to up to 1000 tokens                                       |
+| `PushService`         | `sendToUser()`                          | `PushSendToUserResult`           | Send one push to every device of a user and remove the unregistered ones |
+| `PushService`         | `fetchReceipts()`                       | `PushReceiptResult[]`            | Ask the provider what became of accepted sends                           |
 
 | Service                          | Method             | Returns                              | Purpose                                          |
 | -------------------------------- | ------------------ | ------------------------------------ | ------------------------------------------------ |
@@ -1671,6 +1699,8 @@ Type-only exports: they carry no runtime code. The hooks that use them are descr
 | `PushDeviceRegisterResult`    | Answer of `register`.                            | `deviceId`, `isNew`.                                                                                                                                                                                                                                                       |
 | `PushDeviceUnregisterInput`   | Input of `unregister`.                           | `tenantId`, `userId` and exactly one of `token` and `deviceId`.                                                                                                                                                                                                            |
 | `PushDeviceUnregisterResult`  | Answer of `unregister`.                          | `isRemoved`.                                                                                                                                                                                                                                                               |
+| `PushSendToUserInput`         | Input of `PushService.sendToUser`.               | `PushSendOptions` without `tokens`, plus `tenantId` and `userId` (1 to 128 characters each), optional `category` and `preference`.                                                                                                                                         |
+| `PushSendToUserResult`        | Answer of `PushService.sendToUser`.              | `devices`, `accepted`, `removed`, `failures` and `isSkipped?`.                                                                                                                                                                                                             |
 | `PushDeviceTenantScope`       | Input of `count`.                                | `tenantId`.                                                                                                                                                                                                                                                                |
 | `PushDeviceCount`             | Answer of `count` and `countPlatform`.           | `devices`.                                                                                                                                                                                                                                                                 |
 | `PushDeviceConfig`            | Answer of `describeConfig`.                      | `isConfigured`, `store`, `maxDevicesPerUser`, `idSecretConfigured`.                                                                                                                                                                                                        |
@@ -1782,8 +1812,8 @@ Codes never change once published; default messages are English, so localize on 
 | `notification.inbox_store_unavailable`           | 503    | `InboxService` — the inbox store threw, rejected or answered something that is not what was asked; `details.isApplied` when a mark was stored and its unread count could not be read                                                                           |
 | `notification.limit_exceeded`                    | 400    | `InboxService` — a `limit` above 100, or more than 100 ids; it is refused, never cut down                                                                                                                                                                      |
 | `notification.inbox_invalid_item`                | 400    | `InboxService` — `publish` was given a type, title, body or target outside its rules; `details.field` names it, never its value                                                                                                                                |
-| `notification.push_devices_not_configured`       | 409    | `PushDeviceService` — `push.devices` is not configured                                                                                                                                                                                                         |
-| `notification.push_device_store_unavailable`     | 503    | `PushDeviceService` — the device store threw, rejected or answered something that is not what was asked                                                                                                                                                        |
+| `notification.push_devices_not_configured`       | 409    | `PushDeviceService`, `PushService.sendToUser` — `push.devices` is not configured                                                                                                                                                                               |
+| `notification.push_device_store_unavailable`     | 503    | `PushDeviceService`, `PushService.sendToUser` — the device store threw, rejected or answered something that is not what was asked                                                                                                                              |
 | `notification.push_invalid_device`               | 400    | `PushDeviceService` — the token, the platform, the label or the deviceId is not acceptable, or neither or both of `token` and `deviceId` were given; the details never carry the value                                                                         |
 | `notification.audit_failed`                      | 503    | `PushDeviceService`, `InboxService` — the `requested` audit entry of a write was not written, so nothing was applied; the sink's error is the `cause`                                                                                                          |
 
@@ -1819,7 +1849,7 @@ await emailService.send({
 ## 🚫 What This Library Does NOT Do
 
 - **No SMS channel.** Email, OTP and push exist; the SMS error codes and token are reserved.
-- **No token handling in `send`.** `PushService.send` keeps no token and removes none: your backend acts on the ones a result reports as `token_unregistered`. The optional `push.devices` registry has reads only in this release.
+- **No token handling in `send`.** `PushService.send` keeps no token and removes none: your backend acts on the ones a result reports as `token_unregistered`. With the optional `push.devices` registry, `PushService.sendToUser` reads a user's devices and removes the unregistered ones for you.
 - **No inbox delivery or UI.** The inbox stores and announces; the realtime transport and the components that show it are yours. It deletes no item: size and retention do.
 - **No HTTP endpoints.** It ships no controller or route. Your controller resolves the tenant, calls the services, and maps `verify()` results to responses.
 - **No rate limiting by IP.** It bounds failed attempts per recipient and purpose, not requests per client. Rate-limit the OTP endpoints yourself.
