@@ -51,7 +51,8 @@ export class PushUserDevices {
 
   /**
    * Removes the devices a provider reported unregistered, and records each as removed. A store that
-   * fails is warned and counted as having removed none: the send they follow already happened.
+   * fails is warned and counted as having removed none: the send they follow already happened. The
+   * store answers a count, which names no device: each is recorded only when the count covers all.
    *
    * @param scope - Whose devices.
    * @param tokens - The tokens to remove.
@@ -81,7 +82,7 @@ export class PushUserDevices {
       )
       return 0
     }
-    if (removed > 0) {
+    if (removed === tokens.length) {
       for (const token of tokens) {
         await checkedAwait(
           this.trail.settled(

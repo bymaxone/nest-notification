@@ -295,6 +295,27 @@ describe('PushService.sendToUser', () => {
     expect(audit.filter((entry) => entry.verb === 'push_device_unregistered')).toHaveLength(0)
   })
 
+  it('records no removal entry when the store removed fewer devices than were reported', async () => {
+    const { push, store, audit } = await rig({
+      reasons: { [TOKEN_A]: 'token_unregistered', [TOKEN_C]: 'token_unregistered' }
+    })
+    jest.spyOn(store, 'removeMany').mockResolvedValue(1)
+
+    const result = await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(result).toMatchObject({ removed: 1, failures: { token_unregistered: 2 } })
+    expect(audit.filter((entry) => entry.verb === 'push_device_unregistered')).toHaveLength(0)
+  })
+
+  it('records no removal entry when the store reports more removals than devices', async () => {
+    const { push, store, audit } = await rig({ reasons: { [TOKEN_A]: 'token_unregistered' } })
+    jest.spyOn(store, 'removeMany').mockResolvedValue(2)
+
+    await push.sendToUser({ ...SCOPE, ...MESSAGE })
+
+    expect(audit.filter((entry) => entry.verb === 'push_device_unregistered')).toHaveLength(0)
+  })
+
   it('records the category as the purpose of the failed entry of a provider failure', async () => {
     const { push, audit } = await rig({ throws: true })
 

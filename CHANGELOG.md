@@ -66,8 +66,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - **Push, send to a user.** `PushService.sendToUser({ tenantId, userId, title, body, category?,
 preference?, ... })` reads the user's devices from the registry, sends once, and answers
   `{ devices, accepted, removed, failures, isSkipped? }`. A device the provider reports as
-  `token_unregistered` is removed with one `removeMany` call, and each removal makes a
-  `push_device_unregistered` entry (`source: 'send'`). A `preference` the user refuses answers
+  `token_unregistered` is removed with one `removeMany` call, and when the store removed all of
+  them each removal makes a `push_device_unregistered` entry (`source: 'send'`). A `preference` the user refuses answers
   `isSkipped` and reads no device. `category` is recorded as the `purpose` of the entry. The new log
   event `NOTIFICATION_PUSH_PRUNE_FAILED` tells a removal that failed; the send is not affected.
   Without `push.devices` the call throws `notification.push_devices_not_configured`. New types
