@@ -147,7 +147,8 @@ try {
     cwd: PACKAGE.root,
     encoding: 'utf8',
     env: { ...process.env, NODE_PATH: join(ROOT, 'node_modules') },
-    timeout: 60_000
+    timeout: 60_000,
+    killSignal: 'SIGKILL'
   })
   probe.status === 0
     ? pass('observability samples and readiness come out of the built packages')
@@ -168,7 +169,8 @@ try {
     cwd: PACKAGE.root,
     encoding: 'utf8',
     env: { ...process.env, NODE_PATH: join(ROOT, 'node_modules') },
-    timeout: 60_000
+    timeout: 60_000,
+    killSignal: 'SIGKILL'
   })
   probe.status === 0
     ? pass('the push adapter works through the built server, with require() and import()')
@@ -243,7 +245,8 @@ try {
   const installResult = spawnSync('pnpm', ['install', '--no-frozen-lockfile'], {
     cwd: consumerDir,
     encoding: 'utf8',
-    timeout: 120_000
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
   })
   if (installResult.status !== 0) {
     fail(`pnpm install in consumer failed: ${installResult.stderr}`)
@@ -268,7 +271,8 @@ try {
     const importResult = spawnSync('node', ['--input-type=module', '-e', probe], {
       cwd: consumerDir,
       encoding: 'utf8',
-      timeout: 30_000
+      timeout: 30_000,
+      killSignal: 'SIGKILL'
     })
     importResult.status === 0
       ? pass('package specifiers resolve via exports map from consumer cwd')
@@ -281,7 +285,8 @@ try {
     const requireResult = spawnSync('node', ['--input-type=commonjs', '-e', requireProbe], {
       cwd: consumerDir,
       encoding: 'utf8',
-      timeout: 30_000
+      timeout: 30_000,
+      killSignal: 'SIGKILL'
     })
     requireResult.status === 0
       ? pass('require() resolves every subpath from consumer cwd')

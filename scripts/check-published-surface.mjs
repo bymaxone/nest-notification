@@ -500,7 +500,8 @@ function checkChangelog() {
     execFileSync('git', ['fetch', '--tags', '--quiet'], {
       cwd: ROOT,
       stdio: 'ignore',
-      timeout: 20_000
+      timeout: 20_000,
+      killSignal: 'SIGKILL'
     })
   } catch {
     // No network or no remote — the local tags below are then all there is.
