@@ -21,9 +21,24 @@ export type NotificationLogVerb =
   | 'inbox_published'
   | 'inbox_read'
   | 'inbox_all_read'
+  | 'push_device_registered'
+  | 'push_device_unregistered'
 
 /** The channel of an entry: a delivery channel, or `in_app`, which preferences and the inbox name. */
 export type NotificationLogChannel = NotificationChannel | 'in_app'
+
+/** How far an audited action has got. `requested` is written before the action is performed. */
+export type NotificationLogOutcome = 'requested' | 'succeeded' | 'failed'
+
+/** Who performed an audited action, from the host's verified context. */
+export interface NotificationLogActor {
+  /** The actor's id. */
+  id: string
+  /** The plane the actor acts on, when the library has one. */
+  plane?: string
+  /** The tenant the actor acts in. */
+  tenantId?: string
+}
 
 /** A single audit-log entry. */
 export interface NotificationLogEntry {
@@ -66,6 +81,19 @@ export interface NotificationLogEntry {
   userId?: string
   /** Arbitrary caller metadata. */
   metadata?: Record<string, unknown>
+  /**
+   * What was done, as `<lib>.<object>.<verb>`, on an entry of an audited action. A sink that does
+   * not know the field ignores it: every field above stays filled.
+   */
+  action?: string
+  /** How far the action has got, on an entry of an audited action. */
+  outcome?: NotificationLogOutcome
+  /** Who performed the action, on an entry of an audited action. */
+  actor?: NotificationLogActor
+  /** What the action was done to, such as a `deviceId`; never a credential. */
+  target?: string
+  /** What the entry adds about the action. It holds no secret and no credential. */
+  details?: Record<string, unknown>
 }
 
 /**

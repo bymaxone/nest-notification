@@ -11,6 +11,7 @@ import type {
   PushDeviceUpsert
 } from '../interfaces/push-device-store.interface'
 import { assertIdentifies } from '../utils/tenant-scope'
+import { assertDeviceWrite, assertRemoveBatch } from './push-device-write'
 
 const OWNER = 'InMemoryPushDeviceStore'
 
@@ -34,7 +35,7 @@ export class InMemoryPushDeviceStore implements IPushDeviceStore {
    */
   async upsert(device: PushDevice, maxDevices: number): Promise<PushDeviceUpsert> {
     const { tenantId, userId, token } = device
-    assertIdentifies(OWNER, 'token', token)
+    assertDeviceWrite(OWNER, device, maxDevices)
     const others = this.held(tenantId, userId)
       .filter((held) => held.token !== token)
       .sort((left, right) => left.lastSeenAt - right.lastSeenAt)
@@ -72,6 +73,7 @@ export class InMemoryPushDeviceStore implements IPushDeviceStore {
    */
   async removeMany(tenantId: string, tokens: readonly string[]): Promise<number> {
     assertIdentifies(OWNER, 'tenantId', tenantId)
+    assertRemoveBatch(OWNER, tokens)
     const devices = this.tenants.get(tenantId)
     return tokens.filter((token) => devices?.delete(token) === true).length
   }

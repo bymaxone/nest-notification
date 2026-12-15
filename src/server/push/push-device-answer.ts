@@ -97,3 +97,47 @@ export function deviceViewsOf(
 export function deviceCountOf(answer: unknown): number {
   return Number.isSafeInteger(answer) && (answer as number) >= 0 ? (answer as number) : refuse()
 }
+
+/**
+ * @param answer - What `upsert` answered.
+ * @returns Whether the token was new to its user.
+ * @throws TypeError For anything but `{ isNew: boolean }`.
+ */
+export function upsertedOf(answer: unknown): boolean {
+  if (typeof answer !== 'object' || answer === null) {
+    return refuse()
+  }
+  const isNew = readName(answer, 'isNew')
+  return typeof isNew === 'boolean' ? isNew : refuse()
+}
+
+/**
+ * @param answer - What `remove` answered.
+ * @returns Whether a device was removed.
+ * @throws TypeError For anything but a boolean.
+ */
+export function removedOf(answer: unknown): boolean {
+  return typeof answer === 'boolean' ? answer : refuse()
+}
+
+/**
+ * @param answer - What `listByUser` answered.
+ * @param scope - Whose devices were asked for.
+ * @param deviceId - The device looked for.
+ * @param deviceIdOf - Turns a tenant's token into its id.
+ * @returns The token of that device, or `undefined` when the user holds none by that id. The token
+ * goes no further than the call that removes it.
+ * @throws TypeError For anything that is not a list of devices of that pair.
+ */
+export function tokenOfDevice(
+  answer: unknown,
+  scope: PushDeviceScope,
+  deviceId: string,
+  deviceIdOf: (tenantId: string, token: string) => string
+): string | undefined {
+  // The whole list is read and judged, as a read of it is: a wrong entry is the store's failure.
+  deviceViewsOf(answer, scope, deviceIdOf)
+  return (answer as unknown[])
+    .map((entry) => text(readName(entry as object, 'token')))
+    .find((token) => deviceIdOf(scope.tenantId, token) === deviceId)
+}

@@ -9,13 +9,16 @@
 // `remove` deletes by (tenant, user, token hash); `removeMany` by (tenant, token hash).
 // Leave `label` out of an answered device when the column is null.
 //
-// The key holds `token_hash`, the SHA-256 hex of the token, which the store computes: a token of up
-// to 4096 characters is over the index entry limit of PostgreSQL and MySQL, so it is not indexed.
+// The key holds `token_hash`, the SHA-256 hex of the token, which the store computes. The library
+// accepts a token of at most 256 characters, so the column is VarChar(256); a store refuses a
+// longer one, a label over 64 characters, a non-finite instant and more than 500 tokens in one
+// `removeMany`. Take the same advisory lock on (tenant, token hash) as on the user in `upsert`, so
+// two users registering one token at once end with one owner.
 
 model NotificationPushDevice {
   tenantId     String  @map("tenant_id") @db.VarChar(128)
   tokenHash    String  @map("token_hash") @db.VarChar(64)
-  token        String  @db.VarChar(4096)
+  token        String  @db.VarChar(256)
   userId       String  @map("user_id") @db.VarChar(128)
   platform     String  @db.VarChar(16)
   label        String? @db.VarChar(64)

@@ -21,6 +21,7 @@ import {
   removingMany,
   counting
 } from './__tests__/broken-push-device-stores'
+import { WRITE_CASES } from './__tests__/broken-push-device-write-cases'
 import { pushDeviceStoreContract } from './push-device-store-contract'
 
 const STORED = 'answers a device as it was stored, with and without a label'
@@ -374,9 +375,11 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
         upsert: async (device, max) => {
           const isRaced = running++ > 0
           await null
-          const answer = await inner.upsert(device, isRaced ? 1000 : max)
-          running -= 1
-          return answer
+          try {
+            return await inner.upsert(device, isRaced ? 100 : max)
+          } finally {
+            running -= 1
+          }
         }
       }
     }),
@@ -593,6 +596,7 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
           return inner.upsert(device, max)
         },
         removeMany: async (tenantId, tokens) => {
+          if (tokens.length > 500) return inner.removeMany(tenantId, tokens)
           let removed = 0
           for (const token of tokens) {
             if (await inner.remove(tenantId, first as string, token)) removed += 1
@@ -703,6 +707,7 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
     COUNTS,
     'an unknown tenant has none'
   ],
+  ...WRITE_CASES,
   [
     'mixes up a tenant id that holds a separator',
     listing((held) => (held[0]?.tenantId.endsWith(':a') ? [] : held)),

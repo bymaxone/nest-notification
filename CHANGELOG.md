@@ -47,6 +47,20 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - Error codes `notification.push_devices_not_configured` (409) and
   `notification.push_device_store_unavailable` (503). The error a device store threw is not attached
   to it as `cause`, because its text can quote a push token: log it inside your store.
+- **Push device registry, writes.** `PushDeviceService.register()` answers `{ deviceId, isNew }` and
+  `unregister()` answers `{ isRemoved }`, by `token` or by `deviceId`. A token is 16 to 256
+  characters, a label at most 64. Each write that names a device makes a `requested` audit entry before the store is
+  written and a `succeeded` or `failed` one after, with the verbs `push_device_registered` and
+  `push_device_unregistered`; the `deviceId` is the target and no entry carries a token or a label.
+- Optional `action`, `outcome`, `actor`, `target` and `details` on `NotificationLogEntry`, with the
+  `NotificationLogOutcome` and `NotificationLogActor` types. A sink that stores only the old fields
+  keeps working.
+- Error codes `notification.push_invalid_device` (400) and `notification.audit_failed` (503). A
+  `requested` entry that cannot be written refuses the write with the second code, whatever
+  `audit.swallowErrors` says, and nothing is applied.
+- Both device stores refuse a token over 256 characters, a non-finite instant, a label over 64
+  characters and a `maxDevices` outside 1 to 100, and `removeMany` takes at most 500 tokens. The
+  contract checks all of it. The reference schema uses `VarChar(256)` for the token.
 
 ### Changed
 
@@ -60,6 +74,9 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - Add the new codes to any exhaustive `switch` over `NotificationErrorCode`.
 - Add the new verbs to any exhaustive `switch` over `NotificationLogVerb`, and to a database enum
   or check constraint of the audit table.
+- A device store of your own must refuse what the contract now refuses (see above) and take at most
+  500 tokens in `removeMany`; run `pushDeviceStoreContract` against it. The registry first appeared
+  in this unreleased version, so no stored device needs a migration.
 
 ### Security
 

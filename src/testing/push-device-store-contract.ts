@@ -237,6 +237,44 @@ const CASES: readonly Case[] = [
     }
   ],
   [
+    'refuses a write it could not read back, and writes nothing',
+    async (store, scope): Promise<void> => {
+      const refuses = async (change: Partial<PushDevice>, maxDevices = 10): Promise<boolean> => {
+        try {
+          await store.upsert(device(scope, 'a'.repeat(16), 0, change), maxDevices)
+          return false
+        } catch {
+          return true
+        }
+      }
+      check(await refuses({ token: 'a'.repeat(257) }), 'a token over 256 characters')
+      check(await refuses({ registeredAt: Number.NaN }), 'a registeredAt that is not finite')
+      check(await refuses({ lastSeenAt: Number.POSITIVE_INFINITY }), 'a lastSeenAt not finite')
+      check(await refuses({ label: 'x'.repeat(65) }), 'a label over 64 characters')
+      check(await refuses({}, 0), 'a bound of 0')
+      check((await store.countByUser(scope.tenantId, scope.userId)) === 0, 'it wrote something')
+      check(!(await refuses({})), 'a valid write was refused')
+      await store.upsert(device(scope, 'a'.repeat(256), 1, { label: 'x'.repeat(64) }), 10)
+      check((await store.countByUser(scope.tenantId, scope.userId)) === 2, 'the longest token')
+    }
+  ],
+  [
+    'takes at most 500 tokens in one removeMany',
+    async (store, scope): Promise<void> => {
+      const tokens = (count: number): string[] =>
+        Array.from({ length: count }, (_, i) => `t${String(i)}`)
+      await store.upsert(device(scope, 'seed'), 10)
+      await store.removeMany(scope.tenantId, tokens(500))
+      let refused = false
+      try {
+        await store.removeMany(scope.tenantId, tokens(501))
+      } catch {
+        refused = true
+      }
+      check(refused, '501 tokens were accepted')
+    }
+  ],
+  [
     'keeps apart ids that share a separator',
     async (store, scope): Promise<void> => {
       const left = { tenantId: `${scope.tenantId}:a`, userId: 'b' }
