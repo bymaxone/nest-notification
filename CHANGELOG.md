@@ -96,7 +96,7 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   500 tokens in `removeMany`; run `pushDeviceStoreContract` against it. The registry first appeared
   in this unreleased version, so no stored device needs a migration.
 - Add `NOTIFICATION_PUSH_PRUNE_FAILED` to any exhaustive map over `NotificationLogEvent`. A removal
-  entry from `sendToUser` carries `action: 'unregistered'`, so the audit repository needs no new
+  entry from `sendToUser` has the same verb as an unregister, so the audit repository needs no new
   verb. `sendToUser` first appeared in this unreleased version, so no earlier behavior changes.
 
 ### Security
