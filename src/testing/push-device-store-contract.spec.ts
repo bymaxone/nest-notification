@@ -11,6 +11,7 @@ import {
   broken,
   failures,
   listing,
+  listingAfterRemoval,
   inPair,
   refreshed,
   movesAt,
@@ -497,6 +498,38 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
     'its user removes it'
   ],
   [
+    'removes any token for a user who holds none',
+    broken((inner) => ({
+      remove: async (tenantId, userId, token) =>
+        (await inner.countByUser(tenantId, userId)) === 0
+          ? (await inner.removeMany(tenantId, [token])) === 1
+          : inner.remove(tenantId, userId, token)
+    })),
+    REMOVE,
+    'not for a user holding none'
+  ],
+  [
+    'removes only the sole device of a user',
+    broken((inner) => ({
+      remove: async (tenantId, userId, token) =>
+        (await inner.countByUser(tenantId, userId)) === 1 && inner.remove(tenantId, userId, token)
+    })),
+    REMOVE,
+    'its user removes it'
+  ],
+  [
+    'stops listing the other devices of the user who removed one',
+    listingAfterRemoval((held, isRemover) => (isRemover ? [] : held)),
+    REMOVE,
+    'its user keeps the rest'
+  ],
+  [
+    'stops listing the devices of another user after a removal',
+    listingAfterRemoval((held, isRemover) => (isRemover ? held : [])),
+    REMOVE,
+    'another user keeps theirs'
+  ],
+  [
     'says it removed a token twice',
     broken((inner) => {
       const removed = new Set<string>()
@@ -627,6 +660,28 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
     })),
     COUNTS,
     'of the user'
+  ],
+  [
+    'lists nothing for a user beside a second tenant',
+    counting((inner, isOn) => ({
+      listByUser: async (tenantId, userId) => {
+        const held = await inner.listByUser(tenantId, userId)
+        return isOn() && held[0]?.token === 'a' ? [] : held
+      }
+    })),
+    COUNTS,
+    'of the user'
+  ],
+  [
+    'lists nothing for the other user beside a second tenant',
+    counting((inner, isOn) => ({
+      listByUser: async (tenantId, userId) => {
+        const held = await inner.listByUser(tenantId, userId)
+        return isOn() && held[0]?.token === 'b' ? [] : held
+      }
+    })),
+    COUNTS,
+    'of the tenant'
   ],
   [
     'counts one too many for a tenant',

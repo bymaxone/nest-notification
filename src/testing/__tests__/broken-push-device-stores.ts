@@ -78,6 +78,25 @@ export const movesAt = (gap: number): ((device: PushDevice) => boolean) => {
   }
 }
 
+/** A store that lists something else once it has removed a token. */
+export const listingAfterRemoval = (
+  change: (held: PushDevice[], isRemover: boolean) => PushDevice[]
+): Factory =>
+  broken((inner) => {
+    let remover: string | undefined
+    return {
+      remove: async (tenantId, userId, token): Promise<boolean> => {
+        const isRemoved = await inner.remove(tenantId, userId, token)
+        if (isRemoved) remover = userId
+        return isRemoved
+      },
+      listByUser: async (tenantId, userId): Promise<PushDevice[]> => {
+        const held = await inner.listByUser(tenantId, userId)
+        return remover === undefined ? held : change(held, userId === remover)
+      }
+    }
+  })
+
 /** A store whose upsert answers another `isNew` when `when` holds. */
 export const answering = (when: (device: PushDevice) => boolean, isNew: boolean): Factory =>
   broken((inner) => ({

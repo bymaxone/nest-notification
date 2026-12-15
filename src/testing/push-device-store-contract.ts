@@ -189,14 +189,19 @@ const CASES: readonly Case[] = [
     async (store, scope): Promise<void> => {
       await store.upsert(device(scope, 'b', 0, { userId: scope.otherUserId }), 10)
       await store.upsert(device(scope, 'a'), 10)
+      await store.upsert(device(scope, 'c', 1), 10)
+      const stranger = newScope().userId
       check(!(await store.remove(scope.tenantId, scope.otherUserId, 'a')), 'not of another user')
       check(!(await store.remove(scope.otherTenantId, scope.userId, 'a')), 'not of another tenant')
-      check((await store.countByUser(scope.tenantId, scope.userId)) === 1, 'it is still there')
+      check(!(await store.remove(scope.tenantId, stranger, 'a')), 'not for a user holding none')
+      check((await store.countByUser(scope.tenantId, scope.userId)) === 2, 'it is still there')
       check(await store.remove(scope.tenantId, scope.userId, 'a'), 'its user removes it')
       check(!(await store.remove(scope.tenantId, scope.userId, 'a')), 'once')
+      const mine = await tokensOf(store, scope.tenantId, scope.userId)
       const theirs = await tokensOf(store, scope.tenantId, scope.otherUserId)
-      const left = await store.countByTenant(scope.tenantId)
-      check(theirs === 'b' && left === 1, 'and it is gone')
+      check(mine === 'c', 'its user keeps the rest')
+      check(theirs === 'b', 'another user keeps theirs')
+      check((await store.countByTenant(scope.tenantId)) === 2, 'and it is gone')
     }
   ],
   [
