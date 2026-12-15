@@ -45,7 +45,7 @@ export const NOTIFICATION_ERROR_CODES = {
   /**
    * A `tenantId`, `recipient` or `purpose` that cannot scope an OTP reached a
    * scoping boundary: empty, whitespace-only, not a string at all, carrying a
-   * control character, or, for a purpose, longer than 64 characters or made of
+   * control character, not well-formed UTF-16, or, for a purpose, longer than 64 characters or made of
    * anything but `A-Z a-z 0-9 : _ -`. Distinct from
    * {@link EMAIL_INVALID_RECIPIENT}, which is about a malformed address rather
    * than a value that cannot scope anything.

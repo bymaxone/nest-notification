@@ -48,6 +48,12 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `notification.push_device_store_unavailable` (503). The error a device store threw is not attached
   to it as `cause`, because its text can quote a push token: log it inside your store.
 
+### Changed
+
+- A `tenantId`, `userId` or `recipient` that is not well-formed UTF-16 (it holds an
+  unpaired surrogate) is refused with `notification.invalid_scope_identifier`. It was accepted
+  before. U+FFFD and surrogate pairs are accepted as before.
+
 #### Apply to a derived backend
 
 - Add the new codes to any exhaustive `switch` over `NotificationErrorCode`.
@@ -58,6 +64,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 - `pushDeviceStoreContract` checks that `remove` refuses a user who holds no device. Run it against
   a device store of your own: `remove` takes a token only from its holder.
+- Identifiers that are not well-formed UTF-16 are refused before a storage key is derived from
+  them, so two different identifiers no longer share a key.
 
 ## [1.7.0] - 2026-12-14
 

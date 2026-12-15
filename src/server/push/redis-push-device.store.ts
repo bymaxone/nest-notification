@@ -11,7 +11,7 @@ import type {
   PushDeviceUpsert
 } from '../interfaces/push-device-store.interface'
 import { sha256Hex } from '../utils/captured-crypto'
-import { assertIdentifies } from '../utils/tenant-scope'
+import { assertIdentifies, isWellFormed } from '../utils/tenant-scope'
 
 // Read from the global once, when the module loads.
 const stringify = JSON.stringify
@@ -143,10 +143,13 @@ export class RedisPushDeviceStore implements IPushDeviceStore {
    * @param device - The device to store.
    * @param maxDevices - How many devices the user is left with at most.
    * @returns Whether the user did not hold the token before.
+   * @throws NotificationException (`INVALID_SCOPE_IDENTIFIER`) When the tenant, user or token
+   *   identifies nothing.
    */
   async upsert(device: PushDevice, maxDevices: number): Promise<PushDeviceUpsert> {
     const { tenantId, userId, token, platform, label, lastSeenAt, registeredAt } = device
     assertIdentifies(OWNER, 'userId', userId)
+    assertIdentifies(OWNER, 'token', token)
     const base = this.base(tenantId)
     const body = stringify({ platform, label, lastSeenAt })
     const answer = await this.asOwner(userId, (expected) =>
@@ -179,7 +182,12 @@ export class RedisPushDeviceStore implements IPushDeviceStore {
    */
   async remove(tenantId: string, userId: string, token: string): Promise<boolean> {
     assertIdentifies(OWNER, 'userId', userId)
-    const answer = (await this.drop(this.base(tenantId), token, userId)) as [unknown, number]
+    const base = this.base(tenantId)
+    // Redis would read it as the token with U+FFFD in place of the surrogate.
+    if (!isWellFormed(token)) {
+      return false
+    }
+    const answer = (await this.drop(base, token, userId)) as [unknown, number]
     if (Number(answer[0]) !== 1) {
       return false
     }
@@ -197,7 +205,7 @@ export class RedisPushDeviceStore implements IPushDeviceStore {
   async removeMany(tenantId: string, tokens: readonly string[]): Promise<number> {
     const base = this.base(tenantId)
     let removed = 0
-    for (const token of tokens) {
+    for (const token of tokens.filter(isWellFormed)) {
       // A user id is never blank, so no token is held by the first expected owner.
       const answer = await this.asOwner('', (expected) => this.drop(base, token, expected))
       removed += answer[0]

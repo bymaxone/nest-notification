@@ -45,7 +45,7 @@ export interface NotificationLogEntry {
   /**
    * Tenant the event belongs to. `''` on an entry of `NotificationAuditInterceptor` that no
    * `tenantIdResolver` answered for; `metadata.claimedTenantId` then keeps the caller's value,
-   * unless it is blank, over 128 characters or holds a control character.
+   * unless it is blank, over 128 characters, not well-formed UTF-16 or holds a control character.
    */
   tenantId: string
   /** Channel the event occurred on. */

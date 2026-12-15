@@ -15,7 +15,7 @@ export const MAX_ID_LENGTH = 128
  * @param value - The candidate identifier.
  * @returns The identifier.
  * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` for a value that is not a non-blank
- * string of at most {@link MAX_ID_LENGTH} characters without control characters.
+ * string of at most {@link MAX_ID_LENGTH} characters, well-formed UTF-16 and without control characters.
  */
 export function scopeIdentifier(owner: string, label: string, value: unknown): string {
   assertIdentifies(owner, label, value as string)

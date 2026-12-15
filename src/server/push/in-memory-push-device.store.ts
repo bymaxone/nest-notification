@@ -29,9 +29,12 @@ export class InMemoryPushDeviceStore implements IPushDeviceStore {
    * @param device - The device to store.
    * @param maxDevices - How many devices the user is left with at most.
    * @returns Whether the user did not hold the token before.
+   * @throws NotificationException (`INVALID_SCOPE_IDENTIFIER`) When the tenant, user or token
+   *   identifies nothing.
    */
   async upsert(device: PushDevice, maxDevices: number): Promise<PushDeviceUpsert> {
     const { tenantId, userId, token } = device
+    assertIdentifies(OWNER, 'token', token)
     const others = this.held(tenantId, userId)
       .filter((held) => held.token !== token)
       .sort((left, right) => left.lastSeenAt - right.lastSeenAt)
