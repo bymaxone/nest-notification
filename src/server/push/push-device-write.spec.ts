@@ -91,7 +91,9 @@ describe.each(stores)('%s write path', (_name, make) => {
       { length: MAX_REMOVE_MANY_TOKENS + 1 },
       (_, i) => `${PLANTED}-${String(i)}`
     )
-    const error = await refusal(() => make().removeMany('t', tokens))
+    const { store, held } = make()
+    const error = await refusal(() => store.removeMany('t', tokens))
+    await expect(held()).resolves.toBe(0)
     expect(error.code).toBe('notification.invalid_scope_identifier')
     expect(inspect([error.message, error.getResponse()])).not.toContain(PLANTED)
   })
