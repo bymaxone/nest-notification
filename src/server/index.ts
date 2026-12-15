@@ -52,9 +52,13 @@ export type {
 export type {
   PushDeviceConfig,
   PushDeviceCount,
+  PushDeviceRegisterInput,
+  PushDeviceRegisterResult,
   PushDeviceScope,
   PushDevicesOptions,
-  PushDeviceTenantScope
+  PushDeviceTenantScope,
+  PushDeviceUnregisterInput,
+  PushDeviceUnregisterResult
 } from './interfaces/push-device.interface'
 export type { PushDeviceView, PushPlatform } from '../shared/types/push.types'
 
@@ -168,6 +172,8 @@ export type {
   NotificationLogEntry,
   NotificationLogChannel,
   NotificationLogVerb,
+  NotificationLogOutcome,
+  NotificationLogActor,
   ISmsProvider,
   SmsSendOptions,
   SmsSendResult,

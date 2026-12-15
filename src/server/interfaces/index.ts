@@ -23,7 +23,9 @@ export type {
   INotificationLogRepository,
   NotificationLogEntry,
   NotificationLogChannel,
-  NotificationLogVerb
+  NotificationLogVerb,
+  NotificationLogOutcome,
+  NotificationLogActor
 } from './notification-log-repository.interface'
 
 export type { ISmsProvider, SmsSendOptions, SmsSendResult } from './sms-provider.interface'

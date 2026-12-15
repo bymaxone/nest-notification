@@ -234,6 +234,16 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.SERVICE_UNAVAILABLE,
     message: 'Push device store unavailable'
   },
+  PUSH_INVALID_DEVICE: {
+    code: NOTIFICATION_ERROR_CODES.PUSH_INVALID_DEVICE,
+    status: HttpStatus.BAD_REQUEST,
+    message: 'The push device is not valid'
+  },
+  NOTIFICATION_AUDIT_FAILED: {
+    code: NOTIFICATION_ERROR_CODES.NOTIFICATION_AUDIT_FAILED,
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'The audit trail is unavailable, so the action was not performed'
+  },
   INVALID_QUERY: {
     code: NOTIFICATION_ERROR_CODES.INVALID_QUERY,
     status: HttpStatus.BAD_REQUEST,

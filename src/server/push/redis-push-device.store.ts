@@ -12,6 +12,7 @@ import type {
 } from '../interfaces/push-device-store.interface'
 import { sha256Hex } from '../utils/captured-crypto'
 import { assertIdentifies, isWellFormed } from '../utils/tenant-scope'
+import { assertDeviceWrite, assertRemoveBatch } from './push-device-write'
 
 // Read from the global once, when the module loads.
 const stringify = JSON.stringify
@@ -148,8 +149,7 @@ export class RedisPushDeviceStore implements IPushDeviceStore {
    */
   async upsert(device: PushDevice, maxDevices: number): Promise<PushDeviceUpsert> {
     const { tenantId, userId, token, platform, label, lastSeenAt, registeredAt } = device
-    assertIdentifies(OWNER, 'userId', userId)
-    assertIdentifies(OWNER, 'token', token)
+    assertDeviceWrite(OWNER, device, maxDevices)
     const base = this.base(tenantId)
     const body = stringify({ platform, label, lastSeenAt })
     const answer = await this.asOwner(userId, (expected) =>
@@ -203,6 +203,7 @@ export class RedisPushDeviceStore implements IPushDeviceStore {
    * @returns How many there were.
    */
   async removeMany(tenantId: string, tokens: readonly string[]): Promise<number> {
+    assertRemoveBatch(OWNER, tokens)
     const base = this.base(tenantId)
     let removed = 0
     for (const token of tokens.filter(isWellFormed)) {

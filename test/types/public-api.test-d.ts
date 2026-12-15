@@ -398,6 +398,12 @@ type _RedisDevices = Expect<RedisPushDeviceStore extends IPushDeviceStore ? true
 type _DeviceList = Expect<
   Equal<Awaited<ReturnType<PushDeviceService['listForUser']>>, PushDeviceView[]>
 >
+type _DeviceRegister = Expect<
+  Equal<Awaited<ReturnType<PushDeviceService['register']>>, { deviceId: string; isNew: boolean }>
+>
+type _DeviceUnregister = Expect<
+  Equal<Awaited<ReturnType<PushDeviceService['unregister']>>, { isRemoved: boolean }>
+>
 type _DeviceView = Expect<
   Equal<keyof PushDeviceView, 'deviceId' | 'platform' | 'label' | 'registeredAt' | 'lastSeenAt'>
 >

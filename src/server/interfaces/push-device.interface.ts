@@ -3,6 +3,7 @@
  * @layer domain
  */
 
+import type { PushPlatform } from '../../shared/types/push.types'
 import type { IPushDeviceStore } from './push-device-store.interface'
 
 /** The device registry of the push channel. */
@@ -27,6 +28,32 @@ export interface PushDeviceScope {
 /** Whose tenant. */
 export interface PushDeviceTenantScope {
   tenantId: string
+}
+
+/** A device to register. The token is a credential: it is never echoed, logged or audited. */
+export interface PushDeviceRegisterInput extends PushDeviceScope {
+  /** The provider's device token, 16 to 256 characters with no whitespace or control character. */
+  token: string
+  platform: PushPlatform
+  /** A name the user sees, trimmed, at most 64 characters. */
+  label?: string
+}
+
+/** What registering a device answers. */
+export interface PushDeviceRegisterResult {
+  /** The device's id: the only handle a read, an audit entry or an unregister by id carries. */
+  deviceId: string
+  /** `false` when this user already held the token. */
+  isNew: boolean
+}
+
+/** A device to unregister: exactly one of `token` or `deviceId`, among the caller's own devices. */
+export type PushDeviceUnregisterInput = PushDeviceScope &
+  ({ token: string; deviceId?: never } | { deviceId: string; token?: never })
+
+/** What unregistering answers. It is the same whether the device never existed or is another user's. */
+export interface PushDeviceUnregisterResult {
+  isRemoved: boolean
 }
 
 /** A number of devices. */

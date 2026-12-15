@@ -97,4 +97,38 @@ describe('RedisPushDeviceStore against a real Redis', () => {
       await expect(redis.ttl(key)).resolves.toBe(-1)
     }
   })
+
+  // The bound is the user's, so a burst of registrations cannot leave more than it.
+  it('never holds more than the bound when many registrations of one user race', async () => {
+    const writes = Array.from({ length: 60 }, (_, n) =>
+      store().upsert(device(`token-${String(n)}`, 'busy', n), 5)
+    )
+
+    await Promise.all(writes)
+
+    await expect(store().countByUser('t', 'busy')).resolves.toBe(5)
+    await expect(store().countByTenant('t')).resolves.toBe(5)
+  })
+
+  // A token has one holder: two users registering it at once end with exactly one.
+  it('ends with one owner when two users register one token at once', async () => {
+    const writes = Array.from({ length: 40 }, (_, n) =>
+      store().upsert(device('shared', n % 2 === 0 ? 'left' : 'right', n), 10)
+    )
+
+    await Promise.all(writes)
+
+    const held =
+      (await store().countByUser('t', 'left')) + (await store().countByUser('t', 'right'))
+    expect(held).toBe(1)
+    await expect(store().countByTenant('t')).resolves.toBe(1)
+  })
+
+  it('refuses a token over 256 characters before it reaches the server', async () => {
+    await expect(store().upsert(device('x'.repeat(257), 'u', 1), 10)).rejects.toMatchObject({
+      code: 'notification.invalid_scope_identifier'
+    })
+
+    await expect(redis.keys(`${namespace}:*`)).resolves.toEqual([])
+  })
 })

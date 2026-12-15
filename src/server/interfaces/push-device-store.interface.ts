@@ -36,11 +36,16 @@ export interface IPushDeviceStore {
    * Stores a device in one atomic step. A token the same user already holds is refreshed and keeps
    * its `registeredAt`. A token another user of the tenant holds moves to this one. The user is
    * left with at most `maxDevices`, this one included: the oldest by `lastSeenAt` are removed.
+   * A store refuses, and writes nothing for, a token over 256 characters, a `registeredAt` or
+   * `lastSeenAt` that is not finite, a label over 64 characters and a `maxDevices` outside 1 to 100.
    */
   upsert(device: PushDevice, maxDevices: number): Promise<PushDeviceUpsert>
   /** Removes the token if this user holds it, and answers whether it did. */
   remove(tenantId: string, userId: string, token: string): Promise<boolean>
-  /** Removes the tokens whoever holds them in the tenant, and answers how many there were. */
+  /**
+   * Removes the tokens whoever holds them in the tenant, and answers how many there were. A store
+   * refuses more than 500 tokens in one call.
+   */
   removeMany(tenantId: string, tokens: readonly string[]): Promise<number>
   /** Every device of the user, in any order. */
   listByUser(tenantId: string, userId: string): Promise<PushDevice[]>

@@ -52,7 +52,9 @@ describe('NOTIFICATION_ERROR_CODES', () => {
       INBOX_INVALID_ITEM: 'notification.inbox_invalid_item',
       INBOX_AUDIT_FAILED: 'notification.inbox_audit_failed',
       PUSH_DEVICES_NOT_CONFIGURED: 'notification.push_devices_not_configured',
-      PUSH_DEVICE_STORE_UNAVAILABLE: 'notification.push_device_store_unavailable'
+      PUSH_DEVICE_STORE_UNAVAILABLE: 'notification.push_device_store_unavailable',
+      PUSH_INVALID_DEVICE: 'notification.push_invalid_device',
+      NOTIFICATION_AUDIT_FAILED: 'notification.audit_failed'
     })
   })
 })

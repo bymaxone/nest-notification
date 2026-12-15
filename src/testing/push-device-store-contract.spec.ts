@@ -34,6 +34,8 @@ const TAKEN = 'holds the bound of the user a token moves to'
 const REMOVE = 'removes a token only for the user who holds it'
 const MANY = 'removes many tokens of one tenant whoever holds them'
 const COUNTS = 'counts the devices of a user, of a tenant and of all tenants'
+const WRITE = 'refuses a write it could not read back, and writes nothing'
+const BATCH = 'takes at most 500 tokens in one removeMany'
 const SEPARATOR = 'keeps apart ids that share a separator'
 
 const INSTANTS = 'instants must be kept'
@@ -374,9 +376,11 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
         upsert: async (device, max) => {
           const isRaced = running++ > 0
           await null
-          const answer = await inner.upsert(device, isRaced ? 1000 : max)
-          running -= 1
-          return answer
+          try {
+            return await inner.upsert(device, isRaced ? 100 : max)
+          } finally {
+            running -= 1
+          }
         }
       }
     }),
@@ -593,6 +597,7 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
           return inner.upsert(device, max)
         },
         removeMany: async (tenantId, tokens) => {
+          if (tokens.length > 500) return inner.removeMany(tenantId, tokens)
           let removed = 0
           for (const token of tokens) {
             if (await inner.remove(tenantId, first as string, token)) removed += 1
@@ -702,6 +707,34 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
     })),
     COUNTS,
     'an unknown tenant has none'
+  ],
+  [
+    'accepts a write it should refuse',
+    broken((inner) => ({
+      upsert: async (device, max) => {
+        try {
+          return await inner.upsert(device, max)
+        } catch {
+          return { isNew: true }
+        }
+      }
+    })),
+    WRITE,
+    'a token over 256 characters'
+  ],
+  [
+    'accepts more than 500 tokens in one removeMany',
+    broken((inner) => ({
+      removeMany: async (tenantId, tokens) => {
+        let removed = 0
+        for (let at = 0; at < tokens.length; at += 500) {
+          removed += await inner.removeMany(tenantId, tokens.slice(at, at + 500))
+        }
+        return removed
+      }
+    })),
+    BATCH,
+    '501 tokens were accepted'
   ],
   [
     'mixes up a tenant id that holds a separator',

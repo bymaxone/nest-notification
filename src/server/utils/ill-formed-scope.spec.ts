@@ -123,7 +123,7 @@ describe.each(ILL_FORMED)('an identifier with %s', (_name, bad) => {
   })
 
   it('should be refused by the push device service', async () => {
-    const service = new PushDeviceService(options, new InMemoryPushDeviceStore())
+    const service = new PushDeviceService(options, new InMemoryPushDeviceStore(), noAudit)
 
     expect(await refusal(() => service.listForUser({ tenantId: bad, userId: 'u' }))).toEqual(
       REFUSED

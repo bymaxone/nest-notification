@@ -449,7 +449,10 @@ describe('PushDeviceService', () => {
       null
     ]
   ])('should not be configured with %s', async (_case, options, store) => {
-    const service = new PushDeviceService(options as never, store)
+    const service = new PushDeviceService(options as never, store, {
+      name: 'sink',
+      create: async () => undefined
+    })
 
     expect(service.describeConfig()).toMatchObject({ isConfigured: false, store: null })
     await expect(service.countPlatform()).rejects.toMatchObject({
