@@ -4,6 +4,10 @@
     "reason": "Runs scripts/check-api-surface.mjs as a child process against throwaway git repositories and imports nothing under src/, so it judges no mutant. Stryker's Jest config also leaves it out."
   },
   {
+    "file": "src/child-process-limits.spec.ts",
+    "reason": "Reads the repository's scripts and specs as text to check that each synchronous child-process call names a timeout and a kill signal, and imports nothing under src/, so it judges no mutant."
+  },
+  {
     "file": "src/internal-members.spec.ts",
     "reason": "Runs a repository script on TypeScript source snippets in a child process and imports nothing under src/, so it judges no mutant. Stryker's Jest config also leaves it out."
   },

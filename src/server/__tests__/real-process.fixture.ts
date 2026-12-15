@@ -84,7 +84,8 @@ export function runNode(lib: Bundle, script: string, flags: readonly string[] = 
       cwd: ROOT,
       encoding: 'utf8',
       env: { ...process.env, NODE_PATH: join(ROOT, 'node_modules') },
-      timeout: 30_000
+      timeout: 30_000,
+      killSignal: 'SIGKILL'
     }
   )
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }

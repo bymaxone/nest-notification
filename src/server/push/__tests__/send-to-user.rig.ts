@@ -92,6 +92,8 @@ export const fakeProvider = (options: RigOptions, sent: PushSendOptions[]): IPus
           }
           return reason === 'error' ? { token, error: 'boom' } : { token, reason, retryable: false }
         })
+        // Deliberately outside `PushSendResult` (a `token` getter that plants a property, an `error`
+        // row): the service must cope with what a provider hands back, so the answer is cast.
       } as never
     }
   }

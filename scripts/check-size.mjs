@@ -43,7 +43,7 @@ const PACKAGE = openPackage(ROOT)
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
 // Observability 3_523 B is 30 B over 3_493 B: the metrics client has a longer import specifier.
-// Server 75_922 B is 30 B over 75_892 B: `sendToUser`, its device reads, the removal after a send, the bounds on both and the audit of a removal after the provider accepted.
+// Server 75_922 B is the measured 75_892 B plus 30 B: `sendToUser`, its device reads, the removal after a send, the bounds on both and the audit of a removal after the provider accepted.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
 const BUDGETS = [

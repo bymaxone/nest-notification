@@ -18,7 +18,9 @@ import { BUILD_TOOL_PACKAGE, bundle, scenariosForSuite } from './real-process.fi
  */
 function esbuildServices(): string[] {
   const result = spawnSync('pgrep', ['-P', String(process.pid), '-f', 'esbuild --service'], {
-    encoding: 'utf8'
+    encoding: 'utf8',
+    timeout: 120_000,
+    killSignal: 'SIGKILL'
   })
   return result.stdout.split('\n').filter((line) => line !== '')
 }
@@ -33,7 +35,7 @@ describe('the real-process fixture', () => {
          const esbuild = createRequire(${JSON.stringify(BUILD_TOOL_PACKAGE)})('esbuild')
          process.stdout.write(typeof esbuild.buildSync)`
       ],
-      { encoding: 'utf8' }
+      { encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL' }
     )
 
     expect(result.stdout).toBe('function')
