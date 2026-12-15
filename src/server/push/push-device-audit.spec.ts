@@ -50,6 +50,18 @@ describe('PushDeviceAudit.requested', () => {
     })
     await expect(trail.requested(facts)).rejects.toBe(foreign)
   })
+
+  it('should throw a library error with another code as it is, not as the audit failure', async () => {
+    let own: unknown
+    const { trail } = await trailOn(async () => {
+      const { NotificationException } = await import('../errors/notification-exception')
+      own = new NotificationException('NOTIFICATION_AUDIT_FAILED')
+      throw own
+    })
+    const error: unknown = await trail.requested(facts).catch((caught: unknown) => caught)
+    expect(error).toBe(own)
+    expect(error).toBeDefined()
+  })
 })
 
 describe('PushDeviceAudit.settled', () => {
