@@ -54,6 +54,11 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - Add the new verbs to any exhaustive `switch` over `NotificationLogVerb`, and to a database enum
   or check constraint of the audit table.
 
+### Security
+
+- `pushDeviceStoreContract` checks that `remove` refuses a user who holds no device. Run it against
+  a device store of your own: only the user who holds a token may remove it.
+
 ## [1.7.0] - 2026-12-14
 
 ### Added
