@@ -10,16 +10,28 @@ import { MAX_DEVICES_CEILING } from './push-device-options'
 
 const PLATFORMS: readonly string[] = ['ios', 'android', 'web']
 
-/**
- * The refusal of an answer of the wrong kind; the caller reports it as the store's failure. Its
- * text is the library's and quotes nothing of the answer, so it is safe to keep as a cause.
- */
-export class PushDeviceAnswerError extends TypeError {}
+// Taken at load, so nothing replaced later decides which errors are the library's.
+const apply = Reflect.apply
+const LOADED_ADD = WeakSet.prototype.add
+const LOADED_HAS = WeakSet.prototype.has
+const refusals = new WeakSet<object>()
 
+/**
+ * @param thrown - Anything a read of the store ended with.
+ * @returns `true` for the refusal of a wrong answer, whose text is the library's and quotes nothing
+ * of the answer. The test is by identity: it runs no trap and no code of the value.
+ */
+export function isAnswerRefusal(thrown: unknown): thrown is TypeError {
+  return apply(LOADED_HAS, refusals, [thrown])
+}
+
+/** The refusal of an answer of the wrong kind; the caller reports it as the store's failure. */
 function refuse(): never {
-  throw new PushDeviceAnswerError(
+  const refusal = new TypeError(
     'The push device store answered something that is not what was asked'
   )
+  apply(LOADED_ADD, refusals, [refusal])
+  throw refusal
 }
 
 function text(value: unknown): string {

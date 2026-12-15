@@ -23,7 +23,7 @@ import { refuseInput } from '../utils/bounded-list'
 import { readHostName } from '../utils/host-name'
 import { assertStandardRealmRoot, checkedAwait, ownChecked } from '../utils/realm-root'
 import { scopeIdentifier } from '../utils/scope-identifier'
-import { deviceCountOf, deviceViewsOf, PushDeviceAnswerError } from './push-device-answer'
+import { deviceCountOf, deviceViewsOf, isAnswerRefusal } from './push-device-answer'
 import type { ResolvedPushDevices } from './push-device-options'
 
 const OWNER = 'PushDeviceService'
@@ -167,11 +167,11 @@ export class PushDeviceService {
   ): Promise<T> {
     const { store } = this.require()
     let result: T | undefined
-    let failure: { cause?: PushDeviceAnswerError } | undefined
+    let failure: { cause?: TypeError } | undefined
     try {
       result = read(await checkedAwait(call(store), OWNER))
     } catch (error) {
-      failure = error instanceof PushDeviceAnswerError ? { cause: error } : {}
+      failure = isAnswerRefusal(error) ? { cause: error } : {}
     }
     assertStandardRealmRoot(OWNER)
     if (failure) {

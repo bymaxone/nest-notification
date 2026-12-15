@@ -265,29 +265,102 @@ describe('PushDeviceService', () => {
   const leaking = (): never => {
     throw new Error(`Cannot decode device ${TOKEN}`)
   }
-  it.each<[string, Partial<IPushDeviceStore>, (service: PushDeviceService) => Promise<unknown>]>([
-    ['a list that rejects', { listByUser: async () => leaking() }, (s) => s.listForUser(scope)],
-    ['a list that throws', { listByUser: leaking }, (s) => s.listForUser(scope)],
+  const throwing = (thrown: () => unknown) =>
+    withDevices(
+      Object.assign(new InMemoryPushDeviceStore(), {
+        listByUser: async () => {
+          throw thrown()
+        }
+      })
+    )
+  const broken = (change: Partial<IPushDeviceStore>) =>
+    withDevices(Object.assign(new InMemoryPushDeviceStore(), change))
+  const revoked = (): unknown => {
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+    return proxy
+  }
+  type Read = (service: PushDeviceService) => Promise<unknown>
+  const list: Read = (s) => s.listForUser(scope)
+  const NOT_CONFIGURED = 'notification.push_devices_not_configured'
+  const BAD_SCOPE = 'notification.invalid_scope_identifier'
+  const DOWN = 'notification.push_device_store_unavailable'
+
+  // Every code the service answers with, by every way a store or a caller can bring it about.
+  it.each<[string, string, BymaxNotificationModuleOptions, Read]>([
+    [NOT_CONFIGURED, 'a module without devices', { push: { provider } }, list],
     [
+      BAD_SCOPE,
+      'a token given as a tenant id that is refused',
+      broken({}),
+      (s) => s.count({ tenantId: `${TOKEN}\u0000` })
+    ],
+    [
+      BAD_SCOPE,
+      'a store that changes the realm and then fails',
+      broken({
+        listByUser: async () => {
+          await null
+          Object.defineProperty(Object.prototype, 'planted', { configurable: true, value: 1 })
+          return leaking()
+        }
+      }),
+      list
+    ],
+    [DOWN, 'a list that rejects', broken({ listByUser: async () => leaking() }), list],
+    [DOWN, 'a list that throws', broken({ listByUser: leaking }), list],
+    [DOWN, 'a thrown string', throwing(() => `Cannot decode device ${TOKEN}`), list],
+    [DOWN, 'a thrown revoked proxy', throwing(revoked), list],
+    [
+      DOWN,
+      'a thrown proxy whose prototype trap fails',
+      throwing(() => new Proxy({}, { getPrototypeOf: leaking })),
+      list
+    ],
+    [
+      DOWN,
       'an entry that throws when read',
-      {
+      broken({
         listByUser: async () => [
           Object.defineProperty({ ...scope }, 'token', { get: leaking }) as never
         ]
-      },
-      (s) => s.listForUser(scope)
+      }),
+      list
     ],
-    ['a tenant count', { countByTenant: async () => leaking() }, (s) => s.count({ tenantId: 't' })],
-    ['a platform count', { countAll: async () => leaking() }, (s) => s.countPlatform()]
-  ])('should keep a token out of the failure of %s', async (_case, broken, read) => {
-    const service = await boot(withDevices(Object.assign(new InMemoryPushDeviceStore(), broken)))
+    [
+      DOWN,
+      'an answer that carries a token in the wrong place',
+      withDevices(answering([{ ...scope, token: TOKEN, platform: TOKEN }])),
+      list
+    ],
+    [
+      DOWN,
+      'a tenant count',
+      broken({ countByTenant: async () => leaking() }),
+      (s) => s.count({ tenantId: 't' })
+    ],
+    [
+      DOWN,
+      'a platform count',
+      broken({ countAll: async () => leaking() }),
+      (s) => s.countPlatform()
+    ]
+  ])('should answer %s without a token for %s', async (code, _case, options, read) => {
+    const service = await boot(options)
+    const logged = ['log', 'warn', 'error', 'debug'].map((level) =>
+      jest.spyOn(Logger.prototype, level as 'log').mockImplementation(() => undefined)
+    )
 
-    const failure = await read(service).catch((error: unknown) => error)
+    try {
+      const failure = await read(service).catch((error: unknown) => error)
 
-    expect(failure).toMatchObject({
-      response: { error: { code: 'notification.push_device_store_unavailable' } }
-    })
-    expect(inspect(failure, { depth: null, showHidden: true })).not.toContain(TOKEN)
+      expect(failure).toMatchObject({ response: { error: { code } } })
+      expect(inspect(failure, { depth: null, showHidden: true })).not.toContain(TOKEN)
+      expect(logged.flatMap((spy) => spy.mock.calls)).toEqual([])
+    } finally {
+      delete (Object.prototype as { planted?: number }).planted
+      logged.forEach((spy) => spy.mockRestore())
+    }
   })
 
   // The store is host code: a realm it changed is refused, not reported as the store being down.
