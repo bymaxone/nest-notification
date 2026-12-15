@@ -43,7 +43,7 @@ const PACKAGE = openPackage(ROOT)
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
 // Observability 3_523 B is 30 B over 3_493 B: the metrics client has a longer import specifier.
-// Server 74_577 B is 30 B over 74_547 B: inbox writes audited requested-first, the audit split into inbox-audit.ts (2026-12-15).
+// Server 74_577 B is 30 B over 74_547 B: the inbox audit helper is its own module in the bundle.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
 const BUDGETS = [
