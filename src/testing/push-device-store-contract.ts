@@ -253,13 +253,9 @@ const CASES: readonly Case[] = [
       check(await refuses({ label: 'x'.repeat(65) }), 'a label over 64 characters')
       check(await refuses({}, 0), 'a bound of 0')
       check((await store.countByUser(scope.tenantId, scope.userId)) === 0, 'it wrote something')
-      const refusedValid = await refuses({})
-      check(!refusedValid, 'a valid write was refused')
+      check(!(await refuses({})), 'a valid write was refused')
       await store.upsert(device(scope, 'a'.repeat(256), 1, { label: 'x'.repeat(64) }), 10)
-      check(
-        (await store.countByUser(scope.tenantId, scope.userId)) === (refusedValid ? 1 : 2),
-        'the longest token'
-      )
+      check((await store.countByUser(scope.tenantId, scope.userId)) === 2, 'the longest token')
     }
   ],
   [
