@@ -81,7 +81,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
   or check constraint of the audit table.
 - An inbox write is audited as the device writes are: handle `notification.audit_failed` where you
   call `publish`, `markRead` and `markAllRead`, and make an audit repository accept an entry whose
-  `outcome` is `requested`, `succeeded` or `failed` on channel `in_app`. The inbox first appeared in
+  `outcome` is `requested`, `succeeded` or `failed`, or has none (`skipped`), on channel `in_app`. The inbox first appeared in
   this unreleased version, so no earlier behavior changes.
 - A device store of your own must refuse what the contract now refuses (see above) and take at most
   500 tokens in `removeMany`; run `pushDeviceStoreContract` against it. The registry first appeared
