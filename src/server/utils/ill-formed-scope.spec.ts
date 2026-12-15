@@ -4,7 +4,7 @@
  * @layer test
  */
 
-import type { ResolvedNotificationOptions } from '../config/resolved-options'
+import { resolveOptions } from '../config/resolved-options'
 import type { INotificationLogRepository } from '../interfaces/notification-log-repository.interface'
 import type { OtpEntry } from '../interfaces/otp-storage.interface'
 import { InMemoryInboxStore } from '../inbox/in-memory-inbox.store'
@@ -53,10 +53,22 @@ const refusalMessage = async (call: () => unknown): Promise<string | null> => {
   }
 }
 
-const options = {
-  inbox: { maxItemsPerUser: 10, retentionSeconds: 60 },
-  push: { devices: { maxDevicesPerUser: 5, idSecret: Buffer.alloc(32, 1) } }
-} as unknown as ResolvedNotificationOptions
+const options = resolveOptions({
+  inbox: { store: new InMemoryInboxStore(), maxItemsPerUser: 10, retentionSeconds: 60 },
+  push: {
+    provider: {
+      name: 'fake',
+      isConfigured: () => true,
+      send: async () => ({ results: [] }),
+      fetchReceipts: async () => []
+    },
+    devices: {
+      store: new InMemoryPushDeviceStore(),
+      idSecret: 'k'.repeat(32),
+      maxDevicesPerUser: 5
+    }
+  }
+})
 const noAudit: INotificationLogRepository = { name: 'none', create: () => Promise.resolve() }
 
 const entry: OtpEntry = {
@@ -131,7 +143,6 @@ describe.each(ILL_FORMED)('an identifier with %s', (_name, bad) => {
     expect(await refusal(() => store.listByUser(bad, 'u'))).toEqual(REFUSED)
     // A token is a key too: it is not stored, and names no device that is.
     expect(await refusal(() => store.upsert(device('u', bad), 5))).toEqual(REFUSED)
-    expect(await refusalMessage(() => store.upsert(device('u', bad), 5))).toContain(' token ')
     expect(await refusalMessage(() => store.upsert(device('u', bad), 5))).toContain(' token ')
     await store.upsert(device('u', REPLACED), 5)
     expect(await store.remove('t', 'u', bad)).toBe(false)
