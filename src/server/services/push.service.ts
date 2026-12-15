@@ -428,8 +428,8 @@ export class PushService {
       .map((result) => result.token)
     const removed =
       unregistered.length === 0 ? 0 : await own(devices.prune(scope, unregistered), OWNER)
-    assertStandardRealmRoot(OWNER)
-    return tallyOf(answer.results, removed)
+    // The provider has the messages: a refusal now would have the caller send them again.
+    return accepted(tallyOf(answer.results, removed))
   }
 
   /** The registry reads and prunes of a send to a user. */

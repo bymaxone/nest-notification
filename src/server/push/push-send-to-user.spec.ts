@@ -64,6 +64,8 @@ interface RigOptions {
   devices?: boolean
   auditFails?: (entry: NotificationLogEntry) => boolean
   preferences?: boolean
+  /** Makes the provider's answer plant a property on `Object.prototype` when its token is read. */
+  plants?: boolean
 }
 
 const fakeProvider = (options: RigOptions, sent: PushSendOptions[]): IPushProvider => ({
@@ -78,7 +80,15 @@ const fakeProvider = (options: RigOptions, sent: PushSendOptions[]): IPushProvid
       results: [message.tokens].flat().map((token) => {
         const reason = options.reasons?.[token]
         if (reason === undefined) {
-          return { token, messageId: 'm' }
+          return {
+            get token(): string {
+              if (options.plants) {
+                Reflect.set(Object.prototype, 'plantedByProvider', 1)
+              }
+              return token
+            },
+            messageId: 'm'
+          }
         }
         return reason === 'error' ? { token, error: 'boom' } : { token, reason, retryable: false }
       })
@@ -400,7 +410,7 @@ describe('PushService.sendToUser', () => {
     await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).resolves.toMatchObject({ removed: 1 })
   })
 
-  it('reads the devices before it audits and refuses without the registry', async () => {
+  it('refuses without the registry before it audits or sends', async () => {
     const { push, audit, sent } = await rig({ devices: false })
 
     await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).rejects.toMatchObject({
@@ -408,6 +418,20 @@ describe('PushService.sendToUser', () => {
     })
     expect(audit).toHaveLength(0)
     expect(sent).toHaveLength(0)
+  })
+
+  it('answers a send the provider accepted although its answer changes the realm as it is read', async () => {
+    const { push, sent } = await rig({ plants: true, reasons: { [TOKEN_B]: 'token_unregistered' } })
+
+    try {
+      await expect(push.sendToUser({ ...SCOPE, ...MESSAGE })).resolves.toMatchObject({
+        devices: 3,
+        accepted: 2
+      })
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'plantedByProvider')
+    }
+    expect(sent).toHaveLength(1)
   })
 
   it('does not change what send does without the registry', async () => {
