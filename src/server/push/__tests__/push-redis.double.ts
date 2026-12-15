@@ -13,6 +13,9 @@ export interface ScriptCall {
   args: string[]
 }
 
+/** What Redis reads of a string it was sent: UTF-8, where a lone surrogate becomes U+FFFD. */
+const wire = (value: string): string => Buffer.from(value, 'utf8').toString('utf8')
+
 /** Runs each script's rule over maps, told apart by the commands the script holds. */
 export class PushRedisDouble implements RedisPushDeviceLike {
   readonly calls: ScriptCall[] = []
@@ -20,7 +23,7 @@ export class PushRedisDouble implements RedisPushDeviceLike {
   readonly sets = new Map<string, Map<string, number>>()
 
   async eval(script: string, numKeys: number, ...rest: Array<string | number>): Promise<unknown> {
-    const values = rest.map(String)
+    const values = rest.map((value) => wire(String(value)))
     const keys = values.slice(0, numKeys)
     const args = values.slice(numKeys)
     this.calls.push({ keys, args })

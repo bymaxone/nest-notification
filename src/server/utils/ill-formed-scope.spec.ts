@@ -43,6 +43,16 @@ const refusal = async (call: () => unknown): Promise<unknown> => {
   }
 }
 
+/** The message of the refusal a call ended with, or `null` when it was not refused. */
+const refusalMessage = async (call: () => unknown): Promise<string | null> => {
+  try {
+    await call()
+    return null
+  } catch (reason) {
+    return (reason as Error).message
+  }
+}
+
 const options = {
   inbox: { maxItemsPerUser: 10, retentionSeconds: 60 },
   push: { devices: { maxDevicesPerUser: 5, idSecret: Buffer.alloc(32, 1) } }
@@ -70,6 +80,12 @@ describe.each(ILL_FORMED)('an identifier with %s', (_name, bad) => {
     expect(await refusal(() => assertIdentifies('Owner', 'userId', bad))).toEqual(REFUSED)
     expect(await refusal(() => hashTenantRecipient(bad, 'r'))).toEqual(REFUSED)
     expect(await refusal(() => hashTenantRecipient('t', bad))).toEqual(REFUSED)
+  })
+
+  it('should say what is wrong, and never carry the value', async () => {
+    const message = await refusalMessage(() => assertIdentifies('Owner', 'userId', bad))
+
+    expect(message).toBe('[Owner] userId is not well-formed UTF-16')
   })
 
   it('should be refused by the OTP storage', async () => {
@@ -115,6 +131,8 @@ describe.each(ILL_FORMED)('an identifier with %s', (_name, bad) => {
     expect(await refusal(() => store.listByUser(bad, 'u'))).toEqual(REFUSED)
     // A token is a key too: it is not stored, and names no device that is.
     expect(await refusal(() => store.upsert(device('u', bad), 5))).toEqual(REFUSED)
+    expect(await refusalMessage(() => store.upsert(device('u', bad), 5))).toContain(' token ')
+    expect(await refusalMessage(() => store.upsert(device('u', bad), 5))).toContain(' token ')
     await store.upsert(device('u', REPLACED), 5)
     expect(await store.remove('t', 'u', bad)).toBe(false)
     expect(await store.removeMany('t', [bad])).toBe(0)
