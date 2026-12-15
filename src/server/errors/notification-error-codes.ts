@@ -219,11 +219,6 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.BAD_REQUEST,
     message: 'The inbox item is not valid'
   },
-  INBOX_AUDIT_FAILED: {
-    code: NOTIFICATION_ERROR_CODES.INBOX_AUDIT_FAILED,
-    status: HttpStatus.INTERNAL_SERVER_ERROR,
-    message: 'The inbox write was not audited'
-  },
   PUSH_DEVICES_NOT_CONFIGURED: {
     code: NOTIFICATION_ERROR_CODES.PUSH_DEVICES_NOT_CONFIGURED,
     status: HttpStatus.CONFLICT,

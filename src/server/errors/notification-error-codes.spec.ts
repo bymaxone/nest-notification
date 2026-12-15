@@ -170,11 +170,6 @@ const EXPECTED_CATALOG = {
     status: HttpStatus.BAD_REQUEST,
     message: 'The inbox item is not valid'
   },
-  INBOX_AUDIT_FAILED: {
-    code: 'notification.inbox_audit_failed',
-    status: HttpStatus.INTERNAL_SERVER_ERROR,
-    message: 'The inbox write was not audited'
-  },
   PUSH_DEVICES_NOT_CONFIGURED: {
     code: 'notification.push_devices_not_configured',
     status: HttpStatus.CONFLICT,

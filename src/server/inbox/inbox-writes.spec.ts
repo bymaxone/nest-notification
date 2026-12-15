@@ -38,6 +38,8 @@ interface Setup {
   over?: IInboxStore
   swallowErrors?: boolean
   auditFails?: boolean
+  /** Called with each entry written; `true` makes that write fail. */
+  onCreate?: () => boolean
   announce?: ((event: InboxAnnouncement) => void | Promise<void>) | null
   preferences?: { isAllowed: jest.Mock }
 }
@@ -54,7 +56,7 @@ function serviceWith(setup: Setup = {}): InboxService {
   const repository: INotificationLogRepository = {
     name: 'repo',
     create: async (entry) => {
-      if (setup.auditFails === true) {
+      if (setup.auditFails === true || setup.onCreate?.() === true) {
         throw new Error('database down')
       }
       entries.push(entry)
@@ -136,18 +138,20 @@ describe('InboxService.publish', () => {
     }
     expect(result).toEqual({ id, isSkipped: false })
     expect((await service.list(SCOPE)).items).toEqual([item])
+    const entry = {
+      timestamp: NOW,
+      tenantId: 't',
+      channel: 'in_app',
+      verb: 'inbox_published',
+      purpose: 'order.shipped',
+      recipient: 'masked:u',
+      userId: 'u',
+      providerName: 'memory',
+      metadata: { itemId: id }
+    }
     expect(entries).toEqual([
-      {
-        timestamp: NOW,
-        tenantId: 't',
-        channel: 'in_app',
-        verb: 'inbox_published',
-        purpose: 'order.shipped',
-        recipient: 'masked:u',
-        userId: 'u',
-        providerName: 'memory',
-        metadata: { itemId: id }
-      }
+      { ...entry, outcome: 'requested' },
+      { ...entry, outcome: 'succeeded' }
     ])
     expect(JSON.stringify(entries)).not.toContain('secret')
     expect(events).toHaveLength(1)
@@ -202,7 +206,7 @@ describe('InboxService.publish', () => {
     expect(events).toEqual([])
   })
 
-  it('makes no entry and no announcement when the store fails', async () => {
+  it('records the failure and announces nothing when the store fails', async () => {
     const service = serviceWith({ over: storeWith({ append: down }) })
 
     await expect(refusal(service.publish(INPUT))).resolves.toEqual(
@@ -211,7 +215,7 @@ describe('InboxService.publish', () => {
         details: { providerName: 'memory' }
       })
     )
-    expect(entries).toEqual([])
+    expect(entries.map((entry) => entry.outcome)).toEqual(['requested', 'failed'])
     expect(events).toEqual([])
   })
 
@@ -220,32 +224,58 @@ describe('InboxService.publish', () => {
 
     await expect(service.publish(INPUT)).resolves.toMatchObject({ isSkipped: false })
     expect(events).toEqual([])
-    expect(entries).toHaveLength(1)
+    expect(entries).toHaveLength(2)
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'NOTIFICATION_INBOX_ANNOUNCE_FAILED' })
     )
   })
 
-  it('announces and then fails when the entry cannot be written and errors are kept', async () => {
-    const service = serviceWith({ auditFails: true, swallowErrors: false })
+  it.each([true, false])(
+    'refuses and stores nothing when the requested entry cannot be written (swallowErrors %s)',
+    async (swallowErrors) => {
+      const service = serviceWith({ auditFails: true, swallowErrors })
+      const append = jest.spyOn(store, 'append')
 
-    await expect(refusal(service.publish(INPUT))).resolves.toEqual(
-      expect.objectContaining({
-        code: 'notification.inbox_audit_failed',
-        details: { isApplied: true }
+      await expect(refusal(service.publish(INPUT))).resolves.toEqual(
+        expect.objectContaining({ code: 'notification.audit_failed' })
+      )
+      expect(append).not.toHaveBeenCalled()
+      expect((await service.countUnread(SCOPE)).unread).toBe(0)
+      expect(events).toEqual([])
+    }
+  )
+
+  it('writes the requested entry before the store is written', async () => {
+    const seen: string[][] = []
+    const service = serviceWith({
+      over: storeWith({
+        append: async () => void seen.push(entries.map((entry) => String(entry.outcome)))
       })
-    )
-    expect((await service.countUnread(SCOPE)).unread).toBe(1)
-    expect(events).toHaveLength(1)
+    })
+
+    await service.publish(INPUT)
+
+    expect(seen).toEqual([['requested']])
   })
 
-  it('succeeds and warns when a failed entry is swallowed', async () => {
-    await expect(serviceWith({ auditFails: true }).publish(INPUT)).resolves.toMatchObject({
-      isSkipped: false
-    })
+  it('succeeds and warns when the outcome entry is lost', async () => {
+    let calls = 0
+    const service = serviceWith({ onCreate: () => (calls += 1) > 1 })
+
+    await expect(service.publish(INPUT)).resolves.toMatchObject({ isSkipped: false })
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'NOTIFICATION_AUDIT_WRITE_FAILED' })
     )
+    expect(events).toHaveLength(1)
+  })
+
+  it('never puts the cause of the audit failure in the refusal', async () => {
+    const service = serviceWith({ auditFails: true })
+
+    const refused = JSON.stringify(await refusal(service.publish(INPUT)))
+
+    expect(refused).not.toContain('database down')
+    expect(refused).not.toContain('secret')
   })
 })
 
@@ -279,15 +309,23 @@ describe('InboxService.publish with preference', () => {
     ])
   })
 
-  it('says nothing was stored when the refusal cannot be recorded', async () => {
+  it('fails when the refusal cannot be recorded and errors are kept', async () => {
     const preferences = { isAllowed: jest.fn(async () => false) }
     const service = serviceWith({ preferences, auditFails: true, swallowErrors: false })
 
     await expect(refusal(service.publish(wanted))).resolves.toEqual(
-      expect.objectContaining({
-        code: 'notification.inbox_audit_failed',
-        details: { isApplied: false }
-      })
+      expect.objectContaining({ code: 'notification.audit_failed' })
+    )
+    expect((await service.list(SCOPE)).items).toEqual([])
+  })
+
+  it('resolves and warns when the refusal cannot be recorded and errors are swallowed', async () => {
+    const preferences = { isAllowed: jest.fn(async () => false) }
+    const service = serviceWith({ preferences, auditFails: true })
+
+    await expect(service.publish(wanted)).resolves.toEqual({ id: null, isSkipped: true })
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'NOTIFICATION_AUDIT_WRITE_FAILED' })
     )
   })
 
@@ -327,15 +365,21 @@ describe('InboxService.markRead and markAllRead', () => {
       expect.objectContaining({
         channel: 'in_app',
         verb: 'inbox_read',
-        metadata: { count: 1 },
+        outcome: 'requested',
         userId: 'u'
-      })
+      }),
+      expect.objectContaining({ verb: 'inbox_read', outcome: 'succeeded', metadata: { count: 1 } })
     ])
+    expect(entries[0]).not.toHaveProperty('metadata')
     expect(entries[0]).not.toHaveProperty('purpose')
     expect({ ...events[0] }).toEqual({ ...SCOPE, kind: 'read', unread: 1 })
 
     await expect(service.markAllRead(SCOPE)).resolves.toEqual({ updated: 1, unread: 0 })
-    expect(entries[1]).toMatchObject({ verb: 'inbox_all_read', metadata: { count: 1 } })
+    expect(entries[3]).toMatchObject({
+      verb: 'inbox_all_read',
+      outcome: 'succeeded',
+      metadata: { count: 1 }
+    })
     expect({ ...events[1] }).toEqual({ ...SCOPE, kind: 'all_read', unread: 0 })
   })
 
@@ -348,7 +392,12 @@ describe('InboxService.markRead and markAllRead', () => {
     })
     await expect(service.markAllRead(SCOPE)).resolves.toEqual({ updated: 0, unread: 0 })
     expect(events).toEqual([])
-    expect(entries.map((entry) => entry.metadata)).toEqual([{ count: 0 }, { count: 0 }])
+    expect(entries.map((entry) => entry.metadata)).toEqual([
+      undefined,
+      { count: 0 },
+      undefined,
+      { count: 0 }
+    ])
   })
 
   // The count is read after the write: what a concurrent publish appended in between is in it.
@@ -433,7 +482,12 @@ describe('InboxService.markRead and markAllRead', () => {
         })
       )
     }
-    expect(entries).toEqual([])
+    expect(entries.map((entry) => entry.outcome)).toEqual([
+      'requested',
+      'failed',
+      'requested',
+      'failed'
+    ])
     expect(events).toEqual([])
   })
 
@@ -446,41 +500,42 @@ describe('InboxService.markRead and markAllRead', () => {
         details: { providerName: 'memory', isApplied: true }
       })
     )
-    expect(entries).toHaveLength(1)
+    expect(entries).toHaveLength(2)
   })
 
-  it('reports the lost audit entry, not the unread count, when a mark loses both', async () => {
+  it.each([true, false])(
+    'refuses and marks nothing when the requested entry cannot be written (swallowErrors %s)',
+    async (swallowErrors) => {
+      await publishId(serviceWith())
+      events = []
+      const markRead = jest.spyOn(store, 'markRead')
+      const markAllRead = jest.spyOn(store, 'markAllRead')
+      const service = serviceWith({ auditFails: true, swallowErrors })
+
+      await expect(refusal(service.markAllRead(SCOPE))).resolves.toEqual(
+        expect.objectContaining({ code: 'notification.audit_failed' })
+      )
+      await expect(refusal(service.markRead({ ...SCOPE, ids: ['a'] }))).resolves.toEqual(
+        expect.objectContaining({ code: 'notification.audit_failed' })
+      )
+      expect(markRead).not.toHaveBeenCalled()
+      expect(markAllRead).not.toHaveBeenCalled()
+      expect((await service.countUnread(SCOPE)).unread).toBe(1)
+      expect(events).toEqual([])
+    }
+  )
+
+  it('announces and resolves when only the outcome entry is lost', async () => {
     await publishId(serviceWith())
     events = []
-    const unreadable = storeWith({
-      countUnread: async () => {
-        throw new Error('down')
-      }
-    })
-    const service = serviceWith({ over: unreadable, auditFails: true, swallowErrors: false })
+    let calls = 0
+    const service = serviceWith({ onCreate: () => (calls += 1) > 1, swallowErrors: false })
 
-    await expect(refusal(service.markAllRead(SCOPE))).resolves.toEqual(
-      expect.objectContaining({
-        code: 'notification.inbox_audit_failed',
-        details: { isApplied: true }
-      })
-    )
-    expect(events).toHaveLength(0)
-  })
-
-  it('announces and then fails when the entry cannot be written and errors are kept', async () => {
-    await publishId(serviceWith())
-    events = []
-    const service = serviceWith({ auditFails: true, swallowErrors: false })
-
-    await expect(refusal(service.markAllRead(SCOPE))).resolves.toEqual(
-      expect.objectContaining({
-        code: 'notification.inbox_audit_failed',
-        details: { isApplied: true }
-      })
-    )
+    await expect(service.markAllRead(SCOPE)).resolves.toEqual({ updated: 1, unread: 0 })
     expect(events).toHaveLength(1)
-    expect((await service.countUnread(SCOPE)).unread).toBe(0)
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'NOTIFICATION_AUDIT_WRITE_FAILED' })
+    )
   })
 })
 
