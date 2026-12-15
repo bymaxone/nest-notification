@@ -262,3 +262,104 @@ describe('unregistrationOf', () => {
     expect(shown(error)).not.toContain('a'.repeat(16))
   })
 })
+
+describe('the words of a refusal', () => {
+  const owner = '[PushDeviceService]'
+  const unregister = (extra: Record<string, unknown>) => () =>
+    unregistrationOf({ tenantId: 't', userId: 'u', ...extra })
+  const register = (change: Record<string, unknown>) => () =>
+    registrationOf({ ...valid, ...change })
+
+  it.each<[string, () => unknown, string, string, string]>([
+    ['a token that is not a string', register({ token: 4 }), 'token', 'must be a string', ''],
+    [
+      'a token out of range',
+      register({ token: 'short' }),
+      'token',
+      'must be 16 to 256 characters',
+      ''
+    ],
+    [
+      'a token with whitespace',
+      register({ token: 'planted token 0123456789' }),
+      'token',
+      'must be well-formed text without whitespace or control characters',
+      ''
+    ],
+    [
+      'a token with a control character',
+      register({ token: 'planted\u0001token0123456789' }),
+      'token',
+      'must be well-formed text without whitespace or control characters',
+      ''
+    ],
+    [
+      'a platform that is not offered',
+      register({ platform: 'windows' }),
+      'platform',
+      'must be ios, android or web',
+      ''
+    ],
+    ['a label that is not a string', register({ label: 7 }), 'label', 'must be a string', ''],
+    ['a blank label', register({ label: ' ' }), 'label', 'must be 1 to 64 characters', ''],
+    [
+      'a label over the bound',
+      register({ label: 'x'.repeat(65) }),
+      'label',
+      'must be 1 to 64 characters',
+      ''
+    ],
+    [
+      'a label with a control character',
+      register({ label: 'Pho\u0000ne' }),
+      'label',
+      'must be well-formed text without control characters',
+      ''
+    ],
+    [
+      'both a token and a deviceId',
+      unregister({ token: TOKEN, deviceId: 'a'.repeat(16) }),
+      'token',
+      'exactly one of token or deviceId is required',
+      ''
+    ],
+    [
+      'neither a token nor a deviceId',
+      unregister({}),
+      'token',
+      'exactly one of token or deviceId is required',
+      ''
+    ],
+    [
+      'a deviceId that is not the issued shape',
+      unregister({ deviceId: 'ZZ' }),
+      'deviceId',
+      'must be a device id as read',
+      ''
+    ],
+    [
+      'a token that is not a string when unregistering',
+      unregister({ token: 5 }),
+      'token',
+      'must be a string',
+      ''
+    ],
+    ['an input that is not an object', () => registrationOf(4), 'input', 'expected an object', 'S'],
+    [
+      'an input that is not an object when unregistering',
+      () => unregistrationOf(null),
+      'input',
+      'expected an object',
+      'S'
+    ]
+  ])('should say, for %s, which parameter and why', (_case, call, parameter, reason, scope) => {
+    const error = refusal(call)
+    expect(error.message).toBe(`${owner} ${parameter} ${reason}`)
+    expect(error.getResponse()).toMatchObject({
+      error: { details: { boundary: 'PushDeviceService', parameter, reason } }
+    })
+    expect(error.code).toBe(
+      scope === 'S' ? 'notification.invalid_scope_identifier' : 'notification.push_invalid_device'
+    )
+  })
+})

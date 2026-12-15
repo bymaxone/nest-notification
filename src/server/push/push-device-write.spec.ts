@@ -63,24 +63,38 @@ const refusal = async (call: () => Promise<unknown>): Promise<NotificationExcept
   throw new Error('expected a refusal')
 }
 
-describe.each(stores)('%s write path', (_name, make) => {
-  const cases: Array<[string, Partial<PushDevice>, number]> = [
-    ['a token over 256 characters', { token: `${PLANTED}${'a'.repeat(250)}` }, 3],
-    ['a token with a control character', { token: `${PLANTED}abcdefghi\u0007` }, 3],
-    ['a non-finite registeredAt', { registeredAt: Number.NaN }, 3],
-    ['a non-finite lastSeenAt', { lastSeenAt: Number.POSITIVE_INFINITY }, 3],
-    ['a label over 64 characters', { label: `${PLANTED}${'x'.repeat(58)}` }, 3],
-    ['an ill-formed label', { label: `${PLANTED}\ud800` }, 3],
-    ['a bound of 0', {}, 0],
-    ['a fractional bound', {}, 1.5],
-    ['a bound over the ceiling', {}, 101]
+describe.each(stores)('%s write path', (storeName, make) => {
+  const finite = 'registeredAt and lastSeenAt must be finite numbers'
+  const label = 'label must be well-formed and at most 64 long'
+  const bound = 'maxDevices must be an integer from 1 to the ceiling'
+  const cases: Array<[string, Partial<PushDevice>, number, string]> = [
+    [
+      'a token over 256 characters',
+      { token: `${PLANTED}${'a'.repeat(250)}` },
+      3,
+      'token longer than 256 characters'
+    ],
+    [
+      'a token with a control character',
+      { token: `${PLANTED}abcdefghi\u0007` },
+      3,
+      'token contains a control character'
+    ],
+    ['a non-finite registeredAt', { registeredAt: Number.NaN }, 3, finite],
+    ['a non-finite lastSeenAt', { lastSeenAt: Number.POSITIVE_INFINITY }, 3, finite],
+    ['a label over 64 characters', { label: `${PLANTED}${'x'.repeat(58)}` }, 3, label],
+    ['an ill-formed label', { label: `${PLANTED}\ud800` }, 3, label],
+    ['a bound of 0', {}, 0, bound],
+    ['a fractional bound', {}, 1.5, bound],
+    ['a bound over the ceiling', {}, 101, bound]
   ]
 
-  it.each(cases)('should refuse %s before it writes', async (_case, change, maxDevices) => {
+  it.each(cases)('should refuse %s before it writes', async (_case, change, maxDevices, reason) => {
     const { store, held } = make()
     const error = await refusal(() => store.upsert({ ...base, ...change }, maxDevices))
     await expect(held()).resolves.toBe(0)
     expect(error.code).toBe('notification.invalid_scope_identifier')
+    expect(error.message).toBe(`[${storeName}] ${reason}`)
     const shown = inspect([error.message, error.getResponse()])
     expect(shown).not.toContain(TOKEN)
     expect(shown).not.toContain(PLANTED)
@@ -95,6 +109,9 @@ describe.each(stores)('%s write path', (_name, make) => {
     const error = await refusal(() => store.removeMany('t', tokens))
     await expect(held()).resolves.toBe(0)
     expect(error.code).toBe('notification.invalid_scope_identifier')
+    expect(error.message).toBe(
+      `[${storeName}] tokens more than ${String(MAX_REMOVE_MANY_TOKENS)} at once`
+    )
     expect(inspect([error.message, error.getResponse()])).not.toContain(PLANTED)
   })
 })

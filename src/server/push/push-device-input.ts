@@ -48,15 +48,15 @@ function invalid(parameter: string, reason: string): NotificationException {
   )
 }
 
+/**
+ * The C0 controls and DEL, which no token and no label holds: a control character that is not one
+ * of the C1 range, written as the class of what is neither a non-control nor a C1 character.
+ */
+const CONTROL = /[^\P{Cc}\x80-\x9f]/u
+
 /** Whether a string holds a control character, which no token and no label holds. */
 function hasControl(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (code < 0x20 || code === 0x7f) {
-      return true
-    }
-  }
-  return false
+  return CONTROL.test(value)
 }
 
 function tokenOf(value: unknown): string {

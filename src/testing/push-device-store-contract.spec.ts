@@ -21,6 +21,7 @@ import {
   removingMany,
   counting
 } from './__tests__/broken-push-device-stores'
+import { WRITE_CASES } from './__tests__/broken-push-device-write-cases'
 import { pushDeviceStoreContract } from './push-device-store-contract'
 
 const STORED = 'answers a device as it was stored, with and without a label'
@@ -34,8 +35,6 @@ const TAKEN = 'holds the bound of the user a token moves to'
 const REMOVE = 'removes a token only for the user who holds it'
 const MANY = 'removes many tokens of one tenant whoever holds them'
 const COUNTS = 'counts the devices of a user, of a tenant and of all tenants'
-const WRITE = 'refuses a write it could not read back, and writes nothing'
-const BATCH = 'takes at most 500 tokens in one removeMany'
 const SEPARATOR = 'keeps apart ids that share a separator'
 
 const INSTANTS = 'instants must be kept'
@@ -708,34 +707,7 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
     COUNTS,
     'an unknown tenant has none'
   ],
-  [
-    'accepts a write it should refuse',
-    broken((inner) => ({
-      upsert: async (device, max) => {
-        try {
-          return await inner.upsert(device, max)
-        } catch {
-          return { isNew: true }
-        }
-      }
-    })),
-    WRITE,
-    'a token over 256 characters'
-  ],
-  [
-    'accepts more than 500 tokens in one removeMany',
-    broken((inner) => ({
-      removeMany: async (tenantId, tokens) => {
-        let removed = 0
-        for (let at = 0; at < tokens.length; at += 500) {
-          removed += await inner.removeMany(tenantId, tokens.slice(at, at + 500))
-        }
-        return removed
-      }
-    })),
-    BATCH,
-    '501 tokens were accepted'
-  ],
+  ...WRITE_CASES,
   [
     'mixes up a tenant id that holds a separator',
     listing((held) => (held[0]?.tenantId.endsWith(':a') ? [] : held)),
