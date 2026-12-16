@@ -153,9 +153,9 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
       'An admin read decides no access and no delivery: the reachability answer comes from the shared verification, which checks the realm, and the section is copied by name into a fresh object.'
   },
   'admin/admin-deadline.ts': {
-    count: 1,
+    count: 2,
     reason:
-      'Awaits the race between the read and its own timer; both promises are created in this file, and a late answer starts no further step.'
+      'Awaits the race between the read and its own timer, and the one step a read hands to step(); the race promises are created in this file, and step() refuses a late answer before any further step starts.'
   },
   'admin/admin-templates.ts': {
     count: 9,
