@@ -131,6 +131,25 @@ describe('RedisNotificationLogRepository', () => {
     expect((await repo.query(window('t1'))).items).toHaveLength(1)
   })
 
+  it.each([[''], ['  '], ['tenant\u0001id']])(
+    'writes an entry whose tenant id is %j, to the platform list and to no tenant read',
+    async (tenantId) => {
+      const repo = make()
+      await expect(repo.create(entry({ tenantId }))).resolves.toBeUndefined()
+      expect((await repo.query(window(null))).items).toHaveLength(1)
+      expect((await repo.query(window('t1'))).items).toHaveLength(0)
+    }
+  )
+
+  it('skips an element that is valid JSON but not an entry', async () => {
+    const redis = new LogRedisDouble()
+    const repo = make({}, redis)
+    await repo.create(entry())
+    const [key] = [...redis.lists.keys()]
+    redis.lists.set(key as string, ['9:null', '8:5', ...(redis.lists.get(key as string) ?? [])])
+    expect((await repo.query(window('t1'))).items).toHaveLength(1)
+  })
+
   it('answers an empty page for a list that does not exist', async () => {
     expect(await make().query(window('nobody'))).toEqual({ items: [], nextCursor: null })
   })

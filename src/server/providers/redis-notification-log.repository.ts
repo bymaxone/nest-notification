@@ -25,7 +25,7 @@ import type {
   NotificationLogPage,
   NotificationLogQuery
 } from '../interfaces/notification-log-repository.interface'
-import { hashTenantRecipient } from '../utils/hash'
+import { sha256Hex } from '../utils/captured-crypto'
 import { maskLogRecipient } from '../utils/mask-log-recipient'
 import { classOfEntry } from '../utils/notification-log-class'
 import { assertLogQuery } from '../utils/notification-log-query'
@@ -162,7 +162,7 @@ export class RedisNotificationLogRepository
       WRITE_LUA,
       3,
       this.#key('seq'),
-      this.#key(`t:${hashTenantRecipient(entry.tenantId, entryClass)}`),
+      this.#key(tenantList(entry.tenantId, entryClass)),
       this.#key(`p:${entryClass}`),
       body,
       delivery ? this.#caps.tenant.delivery : this.#caps.tenant.activity,
@@ -181,7 +181,7 @@ export class RedisNotificationLogRepository
     const list =
       params.tenantId === null
         ? `p:${params.entryClass}`
-        : `t:${hashTenantRecipient(params.tenantId, params.entryClass)}`
+        : tenantList(params.tenantId, params.entryClass)
     const answer = (await this.#redis.eval(
       READ_LUA,
       2,
@@ -221,12 +221,23 @@ export class RedisNotificationLogRepository
   #hold(element: string): Held[] {
     const colon = element.indexOf(':')
     try {
-      const entry = parse(element.slice(colon + 1)) as NotificationLogEntry
-      return [{ seq: Number(element.slice(0, colon)), entry }]
+      const entry: unknown = parse(element.slice(colon + 1))
+      return typeof entry === 'object' && entry !== null
+        ? [{ seq: Number(element.slice(0, colon)), entry: entry as NotificationLogEntry }]
+        : []
     } catch {
       return []
     }
   }
+}
+
+/**
+ * The key of a tenant's list. The tenant id is hashed alone, to a fixed length, before the class is
+ * joined to it, so no tenant id can reach another tenant's key; a write never refuses an id (the
+ * audit interceptor records `''` when no resolver answered).
+ */
+function tenantList(tenantId: string, entryClass: NotificationLogClass): string {
+  return `t:${sha256Hex(`${sha256Hex(tenantId)}:${entryClass}`)}`
 }
 
 function matches(entry: NotificationLogEntry, params: NotificationLogQuery): boolean {
