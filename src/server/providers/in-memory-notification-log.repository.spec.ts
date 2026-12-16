@@ -55,6 +55,21 @@ function expectCapToMatchLists(repo: InMemoryNotificationLogRepository, max: num
   for (const [, classes] of tenants) expect(classes.length).toBeGreaterThan(0)
 }
 
+/** How many entries the repository holds in one tenant's list of a class. */
+function heldEntryCount(
+  repo: InMemoryNotificationLogRepository,
+  tenantId: string,
+  entryClass: 'delivery' | 'activity'
+): number {
+  const tenants: unknown = Reflect.get(repo, 'tenants')
+  if (!(tenants instanceof Map)) throw new Error('no tenants map')
+  const lists: unknown = tenants.get(tenantId)
+  if (!(lists instanceof Map)) throw new Error('no lists held')
+  const list: unknown = lists.get(entryClass)
+  if (!Array.isArray(list)) throw new Error('no list held')
+  return list.length
+}
+
 /** What a refusal names, from the catalog body. */
 function detailsOf(error: unknown): unknown {
   return (error as { getResponse: () => { error: { details: unknown } } }).getResponse().error
@@ -111,16 +126,17 @@ describe('InMemoryNotificationLogRepository', () => {
     expect((await repo.query(window('t1'))).items).toHaveLength(2)
   })
 
-  it('caps the platform lists apart from the tenant lists', async () => {
-    const repo = make({ maxEntriesPlatform: 1, maxActivityPlatform: 1 })
-    await repo.create(entry({ tenantId: 'a' }))
-    await repo.create(entry({ tenantId: 'b' }))
-    await repo.create(entry({ tenantId: 'a', verb: 'inbox_read', channel: 'in_app' }))
-    await repo.create(entry({ tenantId: 'b', verb: 'inbox_read', channel: 'in_app' }))
-    expect((await repo.query(window(null))).items.map((item) => item.tenantId)).toEqual(['b'])
-    expect((await repo.query(window(null, 'activity'))).items.map((item) => item.tenantId)).toEqual(
-      ['b']
-    )
+  it('caps the platform lists apart from the tenant lists, each class by its own bound', async () => {
+    const repo = make({ maxEntriesPlatform: 1, maxActivityPlatform: 2 })
+    for (const tenantId of ['a', 'b', 'c']) {
+      await repo.create(entry({ tenantId }))
+      await repo.create(entry({ tenantId, verb: 'inbox_read', channel: 'in_app' }))
+    }
+    const owners = async (entryClass: 'delivery' | 'activity'): Promise<(string | null)[]> =>
+      (await repo.query(window(null, entryClass))).items.map((item) => item.tenantId)
+
+    expect(await owners('delivery')).toEqual(['c'])
+    expect(await owners('activity')).toEqual(['c', 'b'])
     expect((await repo.query(window('a'))).items).toHaveLength(1)
   })
 
@@ -338,12 +354,33 @@ describe('InMemoryNotificationLogRepository', () => {
       await repo.create(entry({ tenantId: 't1', timestamp: NOW }))
       advance(RETENTION_MS + 1)
       await repo.create(entry({ tenantId: 't2', timestamp: NOW + RETENTION_MS + 1 }))
-      const afterFirst = heldKeys(repo)
-      advance(1)
+      // Written already past the retention, so it is held until the next sweep releases it.
       await repo.create(entry({ tenantId: 't3', timestamp: NOW }))
+      advance(1)
+      await repo.create(entry({ tenantId: 't4', timestamp: NOW + RETENTION_MS + 2 }))
 
-      expect(afterFirst).not.toContain('delivery:t:t1')
+      expect(heldKeys(repo)).not.toContain('delivery:t:t1')
       expect(heldKeys(repo)).toContain('delivery:t:t3')
+    })
+
+    it('sweeps again once a whole retention window has passed since the last sweep', async () => {
+      const { repo, advance } = clocked()
+      await repo.create(entry({ tenantId: 't1', timestamp: NOW }))
+      await repo.create(entry({ tenantId: 't2', timestamp: NOW - RETENTION_MS - 1 }))
+      advance(RETENTION_MS)
+      await repo.create(entry({ tenantId: 't3', timestamp: NOW + RETENTION_MS }))
+
+      expect(heldKeys(repo)).not.toContain('delivery:t:t2')
+    })
+
+    it('keeps in a list only what is still inside the retention once it has read it', async () => {
+      const { repo, advance } = clocked()
+      await repo.create(entry({ timestamp: NOW }))
+      await repo.create(entry({ timestamp: NOW + 6_000 }))
+      advance(RETENTION_MS + 1_000)
+      await repo.query(window('t1'))
+
+      expect(heldEntryCount(repo, 't1', 'delivery')).toBe(1)
     })
   })
 
@@ -394,7 +431,7 @@ describe('InMemoryNotificationLogRepository', () => {
 
   it('refuses a cursor that is not a sequence number it issued', async () => {
     const repo = make()
-    for (const cursor of ['', '0', '-1', '01', '1.5', 'x', '9'.repeat(17)]) {
+    for (const cursor of ['', '0', '-1', '01', '1.5', 'x', '1e5', '12x', '9'.repeat(17)]) {
       const caught = await repo.query({ ...window('t1'), cursor }).catch((error: unknown) => error)
       expect(caught).toMatchObject({ code: 'notification.invalid_query' })
       expect(detailsOf(caught)).toEqual({ field: 'cursor' })

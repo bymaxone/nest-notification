@@ -61,8 +61,11 @@ describe('assertLogQuery', () => {
     ['channels', bad({ channels: [] })],
     ['channels', bad({ channels: ['fax'] })],
     ['channels', bad({ channels: 'email' })],
+    ['channels', bad({ channels: ['email', 'fax'] })],
+    ['channels', bad({ channels: [5] })],
     ['verbs', bad({ verbs: [] })],
     ['verbs', bad({ verbs: ['hacked'] })],
+    ['verbs', bad({ verbs: ['sent', 'hacked'] })],
     ['purpose', bad({ purpose: '' })],
     ['from', bad({ from: 1.5 })],
     ['from', bad({ from: '0' })],
@@ -88,7 +91,10 @@ describe('assertLogQuery', () => {
   })
 
   it('should refuse a tenant id that cannot identify a tenant', () => {
-    expect(refusal(bad({ tenantId: '' })).code).toBe('notification.invalid_scope_identifier')
+    const { code, details } = refusal(bad({ tenantId: '' }))
+
+    expect(code).toBe('notification.invalid_scope_identifier')
+    expect(details).toMatchObject({ boundary: 'NotificationLogReader', parameter: 'tenantId' })
   })
 
   it('should never carry the refused value', () => {

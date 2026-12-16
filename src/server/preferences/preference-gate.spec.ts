@@ -150,6 +150,7 @@ describe('a send its preference refuses', () => {
       })
     ])
     expect(entries()[0]?.recipient).toBe('masked')
+    expect('durationMs' in (entries()[0] ?? {})).toBe(false)
   })
 
   it('renders nothing for a template', async () => {
