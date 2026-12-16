@@ -174,6 +174,22 @@ const repeating =
       : page
   }
 
+/** A reader that answers a first page of ten without its last entry, as if the entry were lost. */
+const losingLast: Answer = async (inner, query) => {
+  const page = await inner.query(query)
+  return query.cursor === undefined && query.limit === 10
+    ? { ...page, items: page.items.slice(0, -1) }
+    : page
+}
+
+/** A reader that answers a first page of ten under the tenant of a stranger. */
+const answeringStranger: Answer = async (inner, query) => {
+  const page = await inner.query(query)
+  return query.cursor === undefined && query.limit === 10
+    ? { ...page, items: page.items.map((item) => ({ ...item, tenantId: 'a-stranger' })) }
+    : page
+}
+
 /** `levels` objects, one inside the next, the innermost holding a string. */
 const nest = (levels: number): Record<string, unknown> => {
   let value: Record<string, unknown> = { inner: 'leaf' }
@@ -543,6 +559,18 @@ const BROKEN: Array<[string, Answer, string, string]> = [
     trusting('entryClass'),
     MOVES,
     'a cursor must not move a read to another class'
+  ],
+  [
+    'loses an entry of the tenant it is asked for',
+    losingLast,
+    MOVES,
+    'a read of a tenant must answer the two entries it holds'
+  ],
+  [
+    'answers the entries of another tenant',
+    answeringStranger,
+    MOVES,
+    'a read of a tenant must answer the two entries it holds'
   ],
   [
     'repeats an entry to a cursor from another tenant',
