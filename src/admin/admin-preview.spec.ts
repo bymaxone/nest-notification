@@ -44,21 +44,62 @@ describe('buildPreviewDocument', () => {
     )
   })
 
-  it.each(['<head>', '<HEAD>', '<head lang="x">'])(
-    'should put the guards straight after the %s of a full document',
-    (head) => {
-      const html = `<html>${head}<title>t</title></head><body>b</body></html>`
+  /*
+   * Given a template of any shape, a comment, an attribute or a document of its own
+   * When the preview document is built
+   * Then our head closes before the first byte of the template, and the guards are its first children
+   */
+  it.each([
+    [
+      'a comment that names the head',
+      '<!-- Put styles in <head> --><html><head></head><body>b</body></html>'
+    ],
+    ['an attribute that names the head', '<html><body title="<head>">b</body></html>'],
+    [
+      'an upper-case head with attributes',
+      '<html><HEAD lang="x"><title>t</title></HEAD><body>b</body></html>'
+    ],
+    [
+      'a doctype and a head',
+      '<!DOCTYPE html><html><head><title>t</title></head><body>b</body></html>'
+    ],
+    ['a fragment', '<p>b</p>'],
+    ['an empty body', '']
+  ])('should keep the guards first in our own head for %s', (_name, html) => {
+    const document = buildPreviewDocument(html, 'Hello', 'pt-BR')
+    const ours =
+      `<!DOCTYPE html><html lang="pt-BR"><head>${POLICY}` +
+      '<meta name="referrer" content="no-referrer"><meta charset="utf-8">' +
+      '<title>Hello</title></head><body>'
 
-      expect(buildPreviewDocument(html, 's', 'en')).toBe(
-        `<html>${head}${POLICY}<meta name="referrer" content="no-referrer"><title>t</title></head><body>b</body></html>`
-      )
-    }
-  )
+    expect(document).toBe(`${ours}${html}</body></html>`)
+    expect(document.indexOf('</head>')).toBe(ours.length - '<body>'.length - '</head>'.length)
+  })
 
-  it('should not mistake a header element for the head', () => {
-    const document = buildPreviewDocument('<header>x</header>', 's', 'en')
+  it('should leave a template policy, base and head after our head, where they weigh nothing', () => {
+    const html =
+      '<html><head><meta http-equiv="Content-Security-Policy" content="default-src *">' +
+      '<base href="https://evil.example/"></head><body>b</body></html>'
+    const document = buildPreviewDocument(html, 's', 'en')
+    const closed = document.indexOf('</head>') + '</head>'.length
 
-    expect(document.startsWith('<!DOCTYPE html>')).toBe(true)
+    expect(document.slice(0, closed)).not.toContain('evil.example')
+    expect(document.slice(0, closed)).not.toContain('default-src *')
+    expect(document.slice(closed)).toContain(html)
+  })
+
+  it('should never place a template byte before the first closing head', () => {
+    const document = buildPreviewDocument('</head><head><meta name=x>', 's', 'en')
+
+    expect(document.indexOf('</head><head><meta name=x>')).toBeGreaterThan(
+      document.indexOf('</head>')
+    )
+  })
+
+  it('should keep the pinned policy closed on the base and the form target', () => {
+    expect(PREVIEW_CONTENT_SECURITY_POLICY).toContain("base-uri 'none'")
+    expect(PREVIEW_CONTENT_SECURITY_POLICY).toContain("form-action 'none'")
+    expect(PREVIEW_CONTENT_SECURITY_POLICY).toContain("default-src 'none'")
   })
 
   it.each([

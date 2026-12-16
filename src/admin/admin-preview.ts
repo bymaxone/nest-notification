@@ -17,21 +17,20 @@ export function escapeMarkup(value: string): string {
 
 const POLICY_META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CONTENT_SECURITY_POLICY}">`
 const GUARDS = `${POLICY_META}${PREVIEW_REFERRER_META}`
-const HEAD_OPEN = /<head(?:\s[^>]*)?>/i
 
 /**
- * The complete document of a preview. The policy meta is the first child of `<head>`, then the
- * referrer meta, so nothing a template carries is parsed before the policy applies.
- * @param html - The rendered body; a full document keeps its own markup after the guards.
+ * The complete document of a preview. The document is always this function's own: the policy meta
+ * is the first child of its `<head>`, then the referrer meta, and its `</head>` closes before the
+ * first byte of the template. The template is placed in the body and is never searched, so nothing
+ * it carries (a comment, an attribute or a head of its own) can move the guards. A browser reads a
+ * `<head>` start tag in a body as nothing and merges the attributes of `<html>` and `<body>` onto
+ * ours, so what the template's own head held renders in the body and its `<title>` does not replace
+ * ours.
+ * @param html - The rendered template, taken whole.
  * @param subject - The rendered subject, escaped into `<title>`.
  * @param locale - The locale, escaped into `lang`.
  */
 export function buildPreviewDocument(html: string, subject: string, locale: string): string {
-  const open = HEAD_OPEN.exec(html)
-  if (open !== null) {
-    const end = open.index + open[0].length
-    return `${html.slice(0, end)}${GUARDS}${html.slice(end)}`
-  }
   return (
     `<!DOCTYPE html><html lang="${escapeMarkup(locale)}"><head>${GUARDS}` +
     `<meta charset="utf-8"><title>${escapeMarkup(subject)}</title></head><body>${html}</body></html>`
