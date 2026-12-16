@@ -18,7 +18,11 @@ export {
   type EmailSendInput,
   type EmailSendTemplateInput
 } from './services/email.service'
-export { PushService, type PushSendInput } from './services/push.service'
+export {
+  PushService,
+  type PushCredentialObservation,
+  type PushSendInput
+} from './services/push.service'
 export {
   OtpService,
   type OtpGenerateInput,
