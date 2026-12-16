@@ -412,8 +412,12 @@ type _VerbsClassified = Expect<Equal<keyof typeof NOTIFICATION_LOG_VERB_CLASS, N
 type _ClassOfVerb = Expect<
   Equal<(typeof NOTIFICATION_LOG_VERB_CLASS)[NotificationLogVerb], NotificationLogClass>
 >
-// @ts-expect-error a table that leaves a verb out is not a complete classification
-const _unclassified: Record<NotificationLogVerb, NotificationLogClass> = { sent: 'delivery' }
+type _IncompleteTableRefused = Expect<
+  Equal<
+    { sent: 'delivery' } extends Record<NotificationLogVerb, NotificationLogClass> ? true : false,
+    false
+  >
+>
 
 // ---------------------------------------------------------------------------
 // Push device registry

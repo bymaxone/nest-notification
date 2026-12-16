@@ -94,6 +94,14 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   UTF-16 (it holds an unpaired surrogate) is refused with `notification.invalid_scope_identifier`.
   It was accepted before. U+FFFD and surrogate pairs are accepted as before. The audit interceptor
   also leaves such a `tenantId` out of `metadata.claimedTenantId`.
+- **Behavior change:** the same check now also refuses an identifier that holds a character the
+  audit log rewrites: a Unicode line or paragraph separator (U+2028, U+2029) or a bidirectional
+  control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069). The reason is
+  `contains a character the audit log rewrites`; the error code is the same. It was accepted
+  before. The module escapes every audit entry, so such an id reached the trail as another text,
+  and the id `A\u2028` (written out) and the id `A` followed by the separator named one tenant in a
+  store that keyed by what it was given. Control characters were refused already. Rename an id of
+  yours that holds one of these characters before you upgrade.
 
 #### Apply to a derived backend
 
@@ -121,6 +129,8 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   a device store of your own: `remove` takes a token only from its holder.
 - Identifiers that are not well-formed UTF-16 are refused before a storage key is derived from
   them, so two different identifiers no longer share a key.
+- An identifier that the audit escaper would rewrite is refused where it enters, so a tenant cannot
+  read or share the audit trail of another tenant whose id is the escaped text.
 
 ## [1.7.0] - 2026-12-14
 

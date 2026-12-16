@@ -22,6 +22,7 @@
  */
 
 import { NotificationException } from '../errors/notification-exception'
+import { hasEscapedCharacter } from './audit-escape'
 
 /** C0 and C1 control characters and DEL: a newline in an identifier forges a log record. */
 const CONTROL_CHARACTER = /\p{Cc}/u
@@ -79,8 +80,9 @@ function refuse(owner: string, label: string, reason: string): NotificationExcep
  * @param label - Parameter name quoted in `details`.
  * @param value - The candidate value.
  * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` when the value is not a
- *   string, is empty or whitespace-only, contains a control character or is not well-formed
- *   UTF-16.
+ *   string, is empty or whitespace-only, contains a control character or another character the
+ *   audit log rewrites (a line or paragraph separator, a bidirectional control), or is not
+ *   well-formed UTF-16.
  */
 export function assertIdentifies(owner: string, label: string, value: string): void {
   if (typeof value !== 'string') {
@@ -89,8 +91,16 @@ export function assertIdentifies(owner: string, label: string, value: string): v
   if (value.trim() === '') {
     throw refuse(owner, label, 'empty or whitespace-only')
   }
-  if (CONTROL_CHARACTER.test(value)) {
-    throw refuse(owner, label, 'contains a control character')
+  // The audit escaper decides what is rewritten, and an identifier it would rewrite is refused here:
+  // the trail then holds the identifier as it was given, and two ids never become one text.
+  if (hasEscapedCharacter(value)) {
+    throw refuse(
+      owner,
+      label,
+      CONTROL_CHARACTER.test(value)
+        ? 'contains a control character'
+        : 'contains a character the audit log rewrites'
+    )
   }
   if (!isWellFormed(value)) {
     throw refuse(owner, label, 'is not well-formed UTF-16')

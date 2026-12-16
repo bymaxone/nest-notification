@@ -1,6 +1,7 @@
 /**
- * @fileoverview An identifier with an unpaired surrogate is refused by every caller that keys by it,
- * and the replacement character it would be encoded as stays an identifier of its own.
+ * @fileoverview An identifier that is ill-formed, or that the audit log would rewrite, is refused by
+ * every caller that keys by it, and the replacement character it would be encoded as stays an
+ * identifier of its own.
  * @layer test
  */
 
@@ -23,8 +24,13 @@ import { assertIdentifies } from './tenant-scope'
 
 /** Both are written to UTF-8 as {@link REPLACED} is. */
 const ILL_FORMED = [
-  ['a lone high surrogate', 'id-\ud800'],
-  ['a lone low surrogate', 'id-\udc00']
+  ['a lone high surrogate', 'id-\ud800', 'is not well-formed UTF-16'],
+  ['a lone low surrogate', 'id-\udc00', 'is not well-formed UTF-16'],
+  // The audit escaper rewrites these, so an id holding one would reach the trail as another text.
+  ['a line separator', 'id-\u2028', 'contains a character the audit log rewrites'],
+  ['a paragraph separator', 'id-\u2029', 'contains a character the audit log rewrites'],
+  ['a bidirectional override', 'id-\u202e', 'contains a character the audit log rewrites'],
+  ['a newline', 'id-\n', 'contains a control character']
 ] as const
 const REPLACED = 'id-\ufffd'
 const PAIRED = 'id-\ud83d\ude00'
@@ -87,7 +93,7 @@ const device = (userId: string, token: string) => ({
   lastSeenAt: 2
 })
 
-describe.each(ILL_FORMED)('an identifier with %s', (_name, bad) => {
+describe.each(ILL_FORMED)('an identifier with %s', (_name, bad, reason) => {
   it('should be refused by the shared assertion and by the key hash', async () => {
     expect(await refusal(() => assertIdentifies('Owner', 'userId', bad))).toEqual(REFUSED)
     expect(await refusal(() => hashTenantRecipient(bad, 'r'))).toEqual(REFUSED)
@@ -97,7 +103,7 @@ describe.each(ILL_FORMED)('an identifier with %s', (_name, bad) => {
   it('should say what is wrong in a message that carries no value', async () => {
     const message = await refusalMessage(() => assertIdentifies('Owner', 'userId', bad))
 
-    expect(message).toBe('[Owner] userId is not well-formed UTF-16')
+    expect(message).toBe(`[Owner] userId ${reason}`)
   })
 
   it('should be refused by the OTP storage', async () => {
