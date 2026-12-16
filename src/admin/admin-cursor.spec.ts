@@ -40,6 +40,17 @@ describe('list cursor', () => {
     expect(openCursor(SCOPE, issueCursor(SCOPE, '42'))).toBe('42')
   })
 
+  it('should hand an edited position to the reader and keep it inside the same scope', () => {
+    const issued = JSON.parse(Buffer.from(issueCursor(SCOPE, '42'), 'base64url').toString('utf8'))
+    const edited = Buffer.from(JSON.stringify({ f: issued.f, c: '999' })).toString('base64url')
+
+    expect(openCursor(SCOPE, edited)).toBe('999')
+    expect(refusedWith(() => openCursor({ ...SCOPE, tenantId: 'other' }, edited))).toEqual({
+      code: 'notification.invalid_query',
+      details: { field: 'cursor' }
+    })
+  })
+
   it('should carry a 24-character hexadecimal digest of the scope, never the scope itself', () => {
     const issued = JSON.parse(
       Buffer.from(issueCursor(SCOPE, '42'), 'base64url').toString('utf8')

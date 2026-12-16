@@ -34,9 +34,11 @@ export function issueCursor(scope: CursorScope, readerCursor: string): string {
 
 /**
  * Opens a cursor the caller sent back.
+ * The scope is checked and the position is not: the library holds no secret to sign it with, so
+ * an edited position is handed to the reader as it is and moves within this scope only.
  * @returns The reader's own cursor.
  * @throws NotificationException `INVALID_QUERY` (field `cursor`) for a cursor that is not
- *   one this service issued, or that was issued for another tenant, platform or query.
+ *   shaped like one this service issued, or that was issued for another tenant, platform or query.
  */
 export function openCursor(scope: CursorScope, cursor: string): string {
   let parsed: unknown

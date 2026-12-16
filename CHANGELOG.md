@@ -17,7 +17,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
   (not global unless `isGlobal`), registers `NotificationAdminService` with `describeConfig()`,
   `listDeliveries()`, `listDeliveriesPlatform()`, `listTemplates()` and `previewTemplate()`. It ships no
   controller and no guard. Reads write and send nothing; the configuration reports presence,
-  names and numbers, never a credential; a list cursor is bound to its query; the configurable limits
+  names and numbers, never a credential; a list cursor is bound to its query (its position is not signed, so an edited one moves within that query only); the configurable limits
   are listed in `describeConfig().bounds`. A preview is a document for a sandboxed iframe
   (`requiredSandbox: ''`) with a pinned content security policy.
 - The error codes `notification.delivery_log_not_configured` (409) and

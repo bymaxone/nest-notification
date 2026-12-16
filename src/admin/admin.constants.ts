@@ -30,13 +30,16 @@ export const PREVIEW_CONTENT_SECURITY_POLICY =
 /** The meta element that keeps a preview from sending a referrer. */
 export const PREVIEW_REFERRER_META = '<meta name="referrer" content="no-referrer">'
 
-/** The longest accepted tenant id, template key and locale. */
+/** The longest accepted tenant id, in characters. */
 export const MAX_TENANT_ID_LENGTH = 128
+/** The longest accepted template key, in characters. */
 export const MAX_KEY_LENGTH = 128
+/** The longest accepted locale tag, in characters. */
 export const MAX_LOCALE_LENGTH = 35
 
-/** Preview variable bounds. */
+/** The most variables one preview accepts. */
 export const MAX_PREVIEW_VARIABLES = 50
+/** The longest value of one preview variable, in characters. */
 export const MAX_PREVIEW_VALUE_LENGTH = 2_000
 
 /** What a template key and a template filter may contain. */
