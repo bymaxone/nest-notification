@@ -438,6 +438,26 @@ describe('InMemoryNotificationLogRepository', () => {
     }
   })
 
+  it('refuses a well-formed cursor above every sequence number it has assigned', async () => {
+    const fresh = make()
+    const written = make()
+    // Each write takes one sequence number per list it joins: two writes, four numbers.
+    await written.create(entry())
+    await written.create(entry())
+    const cases: [InMemoryNotificationLogRepository, string][] = [
+      [fresh, '1'],
+      [fresh, '999999'],
+      [written, '5'],
+      [written, '999999']
+    ]
+    for (const [repo, cursor] of cases) {
+      const caught = await repo.query({ ...window('t1'), cursor }).catch((error: unknown) => error)
+      expect(caught).toMatchObject({ code: 'notification.invalid_query' })
+      expect(detailsOf(caught)).toEqual({ field: 'cursor' })
+    }
+    expect((await written.query({ ...window('t1'), cursor: '4' })).items).toHaveLength(1)
+  })
+
   it('reads on from a cursor without repeating an entry', async () => {
     const repo = make()
     for (let index = 0; index < 3; index += 1) {

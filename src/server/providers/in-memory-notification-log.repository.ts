@@ -152,8 +152,8 @@ export class InMemoryNotificationLogRepository
    *
    * @param params - What to read.
    * @returns The page; entries older than the retention are not in it.
-   * @throws NotificationException see {@link assertLogQuery}; `INVALID_QUERY` also for a cursor this
-   *   repository did not issue.
+   * @throws NotificationException see {@link assertLogQuery}; `INVALID_QUERY` also for a cursor above
+   *   every sequence number this repository has assigned.
    */
   async query(params: NotificationLogQuery): Promise<NotificationLogPage> {
     assertLogQuery(params)
@@ -251,7 +251,7 @@ export class InMemoryNotificationLogRepository
 
   private parseCursor(cursor: string): number {
     const value = Number(cursor)
-    if (!/^[1-9][0-9]{0,15}$/.test(cursor) || !Number.isSafeInteger(value)) {
+    if (!/^[1-9][0-9]{0,15}$/.test(cursor) || !Number.isSafeInteger(value) || value > this.seq) {
       throw new NotificationException('INVALID_QUERY', { field: 'cursor' })
     }
     return value
