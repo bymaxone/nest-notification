@@ -29,7 +29,7 @@ import { classOfEntry } from '../utils/notification-log-class'
 import { assertLogQuery } from '../utils/notification-log-query'
 
 const MS_PER_SECOND = 1000
-const DEFAULTS = {
+export const LOG_DEFAULTS = {
   maxEntriesPerTenant: 1000,
   maxActivityPerTenant: 1000,
   maxEntriesPlatform: 5000,
@@ -66,7 +66,7 @@ interface Kept {
 }
 
 /** One bound: the default when it is `undefined`, else a positive safe integer or a refusal. */
-function bound(name: string, value: unknown, fallback: number): number {
+export function bound(name: string, value: unknown, fallback: number): number {
   if (value === undefined) return fallback
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
     throw new NotificationException('INVALID_QUERY', { field: name })
@@ -82,25 +82,29 @@ function resolveBounds(
     maxEntriesPerTenant: bound(
       'maxEntriesPerTenant',
       options.maxEntriesPerTenant,
-      DEFAULTS.maxEntriesPerTenant
+      LOG_DEFAULTS.maxEntriesPerTenant
     ),
     maxActivityPerTenant: bound(
       'maxActivityPerTenant',
       options.maxActivityPerTenant,
-      DEFAULTS.maxActivityPerTenant
+      LOG_DEFAULTS.maxActivityPerTenant
     ),
     maxEntriesPlatform: bound(
       'maxEntriesPlatform',
       options.maxEntriesPlatform,
-      DEFAULTS.maxEntriesPlatform
+      LOG_DEFAULTS.maxEntriesPlatform
     ),
     maxActivityPlatform: bound(
       'maxActivityPlatform',
       options.maxActivityPlatform,
-      DEFAULTS.maxActivityPlatform
+      LOG_DEFAULTS.maxActivityPlatform
     ),
-    maxTenants: bound('maxTenants', options.maxTenants, DEFAULTS.maxTenants),
-    retentionSeconds: bound('retentionSeconds', options.retentionSeconds, DEFAULTS.retentionSeconds)
+    maxTenants: bound('maxTenants', options.maxTenants, LOG_DEFAULTS.maxTenants),
+    retentionSeconds: bound(
+      'retentionSeconds',
+      options.retentionSeconds,
+      LOG_DEFAULTS.retentionSeconds
+    )
   }
 }
 

@@ -216,6 +216,11 @@ export {
   InMemoryNotificationLogRepository,
   type InMemoryNotificationLogOptions
 } from './providers/in-memory-notification-log.repository'
+export {
+  RedisNotificationLogRepository,
+  type RedisNotificationLogOptions,
+  type RedisNotificationLogLike
+} from './providers/redis-notification-log.repository'
 export { NOTIFICATION_LOG_VERB_CLASS, classOfEntry } from './utils/notification-log-class'
 export { MAX_LOG_PAGE_SIZE } from './utils/notification-log-query'
 export {

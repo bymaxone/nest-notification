@@ -84,6 +84,14 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   id, keeps a cursor from moving a read to another tenant or class, and refuses a returned value
   nested deeper than 64 levels. A cursor is bound to nothing, so one taken from another list can
   repeat an entry.
+- `RedisNotificationLogRepository` (`RedisNotificationLogOptions`, `RedisNotificationLogLike`) writes
+  and reads the log on the Redis client the host gives it: one capped list per tenant and class and
+  one platform-wide list per class (1,000 and 5,000 entries by default, 604,800 seconds of
+  retention), each write one Lua script that numbers the entry, pushes it to both lists and trims
+  them. It stores the recipient already masked (`j***@example.com`; anything that is not an address
+  keeps its last 6 characters) whatever `audit.maskRecipient` is, and never stores `metadata`. Every
+  key shares one hash tag, so a cluster serves it from one slot. It passes
+  `notificationLogReaderContract`, also against a real Redis in the e2e suite.
 - `NotificationLogEntry` gains `durationMs` and `errorCode`. `EmailService` and `PushService` fill
   `durationMs` (whole milliseconds the provider call took) on a send that reached the provider, and
   `errorCode` (`notification.email_send_failed` or `notification.push_send_failed`) on a failed

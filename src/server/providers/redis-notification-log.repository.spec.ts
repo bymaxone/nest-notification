@@ -1,0 +1,153 @@
+import { notificationLogReaderContract } from '../../testing/notification-log-reader-contract'
+import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
+import { LogRedisDouble } from './__tests__/log-redis.double'
+import {
+  RedisNotificationLogRepository,
+  type RedisNotificationLogOptions
+} from './redis-notification-log.repository'
+
+const NOW = 1_700_000_000_000
+
+function make(
+  change: Partial<Omit<RedisNotificationLogOptions, 'redisClient'>> = {},
+  redis = new LogRedisDouble()
+): RedisNotificationLogRepository {
+  return new RedisNotificationLogRepository({ redisClient: redis, now: () => NOW, ...change })
+}
+
+function entry(change: Partial<NotificationLogEntry> = {}): NotificationLogEntry {
+  return {
+    timestamp: NOW,
+    tenantId: 't1',
+    channel: 'email',
+    verb: 'sent',
+    recipient: 'john@example.com',
+    providerName: 'p',
+    ...change
+  }
+}
+
+function window(tenantId: string | null, entryClass: 'delivery' | 'activity' = 'delivery') {
+  return { tenantId, entryClass, from: 0, to: NOW * 2, limit: 100 } as const
+}
+
+describe('RedisNotificationLogRepository contract', () => {
+  for (const { name, run } of notificationLogReaderContract(() => {
+    const both = make()
+    return { writer: both, reader: both }
+  })) {
+    it(name, run)
+  }
+})
+
+describe('RedisNotificationLogRepository', () => {
+  it('is named redis', () => {
+    expect(make().name).toBe('redis')
+  })
+
+  it('writes with one atomic call that numbers, pushes, trims and expires', async () => {
+    const redis = new LogRedisDouble()
+    await make({}, redis).create(entry())
+    expect(redis.calls).toHaveLength(1)
+    const [call] = redis.calls
+    expect(call?.keys).toHaveLength(3)
+    expect(call?.args.slice(1)).toEqual(['1000', '5000', '604800'])
+  })
+
+  it('keeps every key under one cluster hash tag of the namespace', async () => {
+    const redis = new LogRedisDouble()
+    await make({ namespace: 'app' }, redis).create(entry())
+    for (const key of redis.calls[0]?.keys ?? []) {
+      expect(key.startsWith('{app:log}:')).toBe(true)
+    }
+  })
+
+  it('defaults the namespace to notification', async () => {
+    const redis = new LogRedisDouble()
+    await make({}, redis).create(entry())
+    expect(redis.calls[0]?.keys[0]).toBe('{notification:log}:seq')
+  })
+
+  it('stores the recipient masked whatever it was given, and never the metadata', async () => {
+    const redis = new LogRedisDouble()
+    const repo = make({}, redis)
+    await repo.create(entry({ metadata: { secret: 'planted-meta' } }))
+    await repo.create(entry({ channel: 'push', recipient: 'tok-abcdefghij-123456' }))
+    const stored = JSON.stringify([...redis.lists.values()])
+    expect(stored).not.toContain('john@example.com')
+    expect(stored).not.toContain('planted-meta')
+    expect(stored).not.toContain('abcdefghij')
+    const items = (await repo.query(window('t1'))).items
+    expect(items.map((item) => item.recipient)).toEqual(['123456', 'j***@example.com'])
+  })
+
+  it('trims each list to its own cap, tenant apart from platform and class from class', async () => {
+    const redis = new LogRedisDouble()
+    const repo = make(
+      {
+        maxEntriesPerTenant: 2,
+        maxActivityPerTenant: 1,
+        maxEntriesPlatform: 3,
+        maxActivityPlatform: 2
+      },
+      redis
+    )
+    for (let index = 0; index < 4; index += 1) {
+      await repo.create(entry({ timestamp: NOW + index }))
+      await repo.create(entry({ tenantId: 't2', timestamp: NOW + index }))
+    }
+    for (let index = 0; index < 3; index += 1) {
+      await repo.create(entry({ verb: 'inbox_read', channel: 'in_app', timestamp: NOW + index }))
+    }
+    expect((await repo.query(window('t1'))).items.map((item) => item.timestamp - NOW)).toEqual([
+      3, 2
+    ])
+    expect((await repo.query(window(null))).items).toHaveLength(3)
+    expect((await repo.query(window('t1', 'activity'))).items).toHaveLength(1)
+    expect((await repo.query(window(null, 'activity'))).items).toHaveLength(2)
+  })
+
+  it('renews the expiry of both lists with the retention', async () => {
+    const redis = new LogRedisDouble()
+    await make({ retentionSeconds: 60 }, redis).create(entry())
+    expect([...redis.expiry.values()]).toEqual([60, 60])
+  })
+
+  it('does not return an entry older than the retention', async () => {
+    const repo = make({ retentionSeconds: 10 })
+    await repo.create(entry({ timestamp: NOW - 10_001 }))
+    await repo.create(entry({ timestamp: NOW - 10_000 }))
+    expect((await repo.query(window('t1'))).items.map((item) => item.timestamp)).toEqual([
+      NOW - 10_000
+    ])
+  })
+
+  it('skips an element it did not write', async () => {
+    const redis = new LogRedisDouble()
+    const repo = make({}, redis)
+    await repo.create(entry())
+    const [key] = [...redis.lists.keys()]
+    redis.lists.set(key as string, ['2:{not json', ...(redis.lists.get(key as string) ?? [])])
+    expect((await repo.query(window('t1'))).items).toHaveLength(1)
+  })
+
+  it('answers an empty page for a list that does not exist', async () => {
+    expect(await make().query(window('nobody'))).toEqual({ items: [], nextCursor: null })
+  })
+
+  it.each([
+    ['maxEntriesPerTenant', 0],
+    ['maxActivityPerTenant', -1],
+    ['maxEntriesPlatform', 1.5],
+    ['maxActivityPlatform', Number.NaN],
+    ['retentionSeconds', 0]
+  ])('refuses %s of %p', (name, value) => {
+    expect(() => make({ [name]: value })).toThrow()
+  })
+
+  it('reads the real clock when none is given', async () => {
+    const repo = new RedisNotificationLogRepository({ redisClient: new LogRedisDouble() })
+    await repo.create(entry({ timestamp: Date.now() }))
+    expect((await repo.query({ ...window('t1'), to: Date.now() + 1000 })).items).toHaveLength(1)
+  })
+})
