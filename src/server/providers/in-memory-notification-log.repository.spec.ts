@@ -431,7 +431,18 @@ describe('InMemoryNotificationLogRepository', () => {
 
   it('refuses a cursor that is not a sequence number it issued', async () => {
     const repo = make()
-    for (const cursor of ['', '0', '-1', '01', '1.5', 'x', '1e5', '12x', '9'.repeat(17)]) {
+    for (const cursor of [
+      '',
+      '0',
+      '-1',
+      '01',
+      '1.5',
+      'x',
+      '1e5',
+      '12x',
+      '9'.repeat(17),
+      '9'.repeat(20)
+    ]) {
       const caught = await repo.query({ ...window('t1'), cursor }).catch((error: unknown) => error)
       expect(caught).toMatchObject({ code: 'notification.invalid_query' })
       expect(detailsOf(caught)).toEqual({ field: 'cursor' })

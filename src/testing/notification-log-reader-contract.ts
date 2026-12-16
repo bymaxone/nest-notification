@@ -13,7 +13,10 @@ import type {
   NotificationLogQuery
 } from '../server/interfaces/notification-log-repository.interface'
 
-/** One rule of the reader contract. */
+/**
+ * One rule of the reader contract. Among them: a store refuses a cursor it never issued, naming the
+ * field and never echoing the value; a consumer paging with a cursor relies on that refusal.
+ */
 export interface NotificationLogReaderContractCase {
   name: string
   run: () => Promise<void>
