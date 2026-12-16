@@ -112,8 +112,15 @@ export interface OtpStatusInput {
 
 /** Result of a successful {@link OtpService.generate}. */
 export interface OtpGenerateResult {
+  /** When the code stops being valid, in epoch milliseconds. */
   expiresAt: number
   cooldownSeconds: number
+  /**
+   * When the next code may be requested for this recipient and purpose, in epoch milliseconds: the
+   * moment the cooldown was taken plus `cooldownSeconds`. A client can show a countdown from it
+   * without keeping its own clock of the request.
+   */
+  resendAvailableAt: number
 }
 
 /** Result of {@link OtpService.getStatus} — never carries the plaintext code. */
@@ -206,7 +213,8 @@ export class OtpService implements OnModuleInit {
     await own(this.acquireCooldownOrThrow(scope, cfg.resendCooldownSeconds))
     await own(this.assertRealmOrRelease(scope))
     const code = generateOtpCode(cfg.length, cfg.codeType)
-    const expiresAt = Date.now() + cfg.ttlSeconds * MS_PER_SECOND
+    const issuedAt = Date.now()
+    const expiresAt = issuedAt + cfg.ttlSeconds * MS_PER_SECOND
     const entry: OtpEntry = {
       // What the store holds is the digest when a secret is configured; the delivery
       // carries the plaintext code the recipient has to type.
@@ -217,7 +225,11 @@ export class OtpService implements OnModuleInit {
     }
     await own(this.persistAndDeliver(input, scope, code, entry, cfg))
     reportOtp(this.observer, { event: 'issued' })
-    const answer = { expiresAt, cooldownSeconds: cfg.resendCooldownSeconds }
+    const answer = {
+      expiresAt,
+      cooldownSeconds: cfg.resendCooldownSeconds,
+      resendAvailableAt: issuedAt + cfg.resendCooldownSeconds * MS_PER_SECOND
+    }
     const row = this.otpAuditEntry('generated', scope, undefined)
     if (this.deliveryOf(input) === 'email') {
       // The provider accepted the code: from here on a changed realm does not refuse the call.

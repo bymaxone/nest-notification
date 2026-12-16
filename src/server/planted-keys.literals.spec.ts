@@ -267,7 +267,7 @@ describe('the dispatch request', () => {
     }).compile()
     const generate = jest
       .spyOn(moduleRef.get(OtpService), 'generate')
-      .mockResolvedValue({ expiresAt: 1, cooldownSeconds: 1 })
+      .mockResolvedValue({ expiresAt: 1, cooldownSeconds: 1, resendAvailableAt: 1 })
     plantKeys({ deliverVia: 'email', userId: 'planted', emailTemplate: 'x', locale: 'xx' })
 
     await moduleRef.get(NotificationService).dispatch({

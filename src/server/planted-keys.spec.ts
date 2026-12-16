@@ -227,7 +227,7 @@ async function observe(): Promise<Record<string, unknown>> {
   const base = { tenantId: 't', html: '<p>hi</p>' }
   const otpRef = { tenantId: 't', recipient: 'bob@x.com', purpose: 'login' }
   const dropTime = (value: unknown): string =>
-    JSON.stringify(value).replace(/"expiresAt":\d+/u, '"expiresAt":T')
+    JSON.stringify(value).replace(/"(expiresAt|resendAvailableAt)":\d+/gu, '"$1":T')
   const out: Record<string, unknown> = {
     fail: await rejection(email.send({ ...base, to: 'bob@x.com', subject: 'fail' })),
     ok: await rejection(email.send({ ...base, to: 'alice@x.com', subject: 'ok' })),
