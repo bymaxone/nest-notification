@@ -42,7 +42,7 @@ type Case = readonly [
   (under: NotificationLogReaderUnderTest, scope: Scope) => Promise<void>
 ]
 
-function check(condition: boolean, message: string): void {
+function check(condition: boolean, message: string): asserts condition {
   if (!condition) {
     throw new Error(`INotificationLogReader contract violated: ${message}`)
   }
@@ -235,9 +235,6 @@ const CASES: readonly Case[] = [
       )
       const [item] = (await reader.query(query(scope))).items
       check(item !== undefined, 'the entry must be returned')
-      if (item === undefined) {
-        return
-      }
       check(item.durationMs === 42, 'the duration must be kept')
       check(item.errorCode === 'notification.email_send_failed', 'the error code must be kept')
       check(item.recipient === 'j***@example.com', 'the recipient must be kept')
