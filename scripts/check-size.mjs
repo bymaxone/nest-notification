@@ -47,7 +47,6 @@ const PACKAGE = openPackage(ROOT)
 // repository (with its bound validation), the stopwatch and the duration and error code on the
 // e-mail and push entries.
 // Testing 11_106 B is the measured 11_076 B plus 30 B: the log reader contract cases.
-// Server 75_922 B was the measured 75_892 B plus 30 B: `sendToUser`, its device reads, the removal after a send, the bounds on both and the audit of a removal after the provider accepted.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
 const BUDGETS = [
