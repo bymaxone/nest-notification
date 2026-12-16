@@ -222,7 +222,10 @@ describe('RedisNotificationLogRepository', () => {
     })
       .query(window('t1'))
       .catch((error: unknown) => error)
-    expect(refusal).toMatchObject({ code: 'notification.audit_log_failed' })
+    expect(refusal).toMatchObject({
+      code: 'notification.audit_log_failed',
+      message: 'The audit log store returned an unreadable reply'
+    })
   })
 
   it('answers an empty page for a list that does not exist', async () => {

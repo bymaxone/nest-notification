@@ -191,7 +191,9 @@ export class RedisNotificationLogRepository
         : tenantList(params.tenantId, params.entryClass)
     const answer: unknown = await this.#redis.eval(READ_LUA, 2, this.#key(list), this.#key('seq'))
     if (!Array.isArray(answer)) {
-      throw new NotificationException('AUDIT_LOG_FAILED')
+      throw new NotificationException('AUDIT_LOG_FAILED', undefined, {
+        message: 'The audit log store returned an unreadable reply'
+      })
     }
     const [issued, ...elements] = answer as [string, ...string[]]
     const before = params.cursor === undefined ? Infinity : this.#parseCursor(params.cursor, issued)
