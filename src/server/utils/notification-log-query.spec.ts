@@ -6,6 +6,8 @@
 
 import type { NotificationLogQuery } from '../interfaces/notification-log-repository.interface'
 
+import { NotificationException } from '../errors/notification-exception'
+
 import { MAX_LOG_PAGE_SIZE, assertLogQuery } from './notification-log-query'
 
 const valid: NotificationLogQuery = {
@@ -16,17 +18,23 @@ const valid: NotificationLogQuery = {
   limit: 10
 }
 
-const bad = (change: Record<string, unknown>): NotificationLogQuery =>
-  ({ ...valid, ...change }) as NotificationLogQuery
+/** A query with `change` laid over a valid one: what a caller without the types can send. */
+const bad = (change: Record<string, unknown>): unknown => ({ ...valid, ...change })
+
+/** The check, called as a caller without the types calls it: with any value. */
+const check = (query: unknown): void => {
+  Reflect.apply(assertLogQuery, undefined, [query])
+}
 
 /** The code and details a refusal carries. */
 function refusal(query: unknown): { code: unknown; details: unknown; text: string } {
   try {
-    assertLogQuery(query as NotificationLogQuery)
+    check(query)
   } catch (error) {
-    const body = (error as { getResponse: () => { error: { details: unknown } } }).getResponse()
+    if (!(error instanceof NotificationException)) throw error
+    const body = error.getResponse() as { error: { details: unknown } }
     return {
-      code: (error as { code: unknown }).code,
+      code: error.code,
       details: body.error.details,
       text: JSON.stringify(body)
     }
@@ -43,7 +51,7 @@ describe('assertLogQuery', () => {
     ['a cursor', bad({ cursor: '12' })],
     ['the largest page', bad({ limit: MAX_LOG_PAGE_SIZE })]
   ])('should accept %s', (_name, query) => {
-    expect(() => assertLogQuery(query)).not.toThrow()
+    expect(() => check(query)).not.toThrow()
   })
 
   it.each([

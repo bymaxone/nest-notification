@@ -12,7 +12,12 @@ import type {
   INotificationLogRepository,
   NotificationLogEntry
 } from '../interfaces/notification-log-repository.interface'
-import type { IPushProvider, PushSendOptions } from '../interfaces/push-provider.interface'
+import type {
+  IPushProvider,
+  PushSendOptions,
+  PushSendResult,
+  PushTokenResult
+} from '../interfaces/push-provider.interface'
 
 import { PushService } from './push.service'
 
@@ -37,11 +42,13 @@ function recorder(): { audit: INotificationLogRepository; entries: NotificationL
   }
 }
 
-const answering = (result: Record<string, unknown>): IPushProvider => ({
+/** A provider that answers every token with the same outcome, as `IPushProvider.send` may. */
+const answering = (outcome: Omit<PushTokenResult, 'token'>): IPushProvider => ({
   name: 'expo',
   isConfigured: () => true,
-  send: async (send: PushSendOptions) =>
-    ({ results: [send.tokens].flat().map((token) => ({ token, ...result })) }) as never
+  send: async (send: PushSendOptions): Promise<PushSendResult> => ({
+    results: [send.tokens].flat().map((token) => ({ token, ...outcome }))
+  })
 })
 
 const throwing = (): IPushProvider => ({
@@ -106,16 +113,15 @@ describe('PushService audit entry timing', () => {
     const mixed: IPushProvider = {
       name: 'expo',
       isConfigured: () => true,
-      send: async (send: PushSendOptions) =>
-        ({
-          results: [send.tokens]
-            .flat()
-            .map((token, index) =>
-              index === 0
-                ? { token, messageId: 'm' }
-                : { token, reason: 'credentials', retryable: false }
-            )
-        }) as never
+      send: async (send: PushSendOptions): Promise<PushSendResult> => ({
+        results: [send.tokens]
+          .flat()
+          .map((token, index): PushTokenResult =>
+            index === 0
+              ? { token, messageId: 'm' }
+              : { token, reason: 'credentials', retryable: false }
+          )
+      })
     }
 
     await new PushService(options, mixed, audit).send({
