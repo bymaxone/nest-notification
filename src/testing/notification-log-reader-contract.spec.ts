@@ -120,6 +120,12 @@ const BROKEN: Array<[string, Answer, string, string]> = [
     'the pages must hold 4,3,2,1,0 in turn, got 4,3'
   ],
   [
+    'answers the first page for every cursor',
+    async (inner, query) => ({ ...(await inner.query(without(query, 'cursor'))), nextCursor: '1' }),
+    ORDER,
+    'the pages must hold 4,3,2,1,0 in turn, got 4,3,4,3,4,3,4,3,4,3'
+  ],
+  [
     'answers a cursor after the last page',
     async (inner, query) => ({ ...(await inner.query(query)), nextCursor: '1' }),
     PAGES,
@@ -236,7 +242,14 @@ const BROKEN: Array<[string, Answer, string, string]> = [
   ],
   [
     'returns the metadata it was given',
-    mapItems((item) => ({ ...item, metadata: { secret: 'planted-by-the-contract-7f3a' } })),
+    async (inner, query, written) => {
+      const page = await inner.query(query)
+      const items = page.items.map((item) => {
+        const metadata = written.find((one) => one.timestamp === item.timestamp)?.metadata
+        return metadata === undefined ? item : { ...item, metadata }
+      })
+      return { ...page, items }
+    },
     FIELDS,
     'metadata must not be returned'
   ],
@@ -263,6 +276,17 @@ const BROKEN: Array<[string, Answer, string, string]> = [
       throw new NotificationException(codeKey(error), {
         field: fieldOf(error),
         echoed: Object.values(query).map(String).join(' ')
+      })
+    }),
+    REFUSALS,
+    'a limit of 0'
+  ],
+  [
+    'refuses with an error that has no response',
+    refusing((error) => {
+      throw Object.assign(new Error('refused'), {
+        code: codeKey(error),
+        getResponse: () => undefined
       })
     }),
     REFUSALS,
@@ -359,7 +383,7 @@ describe('notificationLogReaderContract', () => {
       const held = cases.find((one) => one.name === caseName)
 
       await expect(held?.run()).rejects.toThrow(
-        `INotificationLogReader contract violated: ${message}`
+        new Error(`INotificationLogReader contract violated: ${message}`)
       )
     })
   })
