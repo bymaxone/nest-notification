@@ -56,6 +56,9 @@ export interface InMemoryNotificationLogOptions {
   now?: () => number
 }
 
+/** The lists of one tenant, or of the platform, by class; a class with no entry has no list. */
+type Lists = Map<NotificationLogClass, Kept[]>
+
 /** One kept entry and its place in the order of writing. */
 interface Kept {
   seq: number
@@ -109,9 +112,9 @@ export class InMemoryNotificationLogRepository
   readonly name = 'memory'
   private readonly bounds: Required<Omit<InMemoryNotificationLogOptions, 'now'>>
   private readonly now: () => number
-  private readonly lists = new Map<string, Kept[]>()
-  /** The tenants that hold lists, the one written least recently first. */
-  private readonly tenants = new Set<string>()
+  private readonly platform: Lists = new Map()
+  /** The tenants that hold a list, the one written least recently first. */
+  private readonly tenants = new Map<string, Lists>()
   private nextSweep = 0
   private seq = 0
 
@@ -136,9 +139,12 @@ export class InMemoryNotificationLogRepository
     const kept = structuredClone(rest)
     const entryClass = classOfEntry(entry)
     this.sweepWhenDue()
-    this.append(this.listKey(entryClass, entry.tenantId), kept, this.tenantCap(entryClass))
-    this.append(this.listKey(entryClass, null), kept, this.platformCap(entryClass))
-    this.touch(entry.tenantId)
+    this.push(this.platform, entryClass, kept, this.platformCap(entryClass))
+    const mine = this.liveTenant(entry.tenantId) ?? new Map<NotificationLogClass, Kept[]>()
+    this.push(mine, entryClass, kept, this.tenantCap(entryClass))
+    this.tenants.delete(entry.tenantId)
+    this.tenants.set(entry.tenantId, mine)
+    this.evict()
   }
 
   /**
@@ -152,7 +158,7 @@ export class InMemoryNotificationLogRepository
   async query(params: NotificationLogQuery): Promise<NotificationLogPage> {
     assertLogQuery(params)
     const before = params.cursor === undefined ? Infinity : this.parseCursor(params.cursor)
-    const matching = this.live(this.listKey(params.entryClass, params.tenantId))
+    const matching = this.read(params.entryClass, params.tenantId)
       .filter((kept) => kept.seq < before && this.matches(kept.entry, params))
       .reverse()
     const page = matching.slice(0, params.limit)
@@ -161,10 +167,6 @@ export class InMemoryNotificationLogRepository
       items: page.map((kept) => structuredClone(kept.entry)),
       nextCursor: matching.length > page.length && last ? String(last.seq) : null
     }
-  }
-
-  private listKey(entryClass: NotificationLogClass, tenantId: string | null): string {
-    return tenantId === null ? `${entryClass}:*` : `${entryClass}:t:${tenantId}`
   }
 
   private tenantCap(entryClass: NotificationLogClass): number {
@@ -179,25 +181,45 @@ export class InMemoryNotificationLogRepository
       : this.bounds.maxActivityPlatform
   }
 
-  private append(key: string, entry: NotificationLogEntry, cap: number): void {
-    const list = this.live(key)
+  private push(
+    lists: Lists,
+    entryClass: NotificationLogClass,
+    entry: NotificationLogEntry,
+    cap: number
+  ): void {
+    const list = this.liveList(lists, entryClass)
     this.seq += 1
     list.push({ seq: this.seq, entry })
     list.splice(0, Math.max(0, list.length - cap))
-    this.lists.set(key, list)
+    lists.set(entryClass, list)
   }
 
-  /** The list with what outlived the retention removed, and no key left for an empty one. */
-  private live(key: string): Kept[] {
+  /** What a read of the tenant's (or, for `null`, the platform's) list of this class sees. */
+  private read(entryClass: NotificationLogClass, tenantId: string | null): Kept[] {
+    const lists = tenantId === null ? this.platform : this.liveTenant(tenantId)
+    return lists === undefined ? [] : this.liveList(lists, entryClass)
+  }
+
+  /** The list with what outlived the retention removed, and no entry left for an empty one. */
+  private liveList(lists: Lists, entryClass: NotificationLogClass): Kept[] {
     const oldest = this.now() - this.bounds.retentionSeconds * MS_PER_SECOND
-    const list = (this.lists.get(key) ?? []).filter((kept) => kept.entry.timestamp >= oldest)
+    const list = (lists.get(entryClass) ?? []).filter((kept) => kept.entry.timestamp >= oldest)
     if (list.length === 0) {
-      this.lists.delete(key)
-      this.forgetWhenBare(key)
+      lists.delete(entryClass)
     } else {
-      this.lists.set(key, list)
+      lists.set(entryClass, list)
     }
     return list
+  }
+
+  /** The tenant's lists, pruned; a tenant left with none is no longer held, so it is not counted. */
+  private liveTenant(tenantId: string): Lists | undefined {
+    const lists = this.tenants.get(tenantId)
+    if (lists === undefined) return undefined
+    for (const entryClass of [...lists.keys()]) this.liveList(lists, entryClass)
+    if (lists.size > 0) return lists
+    this.tenants.delete(tenantId)
+    return undefined
   }
 
   /** Lets go of every list that lapsed, at most once in a retention window. */
@@ -205,34 +227,15 @@ export class InMemoryNotificationLogRepository
     const now = this.now()
     if (now < this.nextSweep) return
     this.nextSweep = now + this.bounds.retentionSeconds * MS_PER_SECOND
-    for (const key of [...this.lists.keys()]) {
-      this.live(key)
-    }
+    for (const tenantId of [...this.tenants.keys()]) this.liveTenant(tenantId)
+    for (const entryClass of [...this.platform.keys()]) this.liveList(this.platform, entryClass)
   }
 
-  /** Stops counting a tenant against the cap once neither of its lists is held. */
-  private forgetWhenBare(key: string): void {
-    const marker = ':t:'
-    const at = key.indexOf(marker)
-    if (at < 0) return
-    const tenantId = key.slice(at + marker.length)
-    if (
-      !this.lists.has(this.listKey('delivery', tenantId)) &&
-      !this.lists.has(this.listKey('activity', tenantId))
-    ) {
-      this.tenants.delete(tenantId)
-    }
-  }
-
-  /** Marks the tenant as written just now, and drops the one written longest ago past the cap. */
-  private touch(tenantId: string): void {
-    this.tenants.delete(tenantId)
-    this.tenants.add(tenantId)
-    for (const oldest of this.tenants) {
+  /** Drops the tenants written longest ago until no more than `maxTenants` are held. */
+  private evict(): void {
+    for (const oldest of this.tenants.keys()) {
       if (this.tenants.size <= this.bounds.maxTenants) break
       this.tenants.delete(oldest)
-      this.lists.delete(this.listKey('delivery', oldest))
-      this.lists.delete(this.listKey('activity', oldest))
     }
   }
 

@@ -26,23 +26,33 @@ function untyped(options: Record<string, unknown>): InMemoryNotificationLogRepos
   return made
 }
 
-/** The keys of the lists the repository holds, which only the repository itself can tell. */
-function heldKeys(repo: InMemoryNotificationLogRepository): string[] {
-  const lists: unknown = Reflect.get(repo, 'lists')
-  if (!(lists instanceof Map)) throw new Error('lists is not a Map')
-  return [...lists.keys()].map(String)
+/** The lists the repository holds, by tenant (`null` for the platform's), which only it can tell. */
+function heldLists(repo: InMemoryNotificationLogRepository): Map<string | null, string[]> {
+  const platform: unknown = Reflect.get(repo, 'platform')
+  const tenants: unknown = Reflect.get(repo, 'tenants')
+  if (!(platform instanceof Map) || !(tenants instanceof Map)) throw new Error('not Maps')
+  const held = new Map<string | null, string[]>([[null, [...platform.keys()].map(String)]])
+  for (const [tenantId, lists] of tenants) {
+    if (!(lists instanceof Map)) throw new Error('a tenant holds no Map')
+    held.set(String(tenantId), [...lists.keys()].map(String))
+  }
+  return held
 }
 
-/** Fails unless the tenants counted against the cap are exactly the tenants that hold a list. */
-function expectCapSetToMatchLists(repo: InMemoryNotificationLogRepository): void {
-  const counted: unknown = Reflect.get(repo, 'tenants')
-  if (!(counted instanceof Set)) throw new Error('tenants is not a Set')
-  const holding = new Set(
-    heldKeys(repo)
-      .filter((key) => key.includes(':t:'))
-      .map((key) => key.slice(key.indexOf(':t:') + 3))
+/** The keys of the lists the repository holds: `delivery:*` for the platform, `delivery:t:<id>`. */
+function heldKeys(repo: InMemoryNotificationLogRepository): string[] {
+  return [...heldLists(repo)].flatMap(([tenantId, classes]) =>
+    classes.map((entryClass) =>
+      tenantId === null ? `${entryClass}:*` : `${entryClass}:t:${tenantId}`
+    )
   )
-  expect([...counted].map(String).sort()).toEqual([...holding].sort())
+}
+
+/** Fails unless every tenant counted against the cap holds a list, and no more than `max` are. */
+function expectCapToMatchLists(repo: InMemoryNotificationLogRepository, max: number): void {
+  const tenants = [...heldLists(repo)].filter(([tenantId]) => tenantId !== null)
+  expect(tenants.length).toBeLessThanOrEqual(max)
+  for (const [, classes] of tenants) expect(classes.length).toBeGreaterThan(0)
 }
 
 /** What a refusal names, from the catalog body. */
@@ -267,7 +277,7 @@ describe('InMemoryNotificationLogRepository', () => {
       expect((await repo.query(window('c'))).items).toHaveLength(1)
     })
 
-    it('counts exactly the tenants that hold a list after every write, read, sweep and eviction', async () => {
+    it('holds only tenants that hold a list, within the cap, after every write, read, sweep and eviction', async () => {
       const { repo, advance } = clocked({ maxTenants: 3 })
       const lapsed = (): number => NOW - RETENTION_MS - 1
       const steps: Array<() => Promise<unknown>> = [
@@ -289,7 +299,7 @@ describe('InMemoryNotificationLogRepository', () => {
       ]
       for (const step of steps) {
         await step()
-        expectCapSetToMatchLists(repo)
+        expectCapToMatchLists(repo, 3)
       }
     })
 
