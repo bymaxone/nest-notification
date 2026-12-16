@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins `maskLogRecipient`: an address keeps its first character and its domain,
+ * anything else keeps its last six characters, a value of six characters or fewer is unchanged, and
+ * a character made of two code units is not split.
+ * @layer domain
+ */
+
 import { maskLogRecipient } from './mask-log-recipient'
 
 describe('maskLogRecipient', () => {

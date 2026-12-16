@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins OtpService generate, verify, consume, resend, getStatus and isConfigured:
+ *   cooldown claim and release, expiry and retry timing, email or manual delivery, audit entries
+ *   without the code, and the not-configured errors.
+ * @layer application
+ */
+
 import { NotificationException } from '../errors/notification-exception'
 import type {
   INotificationLogRepository,

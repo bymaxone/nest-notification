@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Pins RedisNotificationLogRepository against the shared notification-log reader
+ *   contract and its own behaviour: one atomic write that numbers, pushes, trims and expires, a
+ *   single cluster hash tag per namespace, masked recipients, per-list caps, retention, malformed
+ *   elements and tenant ids, and cursor paging.
+ * @layer infrastructure
+ */
+
 import { notificationLogReaderContract } from '../../testing/notification-log-reader-contract'
 import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
 import { LogRedisDouble } from './__tests__/log-redis.double'

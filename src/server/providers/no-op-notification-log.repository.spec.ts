@@ -1,3 +1,9 @@
+/**
+ * @fileoverview Pins that NoOpNotificationLogRepository reports the name "noop" and that create()
+ *   resolves without throwing.
+ * @layer infrastructure
+ */
+
 import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
 
 import { NoOpNotificationLogRepository } from './no-op-notification-log.repository'

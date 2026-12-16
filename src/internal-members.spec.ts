@@ -1,11 +1,12 @@
 /**
- * Pins `scripts/internal-members.mjs`, the reader that finds the members a source file tags
+ * @fileoverview Pins `scripts/internal-members.mjs`, the reader that finds the members a source file tags
  * `@internal`, so that `check:published` can prove none of them reaches a published declaration.
  *
- * Layer: repository tooling, tests. The module is plain Node ESM and is run here as a child
+ * The module is plain Node ESM and is run here as a child
  * process over small source snippets. A shape it names must give the member's own name; a shape
  * it cannot attach a tag to must give fewer members than tags, because that gap is what makes
  * the gate fail loudly instead of passing on a member it never checked.
+ * @layer tests
  */
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'

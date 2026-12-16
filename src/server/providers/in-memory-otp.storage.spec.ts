@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins `InMemoryOtpStorage` as an `IOtpStorage`: entry set, get, update and delete
+ * with expiry eviction, atomic `consumeAttempt`, cooldown acquire and clear, failure counters, the
+ * exact-expiry boundaries, and `deleteIfCode`, where exactly one concurrent caller wins.
+ * @layer infrastructure
+ */
+
 import type { OtpEntry } from '../interfaces/otp-storage.interface'
 
 import { InMemoryOtpStorage } from './in-memory-otp.storage'

@@ -70,5 +70,9 @@
   {
     "file": "src/react-types-peer.spec.ts",
     "reason": "Reads package.json as text and imports no module from src/, so Stryker's related-test lookup (jest --findRelatedTests) never selects it and it judges no mutant. `pnpm test` and CI still run it."
+  },
+  {
+    "file": "src/spec-headers.spec.ts",
+    "reason": "Lists the tracked test files with git and reads each one's leading comment as text to check it names @fileoverview and @layer, and imports nothing under src/, so it judges no mutant."
   }
 ]

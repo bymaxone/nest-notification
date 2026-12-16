@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins `safeCompare`: identical strings (including two empty strings) compare equal,
+ * different strings of the same length compare unequal, a length mismatch returns false without
+ * throwing, and UTF-8 content is compared correctly.
+ * @layer infrastructure
+ */
+
 import { safeCompare } from './timing-safe-compare'
 
 describe('safeCompare', () => {

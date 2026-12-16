@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins `hashTenantRecipient`: a deterministic 64-character lowercase hex key that is
+ * order-sensitive and differs per tenant, does not collide when a `:` boundary shifts between the
+ * two components, and refuses a blank tenant id or recipient with `INVALID_SCOPE_IDENTIFIER`.
+ * @layer infrastructure
+ */
+
 import { NOTIFICATION_ERROR_CODES } from '../../shared/constants/error-codes'
 import { hashTenantRecipient } from './hash'
 

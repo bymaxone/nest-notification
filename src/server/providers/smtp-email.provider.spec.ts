@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins SmtpEmailProvider: isConfigured rules, transport options (port, TLS, STARTTLS,
+ *   timeouts, credentials), envelope and attachment mapping, header-injection rejection, lazy
+ *   transport creation, and the password staying out of serialization.
+ * @layer infrastructure
+ */
+
 import { inspect } from 'node:util'
 
 import { baseOptions, definedOnly } from './__tests__/smtp-email-provider.fixtures'
