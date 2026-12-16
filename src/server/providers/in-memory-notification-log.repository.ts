@@ -251,7 +251,8 @@ export class InMemoryNotificationLogRepository
 
   private parseCursor(cursor: string): number {
     const value = Number(cursor)
-    if (!/^[1-9][0-9]{0,15}$/.test(cursor) || !Number.isSafeInteger(value) || value > this.seq) {
+    // A counter never reaches 2^53, so a value above it is also above every number assigned.
+    if (!/^[1-9][0-9]{0,15}$/.test(cursor) || value > this.seq) {
       throw new NotificationException('INVALID_QUERY', { field: 'cursor' })
     }
     return value
