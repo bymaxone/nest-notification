@@ -14,6 +14,8 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 
+import { NOTIFICATION_ERROR_CODES } from '../../shared/constants/error-codes'
+import type { NotificationErrorCode } from '../../shared/constants/error-codes'
 import {
   BYMAX_NOTIFICATION_EMAIL_PROVIDER,
   BYMAX_NOTIFICATION_AUDIT_SINK,
@@ -39,6 +41,7 @@ import { accepted, auditAfterAcceptance } from '../utils/accepted-answer'
 import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
 import { extractDeliveryStatus, withoutDeclaredValues } from '../utils/delivery-status'
+import { startTimer } from '../utils/elapsed'
 import { assertBodyParts } from '../utils/email-body'
 import { attachmentBytes, readSendInput } from '../utils/email-send-input'
 import { readHostName } from '../utils/host-name'
@@ -251,7 +254,7 @@ export class EmailService {
     }
     const sendOptions = this.buildSendOptions(input, email)
     const recipient = this.maskRecipients(input.to)
-    const { messageId } = await own(
+    const { messageId, durationMs } = await own(
       this.deliver(sendOptions, input, recipient, progress),
       'EmailService'
     )
@@ -261,7 +264,7 @@ export class EmailService {
       input.tenantId,
       recipient,
       input.userId,
-      { messageId }
+      { messageId, durationMs }
     )
     const warn = (error: unknown): void => this.auditWarning.warn(error)
     await own(auditAfterAcceptance(this.audit(row), warn, 'EmailService'), 'EmailService')
@@ -334,8 +337,9 @@ export class EmailService {
     input: EmailSendInput,
     recipient: string,
     progress: SendProgress
-  ): Promise<{ messageId: string }> {
+  ): Promise<{ messageId: string; durationMs: number }> {
     let result: { messageId: string }
+    const elapsed = startTimer()
     try {
       result = await checkedAwait(this.provider.send(sendOptions), 'EmailService')
       progress.stage = 'accepted'
@@ -343,10 +347,14 @@ export class EmailService {
       // The provider refused the message as given: nothing was sent, so it is not a failed delivery.
       rethrowRefusal(error, 'EmailService')
       progress.stage = 'failed'
-      return await own(this.failDelivery(error, sendOptions, input, recipient), 'EmailService')
+      const durationMs = elapsed()
+      return await own(
+        this.failDelivery(error, sendOptions, input, recipient, durationMs),
+        'EmailService'
+      )
     }
     // Read once, before the host's audit sink. From here on nothing refuses the send.
-    return accepted({ messageId: result.messageId })
+    return accepted({ messageId: result.messageId, durationMs: elapsed() })
   }
 
   /**
@@ -358,13 +366,14 @@ export class EmailService {
     error: unknown,
     sendOptions: EmailSendOptions,
     input: EmailSendInput,
-    recipient: string
+    recipient: string,
+    durationMs: number
   ): Promise<never> {
     const status = unavailableStatus(error)
     // A chain too large to examine, like a send that asked for it, publishes none of the provider's text.
     const chain = inspectErrorChain(error)
     if (input.publishProviderText === false || chain.withheld) {
-      await own(this.failWithoutProviderText(error, input, recipient), 'EmailService')
+      await own(this.failWithoutProviderText(error, input, recipient, durationMs), 'EmailService')
     }
     // Declared secrets plus detected body echoes: a relay that quotes the rejected content back.
     const secretValues = gatherRedactionValues(chain.parts, input.auditRedactValues, sendOptions)
@@ -374,7 +383,9 @@ export class EmailService {
     await own(
       this.audit(
         this.auditEntry('failed', providerName, input.tenantId, recipient, input.userId, {
-          errorMessage: text
+          errorMessage: text,
+          errorCode: NOTIFICATION_ERROR_CODES.EMAIL_SEND_FAILED,
+          durationMs
         })
       ),
       'EmailService'
@@ -574,7 +585,14 @@ export class EmailService {
     tenantId: string,
     recipient: string,
     userId: string | undefined,
-    extra: { messageId?: string; errorMessage?: string; status?: number; enhanced?: string }
+    extra: {
+      messageId?: string
+      errorMessage?: string
+      errorCode?: NotificationErrorCode
+      durationMs?: number
+      status?: number
+      enhanced?: string
+    }
   ): NotificationLogEntry {
     return {
       timestamp: Date.now(),
@@ -585,6 +603,8 @@ export class EmailService {
       providerName,
       ...(extra.messageId !== undefined ? { messageId: extra.messageId } : {}),
       ...(extra.errorMessage !== undefined ? { errorMessage: extra.errorMessage } : {}),
+      ...(extra.errorCode !== undefined ? { errorCode: extra.errorCode } : {}),
+      ...(extra.durationMs !== undefined ? { durationMs: extra.durationMs } : {}),
       ...(extra.status !== undefined ? { deliveryStatus: extra.status } : {}),
       ...(extra.enhanced !== undefined ? { deliveryEnhancedStatus: extra.enhanced } : {}),
       ...(userId !== undefined ? { userId } : {})
@@ -623,12 +643,14 @@ export class EmailService {
    * @param error - The provider failure, read but never surfaced.
    * @param input - The send input, for the tenant and user recorded in the audit.
    * @param recipient - The already-masked recipient.
+   * @param durationMs - How long the provider call took.
    * @throws NotificationException Always — `EMAIL_SEND_FAILED` carrying the codes only.
    */
   private async failWithoutProviderText(
     error: unknown,
     input: EmailSendInput,
-    recipient: string
+    recipient: string,
+    durationMs: number
   ): Promise<never> {
     const status = withoutDeclaredValues(
       readAttachedStatus(error) ?? extractDeliveryStatus(collectErrorChainMessages(error)),
@@ -639,6 +661,8 @@ export class EmailService {
       this.audit(
         this.auditEntry('failed', providerName, input.tenantId, recipient, input.userId, {
           errorMessage: WITHHELD_PROVIDER_TEXT,
+          errorCode: NOTIFICATION_ERROR_CODES.EMAIL_SEND_FAILED,
+          durationMs,
           ...status
         })
       ),

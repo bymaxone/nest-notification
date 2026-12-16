@@ -22,6 +22,7 @@
  */
 
 import { NotificationException } from '../errors/notification-exception'
+import { hasEscapedCharacter } from './audit-escape'
 
 /** C0 and C1 control characters and DEL: a newline in an identifier forges a log record. */
 const CONTROL_CHARACTER = /\p{Cc}/u
@@ -79,8 +80,9 @@ function refuse(owner: string, label: string, reason: string): NotificationExcep
  * @param label - Parameter name quoted in `details`.
  * @param value - The candidate value.
  * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` when the value is not a
- *   string, is empty or whitespace-only, contains a control character or is not well-formed
- *   UTF-16.
+ *   string, is empty or whitespace-only, contains a control character or another character the
+ *   audit log rewrites (a line or paragraph separator, a bidirectional control), or is not
+ *   well-formed UTF-16.
  */
 export function assertIdentifies(owner: string, label: string, value: string): void {
   if (typeof value !== 'string') {
@@ -89,8 +91,16 @@ export function assertIdentifies(owner: string, label: string, value: string): v
   if (value.trim() === '') {
     throw refuse(owner, label, 'empty or whitespace-only')
   }
-  if (CONTROL_CHARACTER.test(value)) {
-    throw refuse(owner, label, 'contains a control character')
+  // The audit escaper decides what is rewritten, and an identifier it would rewrite is refused here:
+  // the trail then holds the identifier as it was given, and two ids never become one text.
+  if (hasEscapedCharacter(value)) {
+    throw refuse(
+      owner,
+      label,
+      CONTROL_CHARACTER.test(value)
+        ? 'contains a control character'
+        : 'contains a character the audit log rewrites'
+    )
   }
   if (!isWellFormed(value)) {
     throw refuse(owner, label, 'is not well-formed UTF-16')
@@ -128,6 +138,25 @@ export function purposeProblem(value: unknown): string | undefined {
   return PURPOSE_CHARACTERS.test(value)
     ? undefined
     : 'contains a character outside A-Z a-z 0-9 : _ -'
+}
+
+/**
+ * Whether a value can be the `purpose` of an audit entry: a string of 1 to {@link MAX_PURPOSE_LENGTH}
+ * characters that the audit log would not rewrite. The OTP purpose, the push category and the inbox
+ * item type each declare that bound (64); an e-mail template name declares none, so this is the
+ * rule that bounds it. The recording boundary and the reader's `purpose` filter both use it, so an
+ * entry's purpose is either absent or findable by that exact text.
+ *
+ * @param value - The candidate purpose.
+ * @returns `true` when an entry may hold it and a filter may name it.
+ */
+export function isRecordablePurpose(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value !== '' &&
+    value.length <= MAX_PURPOSE_LENGTH &&
+    !hasEscapedCharacter(value)
+  )
 }
 
 /**

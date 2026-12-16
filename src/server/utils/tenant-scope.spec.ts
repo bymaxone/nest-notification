@@ -6,6 +6,7 @@
 
 import { NotificationException } from '../errors/notification-exception'
 
+import { escapeAuditString } from './audit-escape'
 import { assertIdentifies, assertPurpose, MAX_PURPOSE_LENGTH, purposeProblem } from './tenant-scope'
 
 describe('assertIdentifies', () => {
@@ -32,6 +33,42 @@ describe('assertIdentifies', () => {
             }
           })
         }
+      })
+    )
+  })
+
+  // The audit escaper decides what it rewrites and an identifier it would rewrite is refused, so an
+  // accepted id is written to the trail as it is and two ids never become one text. Every code
+  // point is tried, so a class the escaper gains later is covered without anyone naming it here.
+  it('should refuse exactly the identifiers the audit escaper would rewrite', () => {
+    const disagreements: string[] = []
+    for (let point = 0; point <= 0x10ffff; point += 1) {
+      if (point >= 0xd800 && point <= 0xdfff) continue
+      const id = `a${String.fromCodePoint(point)}b`
+      let refused = false
+      try {
+        assertIdentifies('Owner', 'tenantId', id)
+      } catch {
+        refused = true
+      }
+      const rewritten = escapeAuditString(id) !== id
+      if (refused !== rewritten) disagreements.push(point.toString(16))
+    }
+
+    expect(disagreements).toEqual([])
+  })
+
+  it.each([
+    ['a line separator', 'ac\u2028me'],
+    ['a paragraph separator', 'ac\u2029me'],
+    ['a right-to-left override', 'ac\u202eme'],
+    ['a left-to-right mark', 'ac\u200eme'],
+    ['an arabic letter mark', 'ac\u061cme'],
+    ['a directional isolate', 'ac\u2066me']
+  ])('should refuse %s as a character the audit log rewrites', (_label, value) => {
+    expect(() => assertIdentifies('Owner', 'tenantId', value)).toThrow(
+      expect.objectContaining({
+        message: '[Owner] tenantId contains a character the audit log rewrites'
       })
     )
   })

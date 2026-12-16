@@ -21,6 +21,10 @@ export type { IEmailTemplateRenderer, RenderedEmail } from './email-template-ren
 
 export type {
   INotificationLogRepository,
+  INotificationLogReader,
+  NotificationLogClass,
+  NotificationLogQuery,
+  NotificationLogPage,
   NotificationLogEntry,
   NotificationLogChannel,
   NotificationLogVerb,

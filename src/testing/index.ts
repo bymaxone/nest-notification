@@ -25,3 +25,9 @@ export type {
   PushDeviceStoreContractCase,
   PushDeviceStoreFactory
 } from './push-device-store-contract'
+export { notificationLogReaderContract } from './notification-log-reader-contract'
+export type {
+  NotificationLogReaderContractCase,
+  NotificationLogReaderFactory,
+  NotificationLogReaderUnderTest
+} from './notification-log-reader-contract'

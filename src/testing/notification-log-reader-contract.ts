@@ -1,0 +1,305 @@
+/**
+ * @fileoverview Behaviour every `INotificationLogReader` must show, as named cases a test runner
+ * can run.
+ * @layer testing
+ */
+
+import { randomUUID } from 'node:crypto'
+
+import type {
+  INotificationLogReader,
+  INotificationLogRepository,
+  NotificationLogEntry,
+  NotificationLogQuery
+} from '../server/interfaces/notification-log-repository.interface'
+
+/**
+ * One rule of the reader contract. Among them: a store refuses a cursor it never issued, naming the
+ * field and never echoing the value; a consumer paging with a cursor relies on that refusal.
+ */
+export interface NotificationLogReaderContractCase {
+  name: string
+  run: () => Promise<void>
+}
+
+/** The pair under test: what writes entries and what reads them back (often one object). */
+export interface NotificationLogReaderUnderTest {
+  writer: INotificationLogRepository
+  reader: INotificationLogReader
+}
+
+/** Builds the pair under test; called once per case. */
+export type NotificationLogReaderFactory = () => NotificationLogReaderUnderTest
+
+interface Scope {
+  tenantId: string
+  otherTenantId: string
+  now: number
+}
+
+type Case = readonly [
+  string,
+  (under: NotificationLogReaderUnderTest, scope: Scope) => Promise<void>
+]
+
+function check(condition: boolean, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(`INotificationLogReader contract violated: ${message}`)
+  }
+}
+
+function newScope(): Scope {
+  return {
+    tenantId: randomUUID(),
+    otherTenantId: randomUUID(),
+    now: Date.now()
+  }
+}
+
+/** An email delivery of the scope's tenant, `age` milliseconds after the scope began. */
+function entry(
+  scope: Scope,
+  age: number,
+  change: Partial<NotificationLogEntry> = {}
+): NotificationLogEntry {
+  return {
+    timestamp: scope.now + age,
+    tenantId: scope.tenantId,
+    channel: 'email',
+    verb: 'sent',
+    recipient: 'j***@example.com',
+    providerName: 'p',
+    ...change
+  }
+}
+
+function query(scope: Scope, change: Partial<NotificationLogQuery> = {}): NotificationLogQuery {
+  return {
+    tenantId: scope.tenantId,
+    entryClass: 'delivery',
+    from: scope.now - 1,
+    to: scope.now + 1_000_000,
+    limit: 10,
+    ...change
+  }
+}
+
+/** A value no refusal may carry: it is planted in the query and must never come back. */
+const PLANTED = 'planted-by-the-contract-7f3a'
+
+/**
+ * Whether `planted` is `value` or sits at any depth inside it, in an object or an array. An object
+ * is entered once, so a reader's cyclic value ends the walk instead of overflowing the stack.
+ */
+function carries(value: unknown, planted: string, seen = new WeakSet<object>()): boolean {
+  if (value === planted) {
+    return true
+  }
+  if (typeof value !== 'object' || value === null || seen.has(value)) {
+    return false
+  }
+  seen.add(value)
+  return Object.values(value).some((inner) => carries(inner, planted, seen))
+}
+
+/**
+ * Whether the read is refused with `code`, names one of `fields`, and carries nothing of `planted`.
+ */
+async function refused(
+  read: () => Promise<unknown>,
+  code: string,
+  fields: readonly string[]
+): Promise<boolean> {
+  try {
+    await read()
+    return false
+  } catch (error) {
+    const {
+      code: got,
+      message,
+      getResponse
+    } = error as {
+      code?: unknown
+      message?: unknown
+      getResponse?: () => { error?: { details?: Record<string, unknown> | null } }
+    }
+    const details = getResponse?.call(error)?.error?.details
+    const named = details?.field
+    const carried = [message, ...Object.values(details ?? {})].some((part) =>
+      String(part).includes(PLANTED)
+    )
+    return got === code && typeof named === 'string' && fields.includes(named) && !carried
+  }
+}
+
+async function ages(
+  under: NotificationLogReaderUnderTest,
+  params: NotificationLogQuery,
+  scope: Scope
+): Promise<number[]> {
+  const page = await under.reader.query(params)
+  return page.items.map((item) => item.timestamp - scope.now)
+}
+
+const CASES: readonly Case[] = [
+  [
+    'answers the newest entry first and walks every page once with the cursor',
+    async ({ writer, reader }, scope): Promise<void> => {
+      for (let age = 0; age < 5; age += 1) {
+        await writer.create(entry(scope, age))
+      }
+      const seen: number[] = []
+      let cursor: string | undefined
+      for (let pages = 0; pages < 5; pages += 1) {
+        const page = await reader.query(query(scope, { limit: 2, ...(cursor ? { cursor } : {}) }))
+        seen.push(...page.items.map((item) => item.timestamp - scope.now))
+        if (page.nextCursor === null) {
+          break
+        }
+        cursor = page.nextCursor
+      }
+      check(
+        seen.join() === '4,3,2,1,0',
+        `the pages must hold 4,3,2,1,0 in turn, got ${seen.join()}`
+      )
+    }
+  ],
+  [
+    'answers no cursor after the last page and nothing for an empty window',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 0))
+      const all = await reader.query(query(scope, { limit: 1 }))
+      check(all.items.length === 1, 'one entry, one item')
+      check(all.nextCursor === null, 'one entry, no cursor')
+      const none = await reader.query(query(scope, { from: scope.now + 500, to: scope.now + 600 }))
+      check(none.items.length === 0, 'an empty window has no item')
+      check(none.nextCursor === null, 'an empty window has no cursor')
+    }
+  ],
+  [
+    'keeps tenants apart and answers every tenant to a platform read',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 0))
+      await writer.create(entry(scope, 1, { tenantId: scope.otherTenantId }))
+      check(
+        (await ages({ writer, reader }, query(scope), scope)).join() === '0',
+        'the tenant sees its own entry only'
+      )
+      const platform = await reader.query(query(scope, { tenantId: null }))
+      const mine = platform.items.filter((item) =>
+        [scope.tenantId, scope.otherTenantId].includes(item.tenantId)
+      )
+      check(mine.length === 2, 'a platform read holds the entries of both tenants')
+    }
+  ],
+  [
+    'keeps deliveries and activity in separate lists, and an in_app entry is activity',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 0))
+      await writer.create(entry(scope, 1, { channel: 'push', verb: 'push_device_registered' }))
+      await writer.create(entry(scope, 2, { channel: 'in_app', verb: 'skipped' }))
+      const delivery = await ages({ writer, reader }, query(scope), scope)
+      const activity = await ages(
+        { writer, reader },
+        query(scope, { entryClass: 'activity' }),
+        scope
+      )
+      check(delivery.join() === '0', 'the delivery list holds the send only')
+      check(
+        activity.join() === '2,1',
+        'the activity list holds the device change and the in_app entry'
+      )
+    }
+  ],
+  [
+    'filters by channel, verb and purpose, and by a window that includes from and excludes to',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 0, { purpose: 'welcome' }))
+      await writer.create(entry(scope, 10, { channel: 'otp', verb: 'generated' }))
+      await writer.create(entry(scope, 20, { verb: 'failed', purpose: 'welcome' }))
+      const under = { writer, reader }
+      check(
+        (await ages(under, query(scope, { channels: ['otp'] }), scope)).join() === '10',
+        'by channel'
+      )
+      check(
+        (await ages(under, query(scope, { verbs: ['failed'] }), scope)).join() === '20',
+        'by verb'
+      )
+      check(
+        (await ages(under, query(scope, { purpose: 'welcome' }), scope)).join() === '20,0',
+        'by purpose'
+      )
+      const window = query(scope, { from: scope.now + 10, to: scope.now + 20 })
+      check(
+        (await ages(under, window, scope)).join() === '10',
+        'from is included and to is excluded'
+      )
+    }
+  ],
+  [
+    'returns the duration and the error code it was given and never the metadata',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(
+        entry(scope, 0, {
+          verb: 'failed',
+          durationMs: 42,
+          errorCode: 'notification.email_send_failed',
+          metadata: { secret: PLANTED }
+        })
+      )
+      const [item] = (await reader.query(query(scope))).items
+      check(item !== undefined, 'the entry must be returned')
+      check(item.durationMs === 42, 'the duration must be kept')
+      check(item.errorCode === 'notification.email_send_failed', 'the error code must be kept')
+      check(item.recipient === 'j***@example.com', 'the recipient must be kept')
+      check(item.providerName === 'p', 'the provider name must be kept')
+      check(!('metadata' in item), 'metadata must not be returned')
+      check(!carries(item, PLANTED), 'no field may carry the metadata')
+    }
+  ],
+  [
+    'refuses a malformed query by naming the field, never by echoing it',
+    async ({ reader }, scope): Promise<void> => {
+      const bad = async (
+        change: Partial<NotificationLogQuery>,
+        code: string,
+        ...fields: string[]
+      ): Promise<boolean> =>
+        refused(() => reader.query(query(scope, { purpose: PLANTED, ...change })), code, fields)
+      check(await bad({ limit: 0 }, 'notification.invalid_query', 'limit'), 'a limit of 0')
+      check(
+        await bad({ limit: 1_000_000 }, 'notification.limit_exceeded', 'limit'),
+        'a limit above the bound'
+      )
+      check(
+        await bad(
+          { from: scope.now + 5, to: scope.now },
+          'notification.invalid_query',
+          'from',
+          'to'
+        ),
+        'from after to'
+      )
+      check(
+        await bad({ cursor: PLANTED }, 'notification.invalid_query', 'cursor'),
+        'a cursor not issued'
+      )
+      check(
+        await bad({ channels: [] }, 'notification.invalid_query', 'channels'),
+        'an empty channel list'
+      )
+    }
+  ]
+]
+
+/**
+ * @param createUnderTest - Builds the writer and reader under test.
+ * @returns The cases; run each as one test, for example
+ * `for (const { name, run } of notificationLogReaderContract(make)) it(name, run)`.
+ */
+export function notificationLogReaderContract(
+  createUnderTest: NotificationLogReaderFactory
+): NotificationLogReaderContractCase[] {
+  return CASES.map(([name, run]) => ({ name, run: () => run(createUnderTest(), newScope()) }))
+}
