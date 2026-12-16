@@ -7,7 +7,13 @@
 import { NotificationException } from '../errors/notification-exception'
 
 import { escapeAuditString } from './audit-escape'
-import { assertIdentifies, assertPurpose, MAX_PURPOSE_LENGTH, purposeProblem } from './tenant-scope'
+import {
+  assertIdentifies,
+  assertPurpose,
+  assertWellFormedId,
+  MAX_PURPOSE_LENGTH,
+  purposeProblem
+} from './tenant-scope'
 
 describe('assertIdentifies', () => {
   // A control character in an identifier reaches the consumer's audit sink and
@@ -194,5 +200,30 @@ describe('assertPurpose', () => {
     expect((caught as NotificationException).getResponse()).toMatchObject({
       error: { message: '[Owner] purpose contains a character outside A-Z a-z 0-9 : _ -' }
     })
+  })
+})
+
+describe('assertWellFormedId', () => {
+  const lone = String.fromCharCode(0xd800)
+
+  it.each([`a${lone}`, lone])(
+    'refuses an unpaired surrogate, never carrying the value',
+    (value) => {
+      let refusal: unknown
+      try {
+        assertWellFormedId('Owner', 'tenantId', value)
+      } catch (error) {
+        refusal = error
+      }
+      expect(refusal).toMatchObject({
+        code: 'notification.invalid_scope_identifier',
+        message: '[Owner] tenantId is not well-formed UTF-16'
+      })
+      expect(JSON.stringify(refusal)).not.toContain(value)
+    }
+  )
+
+  it.each(['', 'tenant', 'a\u{1F600}'])('accepts %j, a blank id included', (value) => {
+    expect(() => assertWellFormedId('Owner', 'tenantId', value)).not.toThrow()
   })
 })

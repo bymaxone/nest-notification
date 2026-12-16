@@ -73,6 +73,17 @@ describe('RedisNotificationLogRepository', () => {
     expect(redis.calls[0]?.keys[0]).toBe('{notification:log}:seq')
   })
 
+  it('reads a list together with the sequence key of the same namespace', async () => {
+    const redis = new LogRedisDouble()
+    const repo = make({ namespace: 'app' }, redis)
+    await repo.create(entry())
+    await repo.query(window('t1'))
+    const read = redis.calls[1]
+    expect(read?.keys).toHaveLength(2)
+    expect(read?.keys[1]).toBe('{app:log}:seq')
+    expect(read?.keys[0]?.startsWith('{app:log}:')).toBe(true)
+  })
+
   it('stores the recipient masked whatever it was given, and never the metadata', async () => {
     const redis = new LogRedisDouble()
     const repo = make({}, redis)
@@ -153,6 +164,68 @@ describe('RedisNotificationLogRepository', () => {
     const [key] = [...redis.lists.keys()]
     redis.lists.set(key as string, ['9:null', '8:5', ...(redis.lists.get(key as string) ?? [])])
     expect((await repo.query(window('t1'))).items).toHaveLength(1)
+  })
+
+  describe('an ill-formed tenant id on a write', () => {
+    // The lone surrogates are built from code units, so no escape has to survive an editor.
+    const high = String.fromCharCode(0xd800)
+    const low = String.fromCharCode(0xdc00)
+
+    it.each([
+      ['a high surrogate', `a${high}`],
+      ['a low surrogate', `a${low}`],
+      ['a lone surrogate alone', high],
+      ['a lone surrogate between two letters', `a${low}b`]
+    ])('refuses %s and writes nothing', async (_name, tenantId) => {
+      const redis = new LogRedisDouble()
+      const refusal = await make({}, redis)
+        .create(entry({ tenantId }))
+        .catch((error: unknown) => error)
+      expect(refusal).toMatchObject({ code: 'notification.invalid_scope_identifier' })
+      expect(detailsOf(refusal)).toEqual({
+        boundary: 'NotificationLogWriter',
+        parameter: 'tenantId',
+        reason: 'is not well-formed UTF-16'
+      })
+      expect(JSON.stringify(refusal)).not.toContain(tenantId)
+      expect(redis.calls).toHaveLength(0)
+    })
+
+    it('keeps two ill-formed ids that hash alike from sharing a list', async () => {
+      const redis = new LogRedisDouble()
+      const repo = make({}, redis)
+      await repo.create(entry({ tenantId: `a${high}` })).catch(() => undefined)
+      await repo.create(entry({ tenantId: `a${low}` })).catch(() => undefined)
+      expect(redis.lists.size).toBe(0)
+    })
+
+    it.each([
+      ['a blank id', ''],
+      ['a pair of surrogates', 'a\u{1F600}'],
+      ['a plain id', 'tenant-1']
+    ])('still writes %s', async (_name, tenantId) => {
+      const redis = new LogRedisDouble()
+      await make({}, redis).create(entry({ tenantId }))
+      expect(redis.calls).toHaveLength(1)
+    })
+  })
+
+  it.each([
+    ['null', null],
+    ['an object', { 0: '1' }],
+    ['a string', '1'],
+    ['a number', 1]
+  ])('refuses a reply to a read that is %s, as a failed log read', async (_name, reply) => {
+    const refusal = await new RedisNotificationLogRepository({
+      redisClient: { eval: async () => reply },
+      now: () => NOW
+    })
+      .query(window('t1'))
+      .catch((error: unknown) => error)
+    expect(refusal).toMatchObject({
+      code: 'notification.audit_log_failed',
+      message: 'The audit log store returned an unreadable reply'
+    })
   })
 
   it('answers an empty page for a list that does not exist', async () => {

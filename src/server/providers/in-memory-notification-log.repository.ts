@@ -27,6 +27,7 @@ import type {
 } from '../interfaces/notification-log-repository.interface'
 import { classOfEntry } from '../utils/notification-log-class'
 import { assertLogQuery } from '../utils/notification-log-query'
+import { assertWellFormedId } from '../utils/tenant-scope'
 
 const MS_PER_SECOND = 1000
 /** The default bounds the in-memory and the Redis log repositories share; an option overrides one. */
@@ -138,8 +139,11 @@ export class InMemoryNotificationLogRepository
    * Keeps the entry, without its `metadata`, in its tenant's list and in the platform's.
    *
    * @param entry - The entry to record.
+   * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` for a tenant id that is not well-formed
+   *   UTF-16; nothing is written.
    */
   async create(entry: NotificationLogEntry): Promise<void> {
+    assertWellFormedId('NotificationLogWriter', 'tenantId', entry.tenantId)
     const { metadata: _metadata, ...rest } = entry
     const kept = structuredClone(rest)
     const entryClass = classOfEntry(entry)

@@ -102,6 +102,21 @@ export function assertIdentifies(owner: string, label: string, value: string): v
         : 'contains a character the audit log rewrites'
     )
   }
+  assertWellFormedId(owner, label, value)
+}
+
+/**
+ * Asserts that a string is well-formed UTF-16, and nothing else about it. A log write calls this
+ * for a tenant id: a blank id is still recorded (the audit interceptor writes `''` when no
+ * resolver answered), but two ill-formed ids that differ only in an unpaired surrogate hash to one
+ * key, so neither is accepted.
+ *
+ * @param owner - Component quoted in `details`, to name the failing boundary.
+ * @param label - Parameter name quoted in `details`.
+ * @param value - The candidate value.
+ * @throws NotificationException `INVALID_SCOPE_IDENTIFIER`, never carrying the value.
+ */
+export function assertWellFormedId(owner: string, label: string, value: string): void {
   if (!isWellFormed(value)) {
     throw refuse(owner, label, 'is not well-formed UTF-16')
   }

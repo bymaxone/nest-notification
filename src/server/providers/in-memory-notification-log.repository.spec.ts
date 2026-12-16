@@ -480,3 +480,39 @@ describe('InMemoryNotificationLogRepository', () => {
     expect(second.nextCursor).toBeNull()
   })
 })
+
+describe('an ill-formed tenant id on a write', () => {
+  const high = String.fromCharCode(0xd800)
+  const low = String.fromCharCode(0xdc00)
+  const stamped = (tenantId: string): NotificationLogEntry => ({
+    timestamp: NOW,
+    tenantId,
+    channel: 'email',
+    verb: 'sent',
+    recipient: 'john@example.com',
+    providerName: 'p'
+  })
+
+  it.each([
+    ['a high surrogate', `a${high}`],
+    ['a low surrogate', `a${low}`],
+    ['a lone surrogate alone', high]
+  ])('refuses %s and keeps nothing', async (_name, tenantId) => {
+    const repo = make()
+    const refusal = await repo.create(stamped(tenantId)).catch((error: unknown) => error)
+    expect(refusal).toMatchObject({ code: 'notification.invalid_scope_identifier' })
+    expect(detailsOf(refusal)).toEqual({
+      boundary: 'NotificationLogWriter',
+      parameter: 'tenantId',
+      reason: 'is not well-formed UTF-16'
+    })
+    expect(JSON.stringify(refusal)).not.toContain(tenantId)
+    expect(heldKeys(repo)).toEqual([])
+  })
+
+  it('still keeps a blank id', async () => {
+    const repo = make()
+    await repo.create(stamped(''))
+    expect(heldKeys(repo)).not.toEqual([])
+  })
+})

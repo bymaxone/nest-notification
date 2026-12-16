@@ -145,6 +145,11 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   them, so two different identifiers no longer share a key.
 - An identifier that the audit escaper would rewrite is refused where it enters, so two ids never
   become one text in the audit trail.
+- `InMemoryNotificationLogRepository` and `RedisNotificationLogRepository` refuse to write an entry
+  whose `tenantId` is not well-formed UTF-16 (`notification.invalid_scope_identifier`, nothing
+  stored): two ids that differ only in an unpaired surrogate hash to one key, so they shared one list.
+  A blank `tenantId` is still written. A Redis reply to a read that is not a list now raises
+  `notification.audit_log_failed` instead of a `TypeError`.
 
 ## [1.7.0] - 2026-12-14
 
