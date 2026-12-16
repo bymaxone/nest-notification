@@ -82,8 +82,8 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   and `NotificationLogClass`, and `notificationLogReaderContract` in `./testing`. The contract holds
   entries of one millisecond to the order they were written, refuses an empty or whitespace tenant
   id, keeps a cursor from moving a read to another tenant or class, and refuses a returned value
-  nested deeper than 64 levels. A cursor is bound to nothing, so one taken from another list can
-  repeat an entry.
+  nested too deeply to check. A cursor is bound to nothing, so one taken from another list can
+  repeat or skip an entry.
 - `RedisNotificationLogRepository` (`RedisNotificationLogOptions`, `RedisNotificationLogLike`) writes
   and reads the log on the Redis client the host gives it: one capped list per tenant and class and
   one platform-wide list per class (1,000 and 5,000 entries by default, 604,800 seconds of
