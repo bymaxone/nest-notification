@@ -74,11 +74,11 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   event `NOTIFICATION_PUSH_PRUNE_FAILED` tells a removal that failed; the send is not affected.
   Without `push.devices` the call throws `notification.push_devices_not_configured`. New types
   `PushSendToUserInput` and `PushSendToUserResult`.
-- **Audit log reader.** `INotificationLogReader.query()` pages the log newest first, by tenant or
+- **Audit log reader.** `INotificationLogReader.query()` pages the log newest written first, by tenant or
   across the platform, in two lists: `delivery` and `activity` (`NOTIFICATION_LOG_VERB_CLASS`,
   `classOfEntry`; an `in_app` entry is always activity). `InMemoryNotificationLogRepository`
   writes and reads it with bounds per tenant and for the platform and a retention, and keeps no
-  `metadata`. `MAX_LOG_PAGE_SIZE` is 100. New types `NotificationLogQuery`, `NotificationLogPage`
+  `metadata`. New types `NotificationLogQuery`, `NotificationLogPage`
   and `NotificationLogClass`, and `notificationLogReaderContract` in `./testing`.
 - `NotificationLogEntry` gains `durationMs` and `errorCode`. `EmailService` and `PushService` fill
   `durationMs` (whole milliseconds the provider call took) on a send that reached the provider, and
