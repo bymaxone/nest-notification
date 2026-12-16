@@ -74,12 +74,15 @@ function setVariable(data: object, name: string, value: string): void {
 /** The descriptor of `key`, `null` when the renderer lists none for it. */
 async function descriptorOf(
   renderer: IEmailTemplateRenderer,
-  key: string
+  key: string,
+  deadline: Deadline
 ): Promise<TemplateDescriptor | null> {
-  if (typeof renderer.listTemplates !== 'function') {
+  const lister = renderer.listTemplates
+  if (typeof lister !== 'function') {
     return null
   }
-  return (await renderer.listTemplates()).find((candidate) => candidate.key === key) ?? null
+  const listed = await deadline.step(() => lister.call(renderer))
+  return listed.find((candidate) => candidate.key === key) ?? null
 }
 
 /** The locale the preview is shown under: the one asked for, else the default when only that one exists. */
@@ -87,12 +90,13 @@ async function localeOf(
   renderer: IEmailTemplateRenderer,
   key: string,
   asked: string,
-  fallback: string
+  fallback: string,
+  deadline: Deadline
 ): Promise<string> {
-  if (await renderer.hasTemplate(key, asked)) {
+  if (await deadline.step(() => renderer.hasTemplate(key, asked))) {
     return asked
   }
-  return (await renderer.hasTemplate(key, fallback)) ? fallback : asked
+  return (await deadline.step(() => renderer.hasTemplate(key, fallback))) ? fallback : asked
 }
 
 /**
@@ -117,13 +121,11 @@ export async function previewTemplate(
   if (renderer === null) {
     throw new NotificationException('TEMPLATE_NOT_FOUND', { field: 'key' })
   }
-  const descriptor = await descriptorOf(renderer, key)
-  deadline.assertOpen()
+  const descriptor = await descriptorOf(renderer, key, deadline)
   const declared = descriptor?.variables ?? null
   assertDeclared(declared, variables)
-  const shown = await localeOf(renderer, key, locale, defaultLocale)
-  deadline.assertOpen()
-  if (!(await renderer.hasTemplate(key, shown))) {
+  const shown = await localeOf(renderer, key, locale, defaultLocale, deadline)
+  if (!(await deadline.step(() => renderer.hasTemplate(key, shown)))) {
     throw new NotificationException('TEMPLATE_NOT_FOUND', { field: 'key' })
   }
   const used = variablesShown(declared, variables)
@@ -131,8 +133,7 @@ export async function previewTemplate(
   for (const [name, value] of used) {
     setVariable(data, name, value)
   }
-  const rendered = await renderOnce(renderer, key, data, shown)
-  deadline.assertOpen()
+  const rendered = await deadline.step(() => renderOnce(renderer, key, data, shown))
   const html = buildPreviewDocument(rendered.html, rendered.subject, shown)
   if (Buffer.byteLength(html, 'utf8') > options.maxPreviewBytes) {
     throw new NotificationException('LIMIT_EXCEEDED', {

@@ -5,10 +5,16 @@
 
 import { NotificationException } from '@bymax-one/nest-notification'
 
-/** What a read checks between its steps. */
+/** What a read runs its awaited steps through. */
 export interface Deadline {
   /** Throws `notification.store_unavailable` once the time is up, so no later step starts. */
   assertOpen(): void
+  /**
+   * Runs one awaited step: it does not start once the time is up, and its answer is refused when
+   * the time ran out while it was pending, so a late answer starts no further work.
+   * @param work - The step; a read awaits nothing outside a step.
+   */
+  step<T>(work: () => Promise<T>): Promise<T>
 }
 
 /**
@@ -16,7 +22,7 @@ export interface Deadline {
  * or fails for a reason that is not already a {@link NotificationException}; the original error is
  * on `cause`. A refusal the work raised itself passes through unchanged.
  * @param timeoutMs - The longest the work may take.
- * @param work - The read; it calls `deadline.assertOpen()` before each step after the first.
+ * @param work - The read; it awaits only through `deadline.step()`.
  */
 export async function withDeadline<T>(
   timeoutMs: number,
@@ -30,11 +36,18 @@ export async function withDeadline<T>(
       reject(new NotificationException('STORE_UNAVAILABLE', { reason: 'timeout' }))
     }, timeoutMs)
   })
+  const assertOpen = (): void => {
+    if (isLate) {
+      throw new NotificationException('STORE_UNAVAILABLE', { reason: 'timeout' })
+    }
+  }
   const deadline: Deadline = {
-    assertOpen: (): void => {
-      if (isLate) {
-        throw new NotificationException('STORE_UNAVAILABLE', { reason: 'timeout' })
-      }
+    assertOpen,
+    step: async <T>(step: () => Promise<T>): Promise<T> => {
+      assertOpen()
+      const answer = await step()
+      assertOpen()
+      return answer
     }
   }
   try {

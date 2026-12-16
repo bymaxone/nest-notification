@@ -104,6 +104,36 @@ describe('withDeadline', () => {
     expect(result).toBe('open')
   })
 
+  it('should not start a step once the time is up', async () => {
+    const started = jest.fn(async () => 'x')
+    const outcome = withDeadline(100, async (deadline) => {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      return deadline.step(started)
+    }).catch((error: unknown) => error)
+    await jest.advanceTimersByTimeAsync(200)
+
+    expect((await outcome) as NotificationException).toBeInstanceOf(NotificationException)
+    expect(started).not.toHaveBeenCalled()
+  })
+
+  it('should refuse the answer of a step that was pending when the time ran out', async () => {
+    let afterStep = false
+    const outcome = withDeadline(100, async (deadline) => {
+      await deadline.step(() => new Promise((resolve) => setTimeout(resolve, 200)))
+      afterStep = true
+    }).catch((error: unknown) => error)
+    await jest.advanceTimersByTimeAsync(200)
+
+    expect((await outcome) as NotificationException).toBeInstanceOf(NotificationException)
+    expect(afterStep).toBe(false)
+  })
+
+  it('should hand a step answer back while the time is not up', async () => {
+    await expect(withDeadline(100, (deadline) => deadline.step(async () => 'open'))).resolves.toBe(
+      'open'
+    )
+  })
+
   it('should keep the original error on cause when the work fails', async () => {
     const original = new Error('store down')
 

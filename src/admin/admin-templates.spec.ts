@@ -438,6 +438,30 @@ describe('previewTemplate with a deadline that passes between steps', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('should not ask for the fallback locale once the first lookup came back late', async () => {
+    const hasTemplate = jest.fn(() => slow(false))
+    const calls: Call[] = []
+    const renderer: IEmailTemplateRenderer = { ...recorder([], calls), hasTemplate }
+
+    expect(await late(renderer)).toBeInstanceOf(NotificationException)
+    expect(hasTemplate).toHaveBeenCalledTimes(1)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('should not render once the confirming lookup came back late', async () => {
+    let lookups = 0
+    const calls: Call[] = []
+    const hasTemplate = jest.fn(() => {
+      lookups += 1
+      return lookups === 1 ? Promise.resolve(true) : slow(true)
+    })
+    const renderer: IEmailTemplateRenderer = { ...recorder([], calls), hasTemplate }
+
+    expect(await late(renderer)).toBeInstanceOf(NotificationException)
+    expect(hasTemplate).toHaveBeenCalledTimes(2)
+    expect(calls).toHaveLength(0)
+  })
+
   it('should not read the rendered document once the render came back late', async () => {
     let reads = 0
     const renderer: IEmailTemplateRenderer = {

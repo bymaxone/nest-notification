@@ -25,6 +25,7 @@ const sourceOf = Function.prototype.call.bind(Function.prototype.toString) as (
   value: unknown
 ) => string
 const LOADED_THEN = NATIVE_PROTOTYPE.then
+/** The engine's own Promise constructor, captured at load so a later swap of the global is not seen. */
 export const LOADED_CONSTRUCTOR = loadedConstructor()
 const LOADED_SPECIES = fieldOf(LOADED_CONSTRUCTOR as object, Symbol.species, 'get')
 // The engine's own %Promise%: the global `Promise` is looked up each time it is named, and a host can swap it.
@@ -123,8 +124,11 @@ export interface TransportVerificationOptions {
   readonly timeoutMs: number
 }
 
+/** How long a successful verification is kept: 5 minutes. */
 export const DEFAULT_SUCCESS_TTL_MS = 300_000
+/** How long a failed verification is kept: 30 seconds. */
 export const DEFAULT_FAILURE_TTL_MS = 30_000
+/** The longest one verification may take: 4 seconds. */
 export const DEFAULT_TIMEOUT_MS = 4_000
 
 /** A provider that can verify its transport without sending. */

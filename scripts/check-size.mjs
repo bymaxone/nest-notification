@@ -43,7 +43,7 @@ const PACKAGE = openPackage(ROOT)
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
 // Observability 3_734 B is 30 B over 3_704 B: the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both.
-// Admin 7_370 B is 30 B over 7_340 B: the first release of the subpath.
+// Admin 7_370 B is the measured 7_340 B plus 30 B.
 // Server 80_200 B is the measured 80_170 B plus 30 B: the refusal of an ill-formed tenant id on a log write, the guard on a reply to a Redis read, the resend instant, the template metadata with its descriptor listing, and the credential observation of the push service.
 // Testing 11_982 B is the measured 11_952 B plus 30 B: the log reader contract cases, the exact message each broken reader must produce, a walk that survives a cyclic value and stops at a depth, and the cases for equal timestamps, a blank tenant id and a cursor taken to another list.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.

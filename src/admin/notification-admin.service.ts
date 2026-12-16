@@ -145,18 +145,19 @@ export class NotificationAdminService {
     const scope: CursorScope = { tenantId, query }
     const readerCursor = cursor === undefined ? undefined : openCursor(scope, cursor)
     return withDeadline(this.options.timeoutMs, async (deadline) => {
-      const page = await repository.query({
-        tenantId,
-        entryClass: 'delivery',
-        channels: query.channel === undefined ? ['email', 'push', 'otp'] : [query.channel],
-        verbs: verbsFor(query.result),
-        ...(query.template === undefined ? {} : { purpose: query.template }),
-        from: query.from,
-        to: query.to,
-        limit: query.limit,
-        ...(readerCursor === undefined ? {} : { cursor: readerCursor })
-      })
-      deadline.assertOpen()
+      const page = await deadline.step(() =>
+        repository.query({
+          tenantId,
+          entryClass: 'delivery',
+          channels: query.channel === undefined ? ['email', 'push', 'otp'] : [query.channel],
+          verbs: verbsFor(query.result),
+          ...(query.template === undefined ? {} : { purpose: query.template }),
+          from: query.from,
+          to: query.to,
+          limit: query.limit,
+          ...(readerCursor === undefined ? {} : { cursor: readerCursor })
+        })
+      )
       const items = page.items.flatMap((entry) => toDeliveryRecord(entry, tenantId === null) ?? [])
       return {
         items,
