@@ -105,6 +105,16 @@ describe('RedisNotificationLogRepository against a real Redis', () => {
     expect(await redis.ttl(tenantKeys[0] as string)).toBeGreaterThan(0)
   })
 
+  it('writes an entry with a blank tenant id and shows it to a platform read only', async () => {
+    const repo = repository()
+    await expect(repo.create(entry({ tenantId: '' }))).resolves.toBeUndefined()
+    expect((await repo.query(window(null))).items.map((item) => item.tenantId)).toEqual([''])
+    expect((await repo.query(window('t'))).items).toHaveLength(0)
+    await expect(repo.query(window(''))).rejects.toMatchObject({
+      code: 'notification.invalid_scope_identifier'
+    })
+  })
+
   it('stores the recipient masked and never the metadata', async () => {
     const repo = repository()
     await repo.create(entry({ metadata: { secret: 'planted-meta' } }))
