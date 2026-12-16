@@ -5,7 +5,10 @@
  * Implements both `INotificationLogRepository` and `INotificationLogReader` over bounded lists:
  * a delivery list and an activity list for each tenant, and one of each across all tenants (what
  * a platform read returns). Each list keeps its newest entries, drops what is older than the
- * retention, and never keeps `metadata`.
+ * retention, and never keeps `metadata`. It holds the lists of at most `maxTenants` tenants: a write
+ * for one more drops the tenant written least recently. A list that lapsed is released by the first
+ * sweep after it, and a write runs a sweep at most once in a retention window; a read releases the
+ * list it read.
  *
  * DO NOT USE IN MULTI-INSTANCE PRODUCTION: the entries live in this process and are lost on
  * restart.
@@ -31,6 +34,7 @@ const DEFAULTS = {
   maxActivityPerTenant: 1000,
   maxEntriesPlatform: 5000,
   maxActivityPlatform: 5000,
+  maxTenants: 1000,
   retentionSeconds: 604_800
 } as const
 
@@ -44,6 +48,8 @@ export interface InMemoryNotificationLogOptions {
   maxEntriesPlatform?: number
   /** Activity entries kept across all tenants (default 5,000). */
   maxActivityPlatform?: number
+  /** Tenants whose lists are kept; the one written least recently is dropped (default 1,000). */
+  maxTenants?: number
   /** How long an entry is kept, in seconds (default 604,800: seven days). */
   retentionSeconds?: number
   /** The clock, in epoch milliseconds; a test supplies its own. */
@@ -90,6 +96,7 @@ function resolveBounds(
       options.maxActivityPlatform,
       DEFAULTS.maxActivityPlatform
     ),
+    maxTenants: bound('maxTenants', options.maxTenants, DEFAULTS.maxTenants),
     retentionSeconds: bound('retentionSeconds', options.retentionSeconds, DEFAULTS.retentionSeconds)
   }
 }
@@ -103,6 +110,9 @@ export class InMemoryNotificationLogRepository
   private readonly bounds: Required<Omit<InMemoryNotificationLogOptions, 'now'>>
   private readonly now: () => number
   private readonly lists = new Map<string, Kept[]>()
+  /** The tenants that hold lists, the one written least recently first. */
+  private readonly tenants = new Set<string>()
+  private nextSweep = 0
   private seq = 0
 
   /**
@@ -125,8 +135,10 @@ export class InMemoryNotificationLogRepository
     const { metadata: _metadata, ...rest } = entry
     const kept = structuredClone(rest)
     const entryClass = classOfEntry(entry)
+    this.sweepWhenDue()
     this.append(this.listKey(entryClass, entry.tenantId), kept, this.tenantCap(entryClass))
     this.append(this.listKey(entryClass, null), kept, this.platformCap(entryClass))
+    this.touch(entry.tenantId)
   }
 
   /**
@@ -175,10 +187,46 @@ export class InMemoryNotificationLogRepository
     this.lists.set(key, list)
   }
 
-  /** The list with what outlived the retention removed. */
+  /** The list with what outlived the retention removed, and no key left for an empty one. */
   private live(key: string): Kept[] {
     const oldest = this.now() - this.bounds.retentionSeconds * MS_PER_SECOND
-    return (this.lists.get(key) ?? []).filter((kept) => kept.entry.timestamp >= oldest)
+    const list = (this.lists.get(key) ?? []).filter((kept) => kept.entry.timestamp >= oldest)
+    if (list.length === 0) {
+      this.lists.delete(key)
+    } else {
+      this.lists.set(key, list)
+    }
+    return list
+  }
+
+  /** Lets go of every list that lapsed, at most once in a retention window. */
+  private sweepWhenDue(): void {
+    const now = this.now()
+    if (now < this.nextSweep) return
+    this.nextSweep = now + this.bounds.retentionSeconds * MS_PER_SECOND
+    for (const key of [...this.lists.keys()]) {
+      this.live(key)
+    }
+    for (const tenantId of [...this.tenants]) {
+      if (
+        !this.lists.has(this.listKey('delivery', tenantId)) &&
+        !this.lists.has(this.listKey('activity', tenantId))
+      ) {
+        this.tenants.delete(tenantId)
+      }
+    }
+  }
+
+  /** Marks the tenant as written just now, and drops the one written longest ago past the cap. */
+  private touch(tenantId: string): void {
+    this.tenants.delete(tenantId)
+    this.tenants.add(tenantId)
+    for (const oldest of this.tenants) {
+      if (this.tenants.size <= this.bounds.maxTenants) break
+      this.tenants.delete(oldest)
+      this.lists.delete(this.listKey('delivery', oldest))
+      this.lists.delete(this.listKey('activity', oldest))
+    }
   }
 
   private matches(entry: NotificationLogEntry, params: NotificationLogQuery): boolean {

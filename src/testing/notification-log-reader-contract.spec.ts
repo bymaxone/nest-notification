@@ -5,6 +5,7 @@
  */
 
 import { InMemoryNotificationLogRepository } from '../server/providers/in-memory-notification-log.repository'
+import { NotificationException } from '../server/errors/notification-exception'
 import type {
   INotificationLogReader,
   NotificationLogPage,
@@ -26,6 +27,12 @@ type Answer = (
   inner: INotificationLogReader,
   query: NotificationLogQuery
 ) => Promise<NotificationLogPage>
+
+/** The catalog key of a refusal the reference repository raised. */
+const codeKey = (error: unknown): 'INVALID_QUERY' | 'LIMIT_EXCEEDED' =>
+  (error as { code: string }).code === 'notification.limit_exceeded'
+    ? 'LIMIT_EXCEEDED'
+    : 'INVALID_QUERY'
 
 const fresh = (): InMemoryNotificationLogRepository => new InMemoryNotificationLogRepository()
 
@@ -108,6 +115,29 @@ const BROKEN: Array<[string, Answer, string]> = [
       return { ...page, items: page.items.map((item) => ({ ...item, metadata: { a: 1 } })) }
     },
     FIELDS
+  ],
+  [
+    'refuses with the right code but never names the field',
+    async (inner, query) => {
+      try {
+        return await inner.query(query)
+      } catch (error) {
+        throw new NotificationException(codeKey(error))
+      }
+    },
+    REFUSALS
+  ],
+  [
+    'refuses by echoing the whole query',
+    async (inner, query) => {
+      try {
+        return await inner.query(query)
+      } catch (error) {
+        const echoed = Object.values(query).map(String).join(' ')
+        throw new NotificationException(codeKey(error), { field: 'limit' }, undefined, echoed)
+      }
+    },
+    REFUSALS
   ],
   [
     'clamps a limit instead of refusing it',

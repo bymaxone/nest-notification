@@ -17,7 +17,6 @@ function make(
   return new InMemoryNotificationLogRepository({ now: () => NOW, ...options })
 }
 
-/** What a refusal names, from the catalog body. */
 /** The repository as a caller without the types builds it: any options, no compile-time check. */
 function untyped(options: Record<string, unknown>): InMemoryNotificationLogRepository {
   const made: unknown = Reflect.construct(InMemoryNotificationLogRepository, [
@@ -27,6 +26,14 @@ function untyped(options: Record<string, unknown>): InMemoryNotificationLogRepos
   return made
 }
 
+/** The keys of the lists the repository holds, which only the repository itself can tell. */
+function heldKeys(repo: InMemoryNotificationLogRepository): string[] {
+  const lists: unknown = Reflect.get(repo, 'lists')
+  if (!(lists instanceof Map)) throw new Error('lists is not a Map')
+  return [...lists.keys()].map(String)
+}
+
+/** What a refusal names, from the catalog body. */
 function detailsOf(error: unknown): unknown {
   return (error as { getResponse: () => { error: { details: unknown } } }).getResponse().error
     .details
@@ -149,6 +156,7 @@ describe('InMemoryNotificationLogRepository', () => {
     'maxActivityPerTenant',
     'maxEntriesPlatform',
     'maxActivityPlatform',
+    'maxTenants',
     'retentionSeconds'
   ] as const)('refuses %s when it is not a positive integer, by name', (field) => {
     for (const bad of [0, -1, 1.5, Number.NaN]) {
@@ -168,6 +176,7 @@ describe('InMemoryNotificationLogRepository', () => {
     'maxActivityPerTenant',
     'maxEntriesPlatform',
     'maxActivityPlatform',
+    'maxTenants',
     'retentionSeconds'
   ] as const)('refuses %s when it is not a number at all, by name', (field) => {
     for (const bad of ['5', null, {}, true]) {
@@ -205,6 +214,110 @@ describe('InMemoryNotificationLogRepository', () => {
     const page = await repo.query(window('t1'))
     expect(page.items).toHaveLength(1)
     expect(page.items[0]).not.toHaveProperty('metadata')
+  })
+
+  describe('what it holds for a tenant that stopped writing', () => {
+    const RETENTION_MS = 10_000
+
+    function clocked(options: Record<string, unknown> = {}): {
+      repo: InMemoryNotificationLogRepository
+      advance: (ms: number) => void
+    } {
+      let now = NOW
+      const repo = untyped({ retentionSeconds: 10, ...options, now: () => now })
+      return {
+        repo,
+        advance: (ms) => {
+          now += ms
+        }
+      }
+    }
+
+    it('lets go of a tenant list once a read finds it empty', async () => {
+      const { repo, advance } = clocked()
+      await repo.create(entry({ timestamp: NOW }))
+      advance(RETENTION_MS + 1)
+
+      expect((await repo.query(window('t1'))).items).toEqual([])
+      expect(heldKeys(repo)).not.toContain('delivery:t:t1')
+    })
+
+    it('lets go of every lapsed list on the first write after the retention', async () => {
+      const { repo, advance } = clocked()
+      await repo.create(entry({ tenantId: 't1', timestamp: NOW }))
+      await repo.create(entry({ tenantId: 't2', verb: 'failed', channel: 'otp', timestamp: NOW }))
+      advance(RETENTION_MS + 1)
+      await repo.create(entry({ tenantId: 't3', timestamp: NOW + RETENTION_MS + 1 }))
+
+      expect(heldKeys(repo).sort()).toEqual(['delivery:*', 'delivery:t:t3'])
+    })
+
+    it('keeps a list whose entries are still inside the retention', async () => {
+      const { repo, advance } = clocked()
+      await repo.create(entry({ tenantId: 't1', timestamp: NOW }))
+      advance(RETENTION_MS)
+      await repo.create(entry({ tenantId: 't2', timestamp: NOW + RETENTION_MS }))
+
+      expect(heldKeys(repo)).toContain('delivery:t:t1')
+    })
+
+    it('sweeps at most once in a retention window', async () => {
+      const { repo, advance } = clocked()
+      await repo.create(entry({ tenantId: 't1', timestamp: NOW }))
+      advance(RETENTION_MS + 1)
+      await repo.create(entry({ tenantId: 't2', timestamp: NOW + RETENTION_MS + 1 }))
+      const afterFirst = heldKeys(repo)
+      advance(1)
+      await repo.create(entry({ tenantId: 't3', timestamp: NOW }))
+
+      expect(afterFirst).not.toContain('delivery:t:t1')
+      expect(heldKeys(repo)).toContain('delivery:t:t3')
+    })
+  })
+
+  describe('the number of tenants it holds', () => {
+    it('drops the tenant written least recently when one more arrives', async () => {
+      const repo = make({ maxTenants: 2 })
+      await repo.create(entry({ tenantId: 'a' }))
+      await repo.create(entry({ tenantId: 'b' }))
+      await repo.create(entry({ tenantId: 'c' }))
+
+      expect((await repo.query(window('a'))).items).toEqual([])
+      expect((await repo.query(window('b'))).items).toHaveLength(1)
+      expect((await repo.query(window('c'))).items).toHaveLength(1)
+    })
+
+    it('counts a write as recent, so the tenant that wrote again stays', async () => {
+      const repo = make({ maxTenants: 2 })
+      await repo.create(entry({ tenantId: 'a' }))
+      await repo.create(entry({ tenantId: 'b' }))
+      await repo.create(entry({ tenantId: 'a' }))
+      await repo.create(entry({ tenantId: 'c' }))
+
+      expect((await repo.query(window('a'))).items).toHaveLength(2)
+      expect((await repo.query(window('b'))).items).toEqual([])
+    })
+
+    it('drops both lists of the tenant and leaves the platform lists alone', async () => {
+      const repo = make({ maxTenants: 1 })
+      await repo.create(entry({ tenantId: 'a' }))
+      await repo.create(entry({ tenantId: 'a', channel: 'in_app', verb: 'sent' }))
+      await repo.create(entry({ tenantId: 'b' }))
+
+      expect(heldKeys(repo).sort()).toEqual(['activity:*', 'delivery:*', 'delivery:t:b'])
+      expect((await repo.query(window(null))).items).toHaveLength(2)
+    })
+
+    it('holds 1,000 tenants by default and drops the first of 1,001', async () => {
+      const repo = make()
+      for (let i = 0; i <= 1000; i += 1) {
+        await repo.create(entry({ tenantId: `t${i}` }))
+      }
+
+      expect(heldKeys(repo).filter((key) => key.includes(':t:'))).toHaveLength(1000)
+      expect((await repo.query(window('t0'))).items).toEqual([])
+      expect((await repo.query(window('t1'))).items).toHaveLength(1)
+    })
   })
 
   it('refuses a cursor that is not a sequence number it issued', async () => {

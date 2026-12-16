@@ -81,12 +81,36 @@ function query(scope: Scope, change: Partial<NotificationLogQuery> = {}): Notifi
   }
 }
 
-async function refused(read: () => Promise<unknown>, code: string): Promise<boolean> {
+/** A value no refusal may carry: it is planted in the query and must never come back. */
+const PLANTED = 'planted-by-the-contract-7f3a'
+
+/**
+ * Whether the read is refused with `code`, names one of `fields`, and carries nothing of `planted`.
+ */
+async function refused(
+  read: () => Promise<unknown>,
+  code: string,
+  fields: readonly string[]
+): Promise<boolean> {
   try {
     await read()
     return false
   } catch (error) {
-    return (error as { code?: unknown }).code === code
+    const {
+      code: got,
+      message,
+      getResponse
+    } = error as {
+      code?: unknown
+      message?: unknown
+      getResponse?: () => { error?: { details?: Record<string, unknown> | null } }
+    }
+    const details = getResponse?.call(error)?.error?.details
+    const named = details?.field
+    const carried = [message, ...Object.values(details ?? {})].some((part) =>
+      String(part).includes(PLANTED)
+    )
+    return got === code && typeof named === 'string' && fields.includes(named) && !carried
   }
 }
 
@@ -215,22 +239,34 @@ const CASES: readonly Case[] = [
   [
     'refuses a malformed query by naming the field, never by echoing it',
     async ({ reader }, scope): Promise<void> => {
-      const bad = async (change: Partial<NotificationLogQuery>, code: string): Promise<boolean> =>
-        refused(() => reader.query(query(scope, change)), code)
-      check(await bad({ limit: 0 }, 'notification.invalid_query'), 'a limit of 0')
+      const bad = async (
+        change: Partial<NotificationLogQuery>,
+        code: string,
+        ...fields: string[]
+      ): Promise<boolean> =>
+        refused(() => reader.query(query(scope, { purpose: PLANTED, ...change })), code, fields)
+      check(await bad({ limit: 0 }, 'notification.invalid_query', 'limit'), 'a limit of 0')
       check(
-        await bad({ limit: 1_000_000 }, 'notification.limit_exceeded'),
+        await bad({ limit: 1_000_000 }, 'notification.limit_exceeded', 'limit'),
         'a limit above the bound'
       )
       check(
-        await bad({ from: scope.now + 5, to: scope.now }, 'notification.invalid_query'),
+        await bad(
+          { from: scope.now + 5, to: scope.now },
+          'notification.invalid_query',
+          'from',
+          'to'
+        ),
         'from after to'
       )
       check(
-        await bad({ cursor: 'not-a-cursor' }, 'notification.invalid_query'),
+        await bad({ cursor: PLANTED }, 'notification.invalid_query', 'cursor'),
         'a cursor not issued'
       )
-      check(await bad({ channels: [] }, 'notification.invalid_query'), 'an empty channel list')
+      check(
+        await bad({ channels: [] }, 'notification.invalid_query', 'channels'),
+        'an empty channel list'
+      )
     }
   ]
 ]

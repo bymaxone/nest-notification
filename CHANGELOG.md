@@ -77,8 +77,8 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 - **Audit log reader.** `INotificationLogReader.query()` pages the log newest written first, by tenant or
   across the platform, in two lists: `delivery` and `activity` (`NOTIFICATION_LOG_VERB_CLASS`,
   `classOfEntry`; an `in_app` entry is always activity). `InMemoryNotificationLogRepository`
-  writes and reads it with bounds per tenant and for the platform and a retention, and keeps no
-  `metadata`. New types `NotificationLogQuery`, `NotificationLogPage`
+  writes and reads it with bounds per tenant and for the platform, a retention and a `maxTenants`
+  (the tenant written least recently is dropped), and keeps no `metadata`. New types `NotificationLogQuery`, `NotificationLogPage`
   and `NotificationLogClass`, and `notificationLogReaderContract` in `./testing`.
 - `NotificationLogEntry` gains `durationMs` and `errorCode`. `EmailService` and `PushService` fill
   `durationMs` (whole milliseconds the provider call took) on a send that reached the provider, and
