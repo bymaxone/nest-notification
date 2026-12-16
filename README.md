@@ -884,7 +884,7 @@ export class NotificationAdminController {
 
 `listDeliveriesPlatform` reads every tenant. Guard it with a check of its own, as above; a guard on the tenant routes does not make it safe.
 
-The types the entry exports, for a host that types its own controllers: `NotificationAdminOptions` and `NotificationAdminAsyncOptions` (module options), `AdminListDeliveriesInput`, `AdminDeliveryFilters`, `AdminDeliveryChannel` and `AdminOtpPurpose` (inputs), `AdminDeliveryResult` and `DeliveryRecord` (a page of deliveries and its entries), `AdminTemplate`, `AdminTemplateList` and `AdminPreviewInput` (templates and preview), and `AdminCredentialState` (the push credential state in `describeConfig`).
+The types the entry exports, for a host that types its own controllers: `NotificationAdminOptions` and `NotificationAdminAsyncOptions` (module options), `AdminListDeliveriesInput`, `AdminDeliveryFilters`, `AdminDeliveryChannel` and `AdminOtpPurpose` (inputs), `AdminDeliveryResult` (the `'sent' | 'failed'` outcome of one delivery) and `DeliveryRecord` (one entry of a page), `AdminTemplate`, `AdminTemplateList` and `AdminPreviewInput` (templates and preview), and `AdminCredentialState` (the push credential state in `describeConfig`).
 
 ---
 
