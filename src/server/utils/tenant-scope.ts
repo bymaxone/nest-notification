@@ -102,9 +102,7 @@ export function assertIdentifies(owner: string, label: string, value: string): v
         : 'contains a character the audit log rewrites'
     )
   }
-  if (!isWellFormed(value)) {
-    throw refuse(owner, label, 'is not well-formed UTF-16')
-  }
+  assertWellFormedId(owner, label, value)
 }
 
 /**
