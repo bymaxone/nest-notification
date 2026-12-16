@@ -7,7 +7,7 @@
 
 import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import type { INotificationLogRepository } from '../interfaces/notification-log-repository.interface'
-import type { IPushProvider, PushSendOptions } from '../interfaces/push-provider.interface'
+import type { IPushProvider } from '../interfaces/push-provider.interface'
 
 import { PushService } from './push.service'
 
@@ -26,15 +26,15 @@ const audit: INotificationLogRepository = {
   create: async (): Promise<void> => undefined
 }
 
-type Reply = (send: PushSendOptions) => Promise<{ results: object[] }>
+type Reply = IPushProvider['send']
 
 const serviceWith = (reply: Reply): PushService => {
-  const provider = {
+  const provider: IPushProvider = {
     name: 'expo',
     isConfigured: () => true,
     send: reply,
     fetchReceipts: async () => []
-  } as unknown as IPushProvider
+  }
   return new PushService(options, provider, audit)
 }
 
@@ -47,7 +47,7 @@ const refuse: Reply = async (send) => ({
   results: [send.tokens].flat().map((token) => ({ token, reason: 'credentials', retryable: false }))
 })
 const mixed: Reply = async (send) => {
-  const [first, second] = [send.tokens].flat()
+  const [first = '', second = ''] = [send.tokens].flat()
   return {
     results: [
       { token: first, messageId: 'ticket' },
