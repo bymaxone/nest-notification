@@ -56,12 +56,41 @@ interface Kept {
   entry: NotificationLogEntry
 }
 
-/** Asserts that every given bound is a positive safe integer. */
-function assertBounds(options: Record<string, unknown>): void {
-  for (const [name, value] of Object.entries(options)) {
-    if (typeof value === 'number' && !(Number.isSafeInteger(value) && value > 0)) {
-      throw new NotificationException('INVALID_QUERY', { field: name })
-    }
+/** One bound: the default when it is `undefined`, else a positive safe integer or a refusal. */
+function bound(name: string, value: unknown, fallback: number): number {
+  if (value === undefined) return fallback
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    throw new NotificationException('INVALID_QUERY', { field: name })
+  }
+  return value
+}
+
+/** The bounds with the defaults filled in; a bound that is not a positive integer is refused. */
+function resolveBounds(
+  options: Omit<InMemoryNotificationLogOptions, 'now'>
+): Required<Omit<InMemoryNotificationLogOptions, 'now'>> {
+  return {
+    maxEntriesPerTenant: bound(
+      'maxEntriesPerTenant',
+      options.maxEntriesPerTenant,
+      DEFAULTS.maxEntriesPerTenant
+    ),
+    maxActivityPerTenant: bound(
+      'maxActivityPerTenant',
+      options.maxActivityPerTenant,
+      DEFAULTS.maxActivityPerTenant
+    ),
+    maxEntriesPlatform: bound(
+      'maxEntriesPlatform',
+      options.maxEntriesPlatform,
+      DEFAULTS.maxEntriesPlatform
+    ),
+    maxActivityPlatform: bound(
+      'maxActivityPlatform',
+      options.maxActivityPlatform,
+      DEFAULTS.maxActivityPlatform
+    ),
+    retentionSeconds: bound('retentionSeconds', options.retentionSeconds, DEFAULTS.retentionSeconds)
   }
 }
 
@@ -83,8 +112,7 @@ export class InMemoryNotificationLogRepository
    */
   constructor(options: InMemoryNotificationLogOptions = {}) {
     const { now, ...bounds } = options
-    assertBounds(bounds)
-    this.bounds = { ...DEFAULTS, ...bounds }
+    this.bounds = resolveBounds(bounds)
     this.now = now ?? Date.now
   }
 
@@ -94,7 +122,8 @@ export class InMemoryNotificationLogRepository
    * @param entry - The entry to record.
    */
   async create(entry: NotificationLogEntry): Promise<void> {
-    const { metadata: _metadata, ...kept } = structuredClone(entry)
+    const { metadata: _metadata, ...rest } = entry
+    const kept = structuredClone(rest)
     const entryClass = classOfEntry(entry)
     this.append(this.listKey(entryClass, entry.tenantId), kept, this.tenantCap(entryClass))
     this.append(this.listKey(entryClass, null), kept, this.platformCap(entryClass))

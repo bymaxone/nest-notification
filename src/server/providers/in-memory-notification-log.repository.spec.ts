@@ -18,6 +18,15 @@ function make(
 }
 
 /** What a refusal names, from the catalog body. */
+/** The repository as a caller without the types builds it: any options, no compile-time check. */
+function untyped(options: Record<string, unknown>): InMemoryNotificationLogRepository {
+  const made: unknown = Reflect.construct(InMemoryNotificationLogRepository, [
+    { now: () => NOW, ...options }
+  ])
+  if (!(made instanceof InMemoryNotificationLogRepository)) throw new Error('not constructed')
+  return made
+}
+
 function detailsOf(error: unknown): unknown {
   return (error as { getResponse: () => { error: { details: unknown } } }).getResponse().error
     .details
@@ -152,6 +161,50 @@ describe('InMemoryNotificationLogRepository', () => {
       expect(caught).toMatchObject({ code: 'notification.invalid_query' })
       expect(detailsOf(caught)).toEqual({ field })
     }
+  })
+
+  it.each([
+    'maxEntriesPerTenant',
+    'maxActivityPerTenant',
+    'maxEntriesPlatform',
+    'maxActivityPlatform',
+    'retentionSeconds'
+  ] as const)('refuses %s when it is not a number at all, by name', (field) => {
+    for (const bad of ['5', null, {}, true]) {
+      let caught: unknown
+      try {
+        untyped({ [field]: bad })
+      } catch (error) {
+        caught = error
+      }
+      expect(caught).toMatchObject({ code: 'notification.invalid_query' })
+      expect(detailsOf(caught)).toEqual({ field })
+    }
+  })
+
+  it('takes the default for a bound given as undefined', async () => {
+    const repo = untyped({ maxEntriesPerTenant: undefined, retentionSeconds: undefined })
+    for (let i = 0; i < 1001; i += 1) {
+      await repo.create(entry({ recipient: `r${i}` }))
+    }
+    const page = await repo.query({ ...window('t1'), limit: 100 })
+    expect(page.items).toHaveLength(100)
+    expect(page.items[0]?.recipient).toBe('r1000')
+    let kept = 0
+    for (let cursor: string | null | undefined = undefined; cursor !== null;) {
+      const next = await repo.query({ ...window('t1'), ...(cursor ? { cursor } : {}) })
+      kept += next.items.length
+      cursor = next.nextCursor
+    }
+    expect(kept).toBe(1000)
+  })
+
+  it('keeps an entry whose metadata cannot be cloned, without the metadata', async () => {
+    const repo = make()
+    await repo.create(entry({ metadata: { callback: () => undefined } }))
+    const page = await repo.query(window('t1'))
+    expect(page.items).toHaveLength(1)
+    expect(page.items[0]).not.toHaveProperty('metadata')
   })
 
   it('refuses a cursor that is not a sequence number it issued', async () => {
