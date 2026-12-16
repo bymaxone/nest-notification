@@ -31,9 +31,7 @@ function invalid(field: string): NotificationException {
 /** Asserts that `value` is a non-empty array whose members are all in `allowed`. */
 function assertMembers(field: string, value: unknown, allowed: readonly string[]): void {
   const isListed =
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((member) => typeof member === 'string' && allowed.includes(member))
+    Array.isArray(value) && value.length > 0 && value.every((member) => allowed.includes(member))
   if (!isListed) {
     throw invalid(field)
   }

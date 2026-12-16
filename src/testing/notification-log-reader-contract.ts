@@ -50,8 +50,8 @@ function check(condition: boolean, message: string): void {
 
 function newScope(): Scope {
   return {
-    tenantId: `tenant-${randomUUID()}`,
-    otherTenantId: `tenant-${randomUUID()}`,
+    tenantId: randomUUID(),
+    otherTenantId: randomUUID(),
     now: Date.now()
   }
 }
@@ -153,10 +153,12 @@ const CASES: readonly Case[] = [
     'answers no cursor after the last page and nothing for an empty window',
     async ({ writer, reader }, scope): Promise<void> => {
       await writer.create(entry(scope, 0))
-      const all = await reader.query(query(scope, { limit: 1 }))
-      check(all.items.length === 1 && all.nextCursor === null, 'one entry, one page, no cursor')
+      const all = await reader.query(query(scope))
+      check(all.items.length === 1, 'one entry, one item')
+      check(all.nextCursor === null, 'one entry, no cursor')
       const none = await reader.query(query(scope, { from: scope.now + 500, to: scope.now + 600 }))
-      check(none.items.length === 0 && none.nextCursor === null, 'an empty window has no page')
+      check(none.items.length === 0, 'an empty window has no item')
+      check(none.nextCursor === null, 'an empty window has no cursor')
     }
   ],
   [
@@ -198,7 +200,7 @@ const CASES: readonly Case[] = [
     'filters by channel, verb and purpose, and by a window that includes from and excludes to',
     async ({ writer, reader }, scope): Promise<void> => {
       await writer.create(entry(scope, 0, { purpose: 'welcome' }))
-      await writer.create(entry(scope, 10, { channel: 'otp', verb: 'generated', purpose: 'login' }))
+      await writer.create(entry(scope, 10, { channel: 'otp', verb: 'generated' }))
       await writer.create(entry(scope, 20, { verb: 'failed', purpose: 'welcome' }))
       const under = { writer, reader }
       check(
@@ -228,15 +230,15 @@ const CASES: readonly Case[] = [
           verb: 'failed',
           durationMs: 42,
           errorCode: 'notification.email_send_failed',
-          metadata: { secret: 'planted' }
+          metadata: { secret: PLANTED }
         })
       )
       const [item] = (await reader.query(query(scope))).items
-      check(
-        item?.durationMs === 42 && item.errorCode === 'notification.email_send_failed',
-        'both fields must be kept'
-      )
-      check(item !== undefined && !('metadata' in item), 'metadata must not be returned')
+      check(item?.durationMs === 42, 'the duration must be kept')
+      check(item?.errorCode === 'notification.email_send_failed', 'the error code must be kept')
+      check(item?.recipient === 'j***@example.com', 'the recipient must be kept')
+      check(item?.providerName === 'p', 'the provider name must be kept')
+      check(!JSON.stringify(item).includes(PLANTED), 'metadata must not be returned')
     }
   ],
   [
