@@ -190,6 +190,19 @@ const answeringStranger: Answer = async (inner, query) => {
     : page
 }
 
+/** A reader that answers a first page of ten with its first entry under the tenant of a stranger. */
+const mixingStranger: Answer = async (inner, query) => {
+  const page = await inner.query(query)
+  return query.cursor === undefined && query.limit === 10
+    ? {
+        ...page,
+        items: page.items.map((item, index) =>
+          index === 0 ? { ...item, tenantId: 'a-stranger' } : item
+        )
+      }
+    : page
+}
+
 /** `levels` objects, one inside the next, the innermost holding a string. */
 const nest = (levels: number): Record<string, unknown> => {
   let value: Record<string, unknown> = { inner: 'leaf' }
@@ -569,6 +582,12 @@ const BROKEN: Array<[string, Answer, string, string]> = [
   [
     'answers the entries of another tenant',
     answeringStranger,
+    MOVES,
+    'a read of a tenant must answer the two entries it holds'
+  ],
+  [
+    'answers one entry of another tenant among its own',
+    mixingStranger,
     MOVES,
     'a read of a tenant must answer the two entries it holds'
   ],
