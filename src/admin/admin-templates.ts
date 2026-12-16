@@ -120,25 +120,14 @@ export async function previewTemplate(
   const descriptor = await descriptorOf(renderer, key)
   deadline.assertOpen()
   const declared = descriptor?.variables ?? null
-  if (
-    declared !== null &&
-    [...variables.keys()].some((name) => !declared.some((v) => v.name === name))
-  ) {
-    throw invalidField('variables')
-  }
+  assertDeclared(declared, variables)
   const shown = await localeOf(renderer, key, locale, defaultLocale)
   deadline.assertOpen()
   if (!(await renderer.hasTemplate(key, shown))) {
     throw new NotificationException('TEMPLATE_NOT_FOUND', { field: 'key' })
   }
+  const used = variablesShown(declared, variables)
   const data = nullProto<Record<string, unknown>>({})
-  const used = new Map<string, string>()
-  for (const { name, sample } of declared ?? []) {
-    used.set(name, variables.get(name) ?? sample)
-  }
-  for (const [name, value] of variables) {
-    used.set(name, value)
-  }
   for (const [name, value] of used) {
     setVariable(data, name, value)
   }
@@ -160,6 +149,34 @@ export async function previewTemplate(
     contentSecurityPolicy: PREVIEW_CONTENT_SECURITY_POLICY,
     requiredSandbox: ''
   }
+}
+
+/** Refuses a caller's variable the template does not declare; a template that declares none is not checked. */
+function assertDeclared(
+  declared: readonly { readonly name: string }[] | null,
+  variables: ReadonlyMap<string, string>
+): void {
+  if (
+    declared !== null &&
+    [...variables.keys()].some((name) => !declared.some((v) => v.name === name))
+  ) {
+    throw invalidField('variables')
+  }
+}
+
+/** The variables a preview renders with: each declared one (the caller's value, else its sample), then the caller's own. */
+function variablesShown(
+  declared: readonly { readonly name: string; readonly sample: string }[] | null,
+  variables: ReadonlyMap<string, string>
+): Map<string, string> {
+  const used = new Map<string, string>()
+  for (const { name, sample } of declared ?? []) {
+    used.set(name, variables.get(name) ?? sample)
+  }
+  for (const [name, value] of variables) {
+    used.set(name, value)
+  }
+  return used
 }
 
 /** One render; a renderer that throws is answered without its message, which may quote a variable. */
