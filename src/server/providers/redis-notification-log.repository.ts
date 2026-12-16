@@ -29,6 +29,7 @@ import { sha256Hex } from '../utils/captured-crypto'
 import { maskLogRecipient } from '../utils/mask-log-recipient'
 import { classOfEntry } from '../utils/notification-log-class'
 import { assertLogQuery } from '../utils/notification-log-query'
+import { assertWellFormedId } from '../utils/tenant-scope'
 import { bound, LOG_DEFAULTS } from './in-memory-notification-log.repository'
 
 // Read from the global once, when the module loads: this serialises and parses; it decides nothing.
@@ -36,6 +37,9 @@ const stringify = JSON.stringify
 const parse = JSON.parse
 
 const MS_PER_SECOND = 1000
+
+/** The boundary a refused write names. */
+const WRITER = 'NotificationLogWriter'
 
 /**
  * KEYS[1] sequence, KEYS[2] tenant list, KEYS[3] platform list.
@@ -152,8 +156,11 @@ export class RedisNotificationLogRepository
 
   /**
    * @param entry - The audit entry. Its recipient is masked and its `metadata` dropped before it is stored.
+   * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` for a tenant id that is not well-formed
+   *   UTF-16; nothing is written.
    */
   async create(entry: NotificationLogEntry): Promise<void> {
+    assertWellFormedId(WRITER, 'tenantId', entry.tenantId)
     const { metadata: _metadata, ...rest } = entry
     const entryClass = classOfEntry(entry)
     const delivery = entryClass === 'delivery'
@@ -182,12 +189,10 @@ export class RedisNotificationLogRepository
       params.tenantId === null
         ? `p:${params.entryClass}`
         : tenantList(params.tenantId, params.entryClass)
-    const answer = (await this.#redis.eval(
-      READ_LUA,
-      2,
-      this.#key(list),
-      this.#key('seq')
-    )) as string[]
+    const answer: unknown = await this.#redis.eval(READ_LUA, 2, this.#key(list), this.#key('seq'))
+    if (!Array.isArray(answer)) {
+      throw new NotificationException('AUDIT_LOG_FAILED')
+    }
     const [issued, ...elements] = answer as [string, ...string[]]
     const before = params.cursor === undefined ? Infinity : this.#parseCursor(params.cursor, issued)
     const oldest = this.#now() - this.#retentionSeconds * MS_PER_SECOND
@@ -233,8 +238,9 @@ export class RedisNotificationLogRepository
 
 /**
  * The key of a tenant's list. The tenant id is hashed alone, to a fixed length, before the class is
- * joined to it, so no tenant id can reach another tenant's key; a write never refuses an id (the
- * audit interceptor records `''` when no resolver answered).
+ * joined to it, so no tenant id can reach another tenant's key. A write refuses an id that is not
+ * well-formed UTF-16 and accepts every other, `''` included (the audit interceptor records `''` when
+ * no resolver answered).
  */
 function tenantList(tenantId: string, entryClass: NotificationLogClass): string {
   return `t:${sha256Hex(`${sha256Hex(tenantId)}:${entryClass}`)}`
