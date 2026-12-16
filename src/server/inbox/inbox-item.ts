@@ -22,8 +22,7 @@ const TIME_LENGTH = 12
 /** Hex characters drawn at random: 80 bits. */
 const RANDOM_LENGTH = 20
 
-/** What an item type looks like: it is recorded as the `purpose` of the audit entry. */
-export const INBOX_ITEM_TYPE = /^[a-z0-9_.-]{1,64}$/
+const TYPE = /^[a-z0-9_.-]{1,64}$/
 
 /** The most characters of a title. */
 export const MAX_TITLE_LENGTH = 200
@@ -95,7 +94,7 @@ export function contentOf(input: object): InboxContent {
   const title = readName(input, 'title')
   const body = readName(input, 'body')
   const target = readName(input, 'target')
-  if (typeof type !== 'string' || !INBOX_ITEM_TYPE.test(type)) {
+  if (typeof type !== 'string' || !TYPE.test(type)) {
     return refuse('type')
   }
   if (!isText(title, MAX_TITLE_LENGTH) || title === '') {

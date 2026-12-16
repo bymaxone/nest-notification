@@ -100,6 +100,10 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   before. The module escapes every audit entry, so such an id reached the trail as another text,
   and the id `A\u2028` (written out) and the id `A` followed by the separator were one text there. Control characters were refused already. Rename an id of
   yours that holds one of these characters before you upgrade.
+- **Behavior change:** the audit interceptor no longer records a template name as the `purpose` of
+  an entry when the name is longer than 64 characters or holds a character the audit log rewrites.
+  The entry is written without a `purpose`; the send is not refused. Every entry now keeps a
+  `purpose` that the reader's `purpose` filter can name exactly.
 
 #### Apply to a derived backend
 

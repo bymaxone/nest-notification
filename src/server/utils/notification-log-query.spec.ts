@@ -51,7 +51,8 @@ describe('assertLogQuery', () => {
     ['a push category as the purpose', bad({ purpose: 'order.shipped' })],
     ['an inbox item type as the purpose', bad({ purpose: 'billing_due-2.x' })],
     ['an OTP purpose as the purpose', bad({ purpose: 'Login:Step_2' })],
-    ['a purpose of the longest length', bad({ purpose: 'a'.repeat(64) })],
+    ['a template name with a slash as the purpose', bad({ purpose: 'welcome/v2' })],
+    ['a purpose with a space', bad({ purpose: 'order shipped' })],
     ['a cursor', bad({ cursor: '12' })],
     ['the largest page', bad({ limit: MAX_LOG_PAGE_SIZE })]
   ])('should accept %s', (_name, query) => {
@@ -72,9 +73,8 @@ describe('assertLogQuery', () => {
     ['verbs', bad({ verbs: ['sent', 'hacked'] })],
     ['purpose', bad({ purpose: '' })],
     ['purpose', bad({ purpose: 'a'.repeat(65) })],
-    ['purpose', bad({ purpose: 'order shipped' })],
     ['purpose', bad({ purpose: 'order\nshipped' })],
-    ['purpose', bad({ purpose: 'order*' })],
+    ['purpose', bad({ purpose: 'order\u2028shipped' })],
     ['purpose', bad({ purpose: 5 })],
     ['from', bad({ from: 1.5 })],
     ['from', bad({ from: '0' })],

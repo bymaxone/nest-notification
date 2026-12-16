@@ -141,6 +141,25 @@ export function purposeProblem(value: unknown): string | undefined {
 }
 
 /**
+ * Whether a value can be the `purpose` of an audit entry: a string of 1 to {@link MAX_PURPOSE_LENGTH}
+ * characters that the audit log would not rewrite. The OTP purpose, the push category and the inbox
+ * item type each declare that bound (64); an e-mail template name declares none, so this is the
+ * rule that bounds it. The recording boundary and the reader's `purpose` filter both use it, so an
+ * entry's purpose is either absent or findable by that exact text.
+ *
+ * @param value - The candidate purpose.
+ * @returns `true` when an entry may hold it and a filter may name it.
+ */
+export function isRecordablePurpose(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value !== '' &&
+    value.length <= MAX_PURPOSE_LENGTH &&
+    !hasEscapedCharacter(value)
+  )
+}
+
+/**
  * Asserts that a purpose is registered: one of the canonical purposes or a key of `perPurpose`. The
  * refusal names the boundary and the parameter, never the value.
  *

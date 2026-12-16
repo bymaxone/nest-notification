@@ -7,15 +7,13 @@
  */
 
 import { NotificationException } from '../errors'
-import { INBOX_ITEM_TYPE } from '../inbox/inbox-item'
 import type {
   NotificationLogChannel,
   NotificationLogClass,
   NotificationLogQuery
 } from '../interfaces/notification-log-repository.interface'
-import { PUSH_CATEGORY } from '../push/push-user-input'
 import { NOTIFICATION_LOG_VERB_CLASS } from './notification-log-class'
-import { assertIdentifies, purposeProblem } from './tenant-scope'
+import { assertIdentifies, isRecordablePurpose } from './tenant-scope'
 
 /** The most entries one page holds. */
 export const MAX_LOG_PAGE_SIZE = 100
@@ -28,18 +26,6 @@ const VERBS: readonly string[] = Object.keys(NOTIFICATION_LOG_VERB_CLASS)
 /** The refusal of a field. */
 function invalid(field: string): NotificationException {
   return new NotificationException('INVALID_QUERY', { field })
-}
-
-/**
- * Whether a writer can record `value` as the `purpose` of an entry: an OTP purpose, a push category
- * or an inbox item type. The filter is built from the writers' own rules, so it refuses a value no
- * entry can hold and never one an entry does.
- */
-function isRecordablePurpose(value: unknown): boolean {
-  return (
-    purposeProblem(value) === undefined ||
-    (typeof value === 'string' && (PUSH_CATEGORY.test(value) || INBOX_ITEM_TYPE.test(value)))
-  )
 }
 
 /** Asserts that `value` is a non-empty array whose members are all in `allowed`. */

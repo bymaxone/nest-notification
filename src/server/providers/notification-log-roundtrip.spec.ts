@@ -10,21 +10,14 @@ import type {
   NotificationLogQuery,
   NotificationLogVerb
 } from '../interfaces/notification-log-repository.interface'
-import { INBOX_ITEM_TYPE } from '../inbox/inbox-item'
-import { PUSH_CATEGORY } from '../push/push-user-input'
 import { classOfEntry, NOTIFICATION_LOG_VERB_CLASS } from '../utils/notification-log-class'
-import { purposeProblem } from '../utils/tenant-scope'
 
+import { isRecordablePurpose } from '../utils/tenant-scope'
+
+import { EscapingLogRepository } from './escaping-log-repository'
 import { InMemoryNotificationLogRepository } from './in-memory-notification-log.repository'
 
 const NOW = 1_700_000_000_000
-
-/** What each writer of a `purpose` accepts: the OTP purpose, the push category, the inbox type. */
-const WRITERS: ReadonlyArray<readonly [string, (value: string) => boolean]> = [
-  ['an OTP purpose', (value) => purposeProblem(value) === undefined],
-  ['a push category', (value) => PUSH_CATEGORY.test(value)],
-  ['an inbox item type', (value) => INBOX_ITEM_TYPE.test(value)]
-]
 
 /** Every printable ASCII character and a few others, so each writer's alphabet is covered. */
 const ALPHABET = [
@@ -39,7 +32,10 @@ const CANDIDATES = [
   ...ALPHABET.map((character) => `a${character}b`),
   'a'.repeat(1),
   'a'.repeat(64),
-  'a'.repeat(65)
+  'a'.repeat(65),
+  'welcome/v2',
+  'Order.Receipt',
+  ''
 ]
 
 function entry(change: Partial<NotificationLogEntry>): NotificationLogEntry {
@@ -70,34 +66,44 @@ function make(): InMemoryNotificationLogRepository {
 }
 
 describe('what the reader filters on is what the writers record', () => {
-  describe.each(WRITERS)('purpose written as %s', (_name, accepts) => {
-    it('should find the entry by the exact purpose, for every value the writer accepts', async () => {
-      const notFound: string[] = []
-      for (const purpose of CANDIDATES.filter(accepts)) {
-        const repo = make()
-        await repo.create(entry({ purpose }))
-        const page = await repo.query(ask({ purpose }))
-        if (page.items.length !== 1) notFound.push(JSON.stringify(purpose))
-      }
-
-      expect(notFound).toEqual([])
-    })
-  })
-
-  it('should refuse a purpose that no writer accepts, and accept every one a writer does', async () => {
-    const wrong: string[] = []
+  it('should leave a purpose out or keep it findable by that exact text, for any text a writer gives', async () => {
+    const lost: string[] = []
     for (const purpose of CANDIDATES) {
-      const written = WRITERS.some(([, accepts]) => accepts(purpose))
-      const answered = await make()
-        .query(ask({ purpose }))
-        .then(
-          () => true,
-          () => false
-        )
-      if (written !== answered) wrong.push(JSON.stringify(purpose))
+      const repo = make()
+      await new EscapingLogRepository(repo).create(entry({ purpose }))
+      const [held] = (await repo.query(ask())).items
+      const found = (await repo.query(ask({ purpose: held?.purpose ?? purpose })).catch(() => null))
+        ?.items.length
+      const keptWhole = held?.purpose === purpose && found === 1
+      const left = held !== undefined && held.purpose === undefined && !isRecordablePurpose(purpose)
+      if (!keptWhole && !left) lost.push(JSON.stringify(purpose))
     }
 
-    expect(wrong).toEqual([])
+    expect(lost).toEqual([])
+  })
+
+  it.each([
+    ['welcome/v2', 'welcome/v2'],
+    ['Order.Receipt', 'Order.Receipt'],
+    ['a'.repeat(64), 'a'.repeat(64)],
+    ['a\u2028b', undefined],
+    ['a\nb', undefined],
+    ['a'.repeat(65), undefined],
+    ['', undefined]
+  ])('should record the purpose %j as %j', async (purpose, recorded) => {
+    const repo = make()
+    await new EscapingLogRepository(repo).create(entry({ purpose }))
+
+    const [held] = (await repo.query(ask())).items
+
+    expect(held?.purpose).toBe(recorded)
+  })
+
+  it('should not find an entry by a purpose it does not hold', async () => {
+    const repo = make()
+    await repo.create(entry({ purpose: 'welcome/v2' }))
+
+    expect((await repo.query(ask({ purpose: 'welcome/v' }))).items).toHaveLength(0)
   })
 
   it.each(Object.keys(NOTIFICATION_LOG_VERB_CLASS))(
