@@ -217,6 +217,12 @@ const BROKEN: Array<[string, Answer, string, string]> = [
     'from is included and to is excluded'
   ],
   [
+    'answers no entry for a written one',
+    async (inner, query) => ({ ...(await inner.query(query)), items: [] }),
+    FIELDS,
+    'the entry must be returned'
+  ],
+  [
     'drops the duration',
     mapItems((item) => omit(item, 'durationMs')),
     FIELDS,
@@ -252,6 +258,19 @@ const BROKEN: Array<[string, Answer, string, string]> = [
     },
     FIELDS,
     'metadata must not be returned'
+  ],
+  [
+    'returns the metadata under another name',
+    async (inner, query, written) => {
+      const page = await inner.query(query)
+      const items = page.items.map((item) => {
+        const metadata = written.find((one) => one.timestamp === item.timestamp)?.metadata
+        return metadata === undefined ? item : { ...item, details: metadata }
+      })
+      return { ...page, items }
+    },
+    FIELDS,
+    'no field may carry the metadata'
   ],
   [
     'refuses with the right code but never names the field',

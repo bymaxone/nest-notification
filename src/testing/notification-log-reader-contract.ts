@@ -234,11 +234,19 @@ const CASES: readonly Case[] = [
         })
       )
       const [item] = (await reader.query(query(scope))).items
-      check(item?.durationMs === 42, 'the duration must be kept')
-      check(item?.errorCode === 'notification.email_send_failed', 'the error code must be kept')
-      check(item?.recipient === 'j***@example.com', 'the recipient must be kept')
-      check(item?.providerName === 'p', 'the provider name must be kept')
-      check(!JSON.stringify(item).includes(PLANTED), 'metadata must not be returned')
+      check(item !== undefined, 'the entry must be returned')
+      if (item === undefined) {
+        return
+      }
+      check(item.durationMs === 42, 'the duration must be kept')
+      check(item.errorCode === 'notification.email_send_failed', 'the error code must be kept')
+      check(item.recipient === 'j***@example.com', 'the recipient must be kept')
+      check(item.providerName === 'p', 'the provider name must be kept')
+      check(!('metadata' in item), 'metadata must not be returned')
+      check(
+        !Object.values(item).some((value) => Object.values(Object(value)).includes(PLANTED)),
+        'no field may carry the metadata'
+      )
     }
   ],
   [
