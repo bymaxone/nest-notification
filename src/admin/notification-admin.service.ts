@@ -101,7 +101,7 @@ export class NotificationAdminService {
    * @throws NotificationException `INVALID_QUERY`, `LIMIT_EXCEEDED`,
    *   `DELIVERY_LOG_NOT_CONFIGURED`, `STORE_UNAVAILABLE`.
    */
-  listDeliveries(input: AdminListDeliveriesInput): Promise<DeliveryPage> {
+  async listDeliveries(input: AdminListDeliveriesInput): Promise<DeliveryPage> {
     const tenantId = assertTenantId(Reflect.get(Object(input), 'tenantId'))
     return this.deliveries(tenantId, input)
   }

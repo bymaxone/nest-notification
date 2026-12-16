@@ -312,6 +312,21 @@ describe('NotificationAdminService', () => {
       }
     )
 
+    it('should return a rejected promise, never throw, for a tenant id it refuses', async () => {
+      const { service } = await build()
+
+      const returned = ((): Promise<unknown> | 'threw' => {
+        try {
+          return service.listDeliveries({ tenantId: '' } as never)
+        } catch {
+          return 'threw'
+        }
+      })()
+
+      expect(returned).not.toBe('threw')
+      expect(await codeOf(returned as Promise<unknown>)).toBe('notification.invalid_query')
+    })
+
     it('should answer delivery_log_not_configured without a reader and with the no-op one', async () => {
       for (const audit of [undefined, { repository: { name: 'writer', create: jest.fn() } }]) {
         const moduleRef = await Test.createTestingModule({
