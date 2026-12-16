@@ -48,6 +48,10 @@ describe('assertLogQuery', () => {
     ['a platform query', bad({ tenantId: null })],
     ['an activity query', bad({ entryClass: 'activity' })],
     ['every filter', bad({ channels: ['email', 'in_app'], verbs: ['sent'], purpose: 'welcome' })],
+    ['a push category as the purpose', bad({ purpose: 'order.shipped' })],
+    ['an inbox item type as the purpose', bad({ purpose: 'billing_due-2.x' })],
+    ['an OTP purpose as the purpose', bad({ purpose: 'Login:Step_2' })],
+    ['a purpose of the longest length', bad({ purpose: 'a'.repeat(64) })],
     ['a cursor', bad({ cursor: '12' })],
     ['the largest page', bad({ limit: MAX_LOG_PAGE_SIZE })]
   ])('should accept %s', (_name, query) => {
@@ -67,6 +71,11 @@ describe('assertLogQuery', () => {
     ['verbs', bad({ verbs: ['hacked'] })],
     ['verbs', bad({ verbs: ['sent', 'hacked'] })],
     ['purpose', bad({ purpose: '' })],
+    ['purpose', bad({ purpose: 'a'.repeat(65) })],
+    ['purpose', bad({ purpose: 'order shipped' })],
+    ['purpose', bad({ purpose: 'order\nshipped' })],
+    ['purpose', bad({ purpose: 'order*' })],
+    ['purpose', bad({ purpose: 5 })],
     ['from', bad({ from: 1.5 })],
     ['from', bad({ from: '0' })],
     ['to', bad({ to: Number.NaN })],
