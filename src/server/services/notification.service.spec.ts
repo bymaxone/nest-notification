@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins NotificationService.dispatch routing of email payloads to send or sendTemplate
+ *   and of OTP payloads to generate, verify or consume, the EMAIL_MISSING_BODY and CHANNEL_DISABLED
+ *   errors, and the channel discovery and accessor methods.
+ * @layer application
+ */
+
 import type { EmailSendInput, EmailSendTemplateInput, EmailService } from './email.service'
 import { NotificationService } from './notification.service'
 import type { OtpConsumeInput, OtpGenerateInput, OtpService, OtpVerifyInput } from './otp.service'

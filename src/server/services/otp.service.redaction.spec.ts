@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins that OtpService declares the code for redaction and withholds provider text on
+ *   email delivery, and that the code is scrubbed from delivery and storage error chains, causes
+ *   and audit entries.
+ * @layer application
+ */
+
 import type { ResolvedNotificationOptions } from '../config/resolved-options'
 import { NotificationException } from '../errors/notification-exception'
 import type {

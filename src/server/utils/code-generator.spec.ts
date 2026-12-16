@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins generateOtpCode: numeric, alpha and alphanumeric alphabets, leading zeros, a
+ *   length range of 1 to 32 with OTP_INVALID_LENGTH details outside it, and the entropy of the
+ *   output.
+ * @layer infrastructure
+ */
+
 import { NotificationException } from '../errors/notification-exception'
 
 import { generateOtpCode } from './code-generator'

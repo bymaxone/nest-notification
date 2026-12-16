@@ -1,3 +1,19 @@
+/**
+ * @fileoverview Wires `BymaxNotificationModule.forRoot` with `NoOpEmailProvider`,
+ * `DefaultTemplateRenderer` and `InMemoryOtpStorage`. Asserts that a raw email send returns a
+ * `noop-` message id and that an email OTP generates and reports its status without exposing the
+ * code.
+ * @layer integration
+ */
+
+/**
+ * @fileoverview Wires `BymaxNotificationModule.forRoot` with `NoOpEmailProvider`,
+ * `DefaultTemplateRenderer` and `InMemoryOtpStorage`. Asserts that a raw email send returns a
+ * `noop-` message id and that an email OTP generates and reports its status without exposing the
+ * code.
+ * @layer integration
+ */
+
 import { Test } from '@nestjs/testing'
 
 import { BymaxNotificationModule } from './bymax-notification.module'

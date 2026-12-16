@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins `toRetryAfterHeader` (whole seconds, ceil of fractions, clamp of negatives to
+ * "0"), `cooldownExpiresAt` (now plus remaining milliseconds, floored at now) and `formatCooldown`
+ * (`0s`, `47s`, `2m 5s`, `1h 2m 5s`). NaN and +/-Infinity read as no cooldown in all three.
+ * @layer application
+ */
+
 import { cooldownExpiresAt, formatCooldown, toRetryAfterHeader } from './cooldown-helpers'
 
 describe('cooldown helpers, the largest count that is presented', () => {

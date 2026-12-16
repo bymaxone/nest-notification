@@ -1,3 +1,7 @@
+/**
+ * @fileoverview Pins the redaction helpers: value matching, echoed excerpts, error-chain scrubbing.
+ * @layer domain
+ */
 import * as vm from 'node:vm'
 
 import { NotificationException } from '../errors/notification-exception'

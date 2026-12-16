@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins ResendEmailProvider: from-header and attachment mapping, lazy single SDK
+ *   initialization with retry after a failed load, and failure handling that scrubs echoed body
+ *   content, API key and declared values from the logged error, or withholds provider text.
+ * @layer infrastructure
+ */
+
 import { inspect } from 'node:util'
 
 import { Logger } from '@nestjs/common'

@@ -1,10 +1,9 @@
 /**
- * Pins how `package.json` declares `@types/react`: the declarations of the `./react` subpath import
+ * @fileoverview Pins how `package.json` declares `@types/react`: the declarations of the `./react` subpath import
  * from `react`, so the types are an optional peer, bounded to the same major as the `react` peer.
  * npm refuses to install the package beside an `@types/react` outside the range, including for
  * consumers who never import the subpath.
- *
- * Layer: repository tooling, tests.
+ * @layer tests
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

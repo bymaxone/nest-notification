@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Pins `BymaxNotificationModule.forRoot` and `forRootAsync`: the global DynamicModule,
+ * the token and service providers registered per configured channel, the defaults for audit and
+ * template renderer, and the errors for invalid configuration. It also covers the bootstrap log
+ * and service resolution in a Nest testing module.
+ * @layer infrastructure
+ */
+
 import { Logger, Module } from '@nestjs/common'
 import type { DynamicModule, Provider } from '@nestjs/common'
 import { Test } from '@nestjs/testing'

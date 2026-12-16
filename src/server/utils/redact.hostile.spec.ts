@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Pins `scrubValuesFromErrorChain`, `collectErrorChainText` and `attachCauseIfAbsent`
+ * against hostile input: revoked proxies, throwing or no-op accessors and setters, undeletable
+ * extras, cyclic chains and details that name one object twice. Each case asserts that the secret
+ * is redacted or the error is replaced by a copy, never that the original is exposed.
+ * @layer domain
+ */
+
 import { ServiceUnavailableException } from '@nestjs/common'
 
 import { NotificationException } from '../errors/notification-exception'

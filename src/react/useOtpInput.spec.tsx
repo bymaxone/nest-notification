@@ -1,4 +1,8 @@
 /**
+ * @fileoverview Pins `useOtpInput`: slot filling and focus movement per input mode, Backspace and
+ * arrow-key navigation, paste distribution and `onComplete` timing. It also covers `setValue`,
+ * `reset`, length changes on re-render and cancelling the native paste.
+ * @layer api
  * @jest-environment @stryker-mutator/jest-runner/jest-env/jsdom
  */
 import { act, fireEvent, render, renderHook } from '@testing-library/react'

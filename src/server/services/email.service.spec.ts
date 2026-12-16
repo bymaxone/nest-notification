@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins EmailService.send, sendTemplate and isConfigured: defaults, tags and
+ *   attachment byte budget, audit entries on success and failure, mapping of provider failures to
+ *   EMAIL_SEND_FAILED without quoted addresses, and template locale fallback and error codes.
+ * @layer application
+ */
+
 import { NotificationException } from '../errors/notification-exception'
 
 import {

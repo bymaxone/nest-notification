@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins `NOTIFICATION_ERROR_CODES` (exactly 42 unique codes, each namespaced under
+ * "notification.", including the OTP email-delivery and email-missing-body codes) and the
+ * `DEFAULT_TTLS` values (positive integer seconds, with the documented headline TTLs).
+ * @layer shared
+ */
+
 import { DEFAULT_TTLS } from './default-ttls'
 import { NOTIFICATION_ERROR_CODES } from './error-codes'
 

@@ -1,3 +1,9 @@
+/**
+ * @fileoverview Pins the injection tokens of `bymax-notification.constants`: all eight are symbols
+ * and all eight are distinct.
+ * @layer infrastructure
+ */
+
 import {
   BYMAX_NOTIFICATION_EMAIL_PROVIDER,
   BYMAX_NOTIFICATION_LOG_REPOSITORY,

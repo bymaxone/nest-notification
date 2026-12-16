@@ -1,3 +1,15 @@
+/**
+ * @fileoverview Pins `NoOpEmailProvider`: it reports name `noop`, returns a `noop-` prefixed
+ * message id, and logs only masked recipients, never the full address, subject or body.
+ * @layer infrastructure
+ */
+
+/**
+ * @fileoverview Pins `NoOpEmailProvider`: it reports name `noop`, returns a `noop-` prefixed
+ * message id, and logs only masked recipients, never the full address, subject or body.
+ * @layer infrastructure
+ */
+
 import { Logger } from '@nestjs/common'
 
 import type { EmailSendOptions } from '../interfaces/email-provider.interface'

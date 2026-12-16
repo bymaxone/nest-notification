@@ -1,3 +1,15 @@
+/**
+ * @fileoverview Pins `NOTIFICATION_PURPOSES` to the snake_case value of each canonical purpose
+ * name.
+ * @layer domain
+ */
+
+/**
+ * @fileoverview Pins `NOTIFICATION_PURPOSES` to the snake_case value of each canonical purpose
+ * name.
+ * @layer domain
+ */
+
 import { NOTIFICATION_PURPOSES } from './notification-purposes'
 
 describe('NOTIFICATION_PURPOSES', () => {

@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Pins `loadOptionalPeer`: it returns the imported module, and every import failure
+ * that is not a genuinely missing package (unsupported dynamic import, no code, unrelated or
+ * non-string code, non-Error rejection) is surfaced as itself instead of as a missing-package
+ * report.
+ * @layer infrastructure
+ */
+
 import * as vm from 'node:vm'
 
 import { loadOptionalPeer } from './load-optional-peer'

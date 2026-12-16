@@ -1,3 +1,19 @@
+/**
+ * @fileoverview Pins `NotificationAuditInterceptor`: it records sent and failed audit entries for
+ * dispatch-shaped arguments, masks recipients and error text, and never serializes the payload. It
+ * also pins the tenant resolution and refusal paths, the skipped argument shapes, and
+ * `swallowErrors` behavior.
+ * @layer infrastructure
+ */
+
+/**
+ * @fileoverview Pins `NotificationAuditInterceptor`: it records sent and failed audit entries for
+ * dispatch-shaped arguments, masks recipients and error text, and never serializes the payload. It
+ * also pins the tenant resolution and refusal paths, the skipped argument shapes, and
+ * `swallowErrors` behavior.
+ * @layer infrastructure
+ */
+
 import * as vm from 'node:vm'
 
 import type { CallHandler, ExecutionContext } from '@nestjs/common'

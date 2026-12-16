@@ -1,12 +1,13 @@
 /**
- * Pins the Stryker ignore list to the inventory exempt list: a spec the mutation run leaves out is named,
+ * @fileoverview Pins the Stryker ignore list to the inventory exempt list: a spec the mutation run leaves out is named,
  * with a reason, in `scripts/mutation-inventory.exempt.json`.
  *
- * Layer: repository, tests. The cold `Mutation (full)` run ends with an inventory step that fails when a
+ * The cold `Mutation (full)` run ends with an inventory step that fails when a
  * unit test did not run in it and its file is not exempt. A spec added to `testPathIgnorePatterns` of
  * `jest.stryker.config.ts` and not to the exempt list therefore costs a whole cold run (about 75
  * minutes) before anything says so; this spec says so in seconds. It reads the Stryker configuration and
  * the JSON, and runs no other code of the package.
+ * @layer tests
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

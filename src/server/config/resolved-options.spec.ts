@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins `resolveOptions`: global, email, push, OTP and audit defaults, preserved
+ * overrides, per-purpose OTP resolution and registered purposes. It also asserts that channel
+ * sections not configured are omitted and the result is deep-frozen.
+ * @layer application
+ */
+
 import type { IEmailProvider, INotificationLogRepository, IOtpStorage } from '../interfaces'
 
 import { resolveOptions } from './resolved-options'

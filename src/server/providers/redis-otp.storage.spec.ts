@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Pins RedisOtpStorage against a Redis double: hashed PII-free keys per tenant and
+ *   namespace, SETEX and KEEPTTL writes, atomic consumeAttempt and tryAcquireCooldown, the failure
+ *   counter, deleteIfCode under concurrent callers, and the client staying out of serialization.
+ * @layer infrastructure
+ */
+
 import { inspect } from 'node:util'
 
 import { hashTenantRecipient } from '../utils/hash'

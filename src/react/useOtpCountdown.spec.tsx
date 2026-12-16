@@ -1,4 +1,8 @@
 /**
+ * @fileoverview Pins `useOtpCountdown`: the remainder and its MM:SS or HH:MM:SS format, one tick per
+ * interval, a single `onExpired` call at zero and interval cleanup. It also covers a null,
+ * non-finite or already expired `expiresAt`.
+ * @layer api
  * @jest-environment @stryker-mutator/jest-runner/jest-env/jsdom
  */
 import { act, renderHook } from '@testing-library/react'
