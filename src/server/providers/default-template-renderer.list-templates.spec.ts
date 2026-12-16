@@ -122,6 +122,7 @@ describe('DefaultTemplateRenderer.listTemplates', () => {
     ['a variable without a sample', { variables: [{ name: 'x' }] }],
     ['a variable without a name', { variables: [{ sample: 'x' }] }],
     ['a variable whose sample is not a string', { variables: [{ name: 'x', sample: 1 }] }],
+    ['a null meta', null],
     ['a list that is only a hole', { variables: new Array<unknown>(1) }],
     [
       'a list with a hole after a variable',
@@ -173,5 +174,15 @@ describe('DefaultTemplateRenderer.listTemplates — a registry key without a loc
     const [descriptor] = await renderer.listTemplates()
 
     expect(descriptor).toMatchObject({ key: 'plain', locales: [''] })
+  })
+})
+
+describe('DefaultTemplateRenderer.listTemplates — a key that starts with the separator', () => {
+  it('lists it with an empty name and the locale after the separator', async () => {
+    const renderer = make({ '::en': { subject: 'S', html: '<p>h</p>' } })
+
+    const [descriptor] = await renderer.listTemplates()
+
+    expect(descriptor).toMatchObject({ key: '', locales: ['en'] })
   })
 })

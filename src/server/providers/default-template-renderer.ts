@@ -63,9 +63,7 @@ function copyTemplate(template: unknown): unknown {
     return template
   }
   const copy = copyByName(template, ['subject', 'html', 'text', 'meta'])
-  if (copy['meta'] !== undefined) {
-    copy['meta'] = copyMeta(copy['meta'])
-  }
+  copy['meta'] = copyMeta(copy['meta'])
   return copy
 }
 

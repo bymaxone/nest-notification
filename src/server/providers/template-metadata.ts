@@ -85,8 +85,8 @@ export function isValidMeta(meta: unknown): boolean {
 /** The placeholder names found in the texts, each once, in the order first met. */
 function placeholderNames(texts: readonly (string | undefined)[]): readonly string[] {
   const names = new Set<string>()
-  for (const text of texts) {
-    for (const match of (text ?? '').matchAll(TEMPLATE_VAR_PATTERN)) {
+  for (const text of texts.filter((candidate) => candidate !== undefined)) {
+    for (const match of text.matchAll(TEMPLATE_VAR_PATTERN)) {
       names.add(match[1] as string)
     }
   }
