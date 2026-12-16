@@ -99,6 +99,19 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 - Both device stores refuse a token over 256 characters, a non-finite instant, a label over 64
   characters and a `maxDevices` outside 1 to 100, and `removeMany` takes at most 500 tokens. The
   contract checks all of it. The reference schema uses `VarChar(256)` for the token.
+- `OtpGenerateResult` gains `resendAvailableAt`, the Unix time in milliseconds at which the resend
+  window ends, from `generate()` and `resend()`.
+- **Template metadata.** `TemplateDefinition` takes an optional `meta` (`name`, `whenSent`,
+  `variables` as `{ name, sample }`), and `IEmailTemplateRenderer` an optional `listTemplates()`
+  that answers one `TemplateDescriptor` per template name. `DefaultTemplateRenderer` implements it,
+  reading the first locale registered; without `meta.variables` the variables are the `{{name}}`
+  placeholders of the subject, html and text, each once, with an empty `sample`. A `meta` of the
+  wrong shape is refused when the renderer is built. Rendering ignores `meta`. New types
+  `TemplateMeta`, `TemplateVariable` and `TemplateDescriptor`.
+- `PushService.getCredentialObservation()` answers `{ lastAcceptedAt, lastRefusedAt }`, the instants
+  of the last send with a token accepted and of the last with a token that failed with reason
+  `credentials`, kept in memory. It makes no provider call and carries no token, endpoint or device
+  id. New type `PushCredentialObservation`.
 
 ### Changed
 
@@ -136,6 +149,9 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 - Add `NOTIFICATION_PUSH_PRUNE_FAILED` to any exhaustive map over `NotificationLogEvent`. A removal
   entry from `sendToUser` has the same verb as an unregister, so the audit repository needs no new
   verb. `sendToUser` first appeared in this unreleased version, so no earlier behavior changes.
+- `OtpGenerateResult` has a new required `resendAvailableAt: number`: a hand-built value of that
+  type, such as a test double, must carry it. A renderer of your own keeps working;
+  `listTemplates()` is optional, so implement it only to list your templates.
 
 ### Security
 
@@ -148,7 +164,7 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 - `InMemoryNotificationLogRepository` and `RedisNotificationLogRepository` refuse to write an entry
   whose `tenantId` is not well-formed UTF-16 (`notification.invalid_scope_identifier`, nothing
   stored): two ids that differ only in an unpaired surrogate hash to one key, so they shared one list.
-  A blank `tenantId` is still written. A Redis reply to a read that is not a list now raises
+  A blank `tenantId` is still written. A `tenantId` that is not a string is refused the same way, with the reason `expected a string, received <type>`. A Redis reply to a read that is not a list now raises
   `notification.audit_log_failed` instead of a `TypeError`.
 
 ## [1.7.0] - 2026-12-14

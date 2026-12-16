@@ -13,7 +13,11 @@ const makeEmail = (): jest.Mocked<
 const makeOtp = (): jest.Mocked<
   Pick<OtpService, 'generate' | 'verify' | 'consume' | 'isConfigured'>
 > => ({
-  generate: jest.fn(async (_input: OtpGenerateInput) => ({ expiresAt: 1, cooldownSeconds: 60 })),
+  generate: jest.fn(async (_input: OtpGenerateInput) => ({
+    expiresAt: 1,
+    cooldownSeconds: 60,
+    resendAvailableAt: 1
+  })),
   verify: jest.fn(async (_input: OtpVerifyInput) => ({ valid: true as const })),
   consume: jest.fn(async (_input: OtpConsumeInput): Promise<void> => undefined),
   isConfigured: jest.fn((): boolean => true)
@@ -221,7 +225,10 @@ describe('NotificationService.dispatch — otp', () => {
       locale: 'en',
       userId: 'u'
     })
-    expect(result).toEqual({ channel: 'otp', result: { expiresAt: 1, cooldownSeconds: 60 } })
+    expect(result).toEqual({
+      channel: 'otp',
+      result: { expiresAt: 1, cooldownSeconds: 60, resendAvailableAt: 1 }
+    })
   })
 
   // A minimal generate payload omits all optional fields.

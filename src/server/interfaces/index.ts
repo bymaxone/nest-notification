@@ -17,7 +17,13 @@ export type {
   ConsumeAttemptResult
 } from './otp-storage.interface'
 
-export type { IEmailTemplateRenderer, RenderedEmail } from './email-template-renderer.interface'
+export type {
+  IEmailTemplateRenderer,
+  RenderedEmail,
+  TemplateDescriptor,
+  TemplateMeta,
+  TemplateVariable
+} from './email-template-renderer.interface'
 
 export type {
   INotificationLogRepository,

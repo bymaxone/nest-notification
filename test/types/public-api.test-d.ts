@@ -121,7 +121,10 @@ type _Verify = Expect<Equal<ReturnType<typeof _otp.verify>, Promise<OtpVerifyRes
 // caller may ask again.
 type _Generate = Expect<Equal<ReturnType<typeof _otp.generate>, Promise<OtpGenerateResult>>>
 type _GenerateShape = Expect<
-  Equal<OtpGenerateResult, { expiresAt: number; cooldownSeconds: number }>
+  Equal<
+    OtpGenerateResult,
+    { expiresAt: number; cooldownSeconds: number; resendAvailableAt: number }
+  >
 >
 // `consume` is fire-and-forget: it resolves `void` and throws on failure.
 type _Consume = Expect<Equal<ReturnType<typeof _otp.consume>, Promise<void>>>
@@ -180,7 +183,9 @@ declare const _email: EmailService
 // every consumer-written provider, so the member set is asserted exactly. Each
 // carries a `name` because it is what the audit trail and startup logs identify.
 type _ProviderKeys = Expect<Equal<keyof typeof _emailProvider, 'send' | 'isConfigured' | 'name'>>
-type _RendererKeys = Expect<Equal<keyof typeof _renderer, 'render' | 'hasTemplate' | 'name'>>
+type _RendererKeys = Expect<
+  Equal<keyof typeof _renderer, 'render' | 'hasTemplate' | 'name' | 'listTemplates'>
+>
 type _LogKeys = Expect<Equal<keyof typeof _logRepository, 'create' | 'name'>>
 // The startup readiness check is synchronous — it runs during module init, before
 // anything can be awaited on the request path.

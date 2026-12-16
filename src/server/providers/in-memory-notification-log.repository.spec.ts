@@ -493,6 +493,21 @@ describe('an ill-formed tenant id on a write', () => {
     providerName: 'p'
   })
 
+  it.each([[null], [undefined], [7]])(
+    'refuses %j, which is not a string, and keeps nothing',
+    async (tenantId) => {
+      const repo = make()
+      const refusal = await repo.create(stamped(tenantId as never)).catch((error: unknown) => error)
+      expect(refusal).toMatchObject({ code: 'notification.invalid_scope_identifier' })
+      expect(detailsOf(refusal)).toEqual({
+        boundary: 'NotificationLogWriter',
+        parameter: 'tenantId',
+        reason: `expected a string, received ${typeof tenantId}`
+      })
+      expect(heldKeys(repo)).toEqual([])
+    }
+  )
+
   it.each([
     ['a high surrogate', `a${high}`],
     ['a low surrogate', `a${low}`],

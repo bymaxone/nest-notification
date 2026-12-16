@@ -114,9 +114,14 @@ export function assertIdentifies(owner: string, label: string, value: string): v
  * @param owner - Component quoted in `details`, to name the failing boundary.
  * @param label - Parameter name quoted in `details`.
  * @param value - The candidate value.
- * @throws NotificationException `INVALID_SCOPE_IDENTIFIER`, never carrying the value.
+ * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` for a value that is not a string or is
+ *   not well-formed, never carrying the value.
  */
 export function assertWellFormedId(owner: string, label: string, value: string): void {
+  // The pattern coerces what it tests, so `null` would read as the text "null" and pass.
+  if (typeof value !== 'string') {
+    throw refuse(owner, label, `expected a string, received ${typeof value}`)
+  }
   if (!isWellFormed(value)) {
     throw refuse(owner, label, 'is not well-formed UTF-16')
   }

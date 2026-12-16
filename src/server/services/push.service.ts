@@ -226,12 +226,24 @@ function answerOf(tokens: readonly string[], delivered: readonly unknown[]): Pus
   }
 }
 
+/** What this process has seen of the provider's credentials: instants only, never a token or an endpoint. */
+export interface PushCredentialObservation {
+  /** Epoch ms of the last send in which at least one token was accepted; `null` before any. */
+  readonly lastAcceptedAt: number | null
+  /** Epoch ms of the last send in which a token failed with reason `credentials`; `null` before any. */
+  readonly lastRefusedAt: number | null
+}
+
 /** Push notification service. */
 @Injectable()
 export class PushService {
   private readonly logger = new Logger(PushService.name)
 
   private userDevicesOf?: PushUserDevices
+
+  private lastAcceptedAt: number | null = null
+
+  private lastRefusedAt: number | null = null
 
   /** @internal */
   private readonly auditWarning = new AuditWriteWarning(this.logger, 'push')
@@ -280,6 +292,37 @@ export class PushService {
       return answer
     } catch (error) {
       throw new NotificationException('PUSH_PROVIDER_NOT_CONFIGURED', undefined, { cause: error })
+    }
+  }
+
+  /**
+   * What this process has seen of the provider's credentials since it started: when a send last had
+   * a token accepted, and when one last failed with reason `credentials`. It is read from memory, makes
+   * no call to the provider and carries no token, endpoint or device id.
+   *
+   * @returns The two instants in epoch milliseconds, `null` for one not seen yet.
+   */
+  getCredentialObservation(): PushCredentialObservation {
+    return { lastAcceptedAt: this.lastAcceptedAt, lastRefusedAt: this.lastRefusedAt }
+  }
+
+  /** Writes the warning for a provider answer and remembers what it showed of the credentials. */
+  private noteAnswer(delivered: readonly unknown[]): void {
+    this.warnAnswered(delivered)
+    this.observeCredentials(
+      delivered.map((result) => Reflect.get(Object(result), 'reason')),
+      delivered.some((result) => !hasFailed(result as PushSendResult['results'][number]))
+    )
+  }
+
+  /** Remembers the instants a send showed the credentials accepted or refused. */
+  private observeCredentials(reasons: readonly unknown[], accepted: boolean): void {
+    const now = Date.now()
+    if (accepted) {
+      this.lastAcceptedAt = now
+    }
+    if (reasons.includes('credentials')) {
+      this.lastRefusedAt = now
     }
   }
 
@@ -493,7 +536,7 @@ export class PushService {
     const durationMs = usable.length === 0 ? undefined : elapsed()
     const answer = answerOf(read.tokens, delivered)
     progress.stage = allFailed(answer.results) ? 'failed' : 'accepted'
-    this.warnAnswered(delivered)
+    this.noteAnswer(delivered)
     if (usable.length === 0) {
       await own(this.audit(this.auditEntry(scope, answer, durationMs)), OWNER)
       assertStandardRealmRoot(OWNER)
@@ -569,6 +612,7 @@ export class PushService {
     } catch (error) {
       rethrowRefusal(error, OWNER)
       progress.stage = 'failed'
+      this.observeCredentials([reasonOfError(error)], false)
       this.warnThrown([send.tokens].flat().length, error)
       await own(this.auditFailure(scope, elapsed()), OWNER)
       throw this.failure(error)

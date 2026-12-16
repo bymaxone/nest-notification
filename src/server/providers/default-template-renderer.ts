@@ -16,16 +16,27 @@ import { Injectable } from '@nestjs/common'
 
 import type {
   IEmailTemplateRenderer,
-  RenderedEmail
+  RenderedEmail,
+  TemplateDescriptor,
+  TemplateMeta
 } from '../interfaces/email-template-renderer.interface'
 import { copyByName } from '../utils/bounded-list'
 import { nullProto, readName, readTyped } from '../utils/read-options'
+import {
+  copyMeta,
+  describeTemplate,
+  isValidMeta,
+  KEY_SEPARATOR,
+  TEMPLATE_VAR_PATTERN
+} from './template-metadata'
 
 /** A raw template: subject + html (+ optional text) with `{{var}}` placeholders. */
 export interface TemplateDefinition {
   subject: string
   html: string
   text?: string
+  /** What the template says about itself, for an admin to read; rendering ignores it. */
+  meta?: TemplateMeta
 }
 
 /** Behaviour when an interpolated variable is absent from the render data. */
@@ -43,17 +54,17 @@ export interface DefaultTemplateRendererOptions {
   enableNestedPaths?: boolean
 }
 
-/** Matches `{{ path }}` placeholders; the path may contain dots for nested access. */
-const TEMPLATE_VAR_PATTERN = /\{\{\s*([\w.]+)\s*\}\}/g
-
 /** Default locale chain tried after the requested locale. */
 const DEFAULT_FALLBACK_LOCALES: readonly string[] = ['en']
 
 /** A template as the renderer keeps it: its three fields read once, in an object with no prototype. */
 function copyTemplate(template: unknown): unknown {
-  return typeof template === 'object' && template !== null
-    ? copyByName(template, ['subject', 'html', 'text'])
-    : template
+  if (typeof template !== 'object' || template === null) {
+    return template
+  }
+  const copy = copyByName(template, ['subject', 'html', 'text', 'meta'])
+  copy['meta'] = copyMeta(copy['meta'])
+  return copy
 }
 
 /** The copy as the type the host declared: what it holds is checked where it is used, not here. */
@@ -123,6 +134,28 @@ export class DefaultTemplateRenderer implements IEmailTemplateRenderer {
    */
   async hasTemplate(templateName: string, locale: string): Promise<boolean> {
     return this.templates.has(this.key(templateName, locale))
+  }
+
+  /**
+   * Describes every registered template once, whatever the number of locales.
+   *
+   * @returns One descriptor per template name, in registration order, read from the first locale
+   * registered for it.
+   */
+  async listTemplates(): Promise<readonly TemplateDescriptor[]> {
+    const byName = new Map<string, { locales: string[]; first: TemplateDefinition }>()
+    for (const [registryKey, template] of this.templates) {
+      const cut = registryKey.lastIndexOf(KEY_SEPARATOR)
+      const name = cut < 0 ? registryKey : registryKey.slice(0, cut)
+      const locale = cut < 0 ? '' : registryKey.slice(cut + KEY_SEPARATOR.length)
+      const held = byName.get(name)
+      if (held === undefined) {
+        byName.set(name, { locales: [locale], first: template })
+      } else {
+        held.locales.push(locale)
+      }
+    }
+    return [...byName].map(([name, { locales, first }]) => describeTemplate(name, locales, first))
   }
 
   /**
@@ -229,7 +262,8 @@ export class DefaultTemplateRenderer implements IEmailTemplateRenderer {
       typeof shape !== 'object' ||
       typeof shape.subject !== 'string' ||
       typeof shape.html !== 'string' ||
-      (shape.text !== undefined && typeof shape.text !== 'string')
+      (shape.text !== undefined && typeof shape.text !== 'string') ||
+      !isValidMeta(shape.meta)
     ) {
       throw new Error(`Invalid template "${key}" — must have { subject: string, html: string }`)
     }
@@ -237,7 +271,7 @@ export class DefaultTemplateRenderer implements IEmailTemplateRenderer {
 
   /** Builds the `${templateName}::${locale}` registry key. */
   private key(templateName: string, locale: string): string {
-    return `${templateName}::${locale}`
+    return `${templateName}${KEY_SEPARATOR}${locale}`
   }
 
   /** Escapes the five HTML-significant characters. */

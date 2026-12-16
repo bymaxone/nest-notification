@@ -72,6 +72,40 @@ describe('OtpService.generate', () => {
     expect(result.expiresAt).toBeLessThanOrEqual(Date.now() + 300_000 + 1_000)
   })
 
+  // The moment the next code may be requested is the moment the cooldown was taken plus the
+  // cooldown, in milliseconds. The clock is pinned so each term is told from the other: a TTL of
+  // 300 s and a cooldown of 45 s cannot be swapped, divided or added the wrong way round unseen.
+  it('should say when a resend becomes available, in epoch milliseconds', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    try {
+      const service = new OtpService(
+        makeOptions({
+          perPurpose: {
+            [ref.purpose]: {
+              length: 6,
+              codeType: 'numeric',
+              ttlSeconds: 300,
+              maxAttempts: 5,
+              resendCooldownSeconds: 45
+            }
+          }
+        }),
+        storage,
+        audit
+      )
+
+      const result = await service.generate({ ...ref, deliverVia: 'manual' })
+
+      expect(result).toEqual({
+        expiresAt: 1_700_000_300_000,
+        cooldownSeconds: 45,
+        resendAvailableAt: 1_700_000_045_000
+      })
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   // A second generate inside the cooldown window is rejected with retry hints.
   it('should throw OTP_COOLDOWN_ACTIVE on a second call in the window', async () => {
     const service = new OtpService(makeOptions(), storage, audit)

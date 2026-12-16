@@ -65,6 +65,9 @@ import { assertIdentifies, assertPurpose, assertRegisteredPurpose } from '../uti
 import { EmailService } from './email.service'
 import type { EmailSendTemplateInput } from './email.service'
 import { readGenerateInput, readRefInput, readVerifyInput } from './otp-generate-input'
+import type { OtpGenerateResult, OtpStatusResult } from './otp-results'
+
+export type { OtpGenerateResult, OtpStatusResult } from './otp-results'
 
 /** Milliseconds in one second. */
 const MS_PER_SECOND = 1000
@@ -108,22 +111,6 @@ export interface OtpStatusInput {
   tenantId: string
   recipient: string
   purpose: string
-}
-
-/** Result of a successful {@link OtpService.generate}. */
-export interface OtpGenerateResult {
-  expiresAt: number
-  cooldownSeconds: number
-}
-
-/** Result of {@link OtpService.getStatus} — never carries the plaintext code. */
-export interface OtpStatusResult {
-  exists: boolean
-  expiresAt?: number
-  attempts?: number
-  maxAttempts?: number
-  cooldownSeconds: number
-  validated?: boolean
 }
 
 /** The boundary a refusal raised by this service names. */
@@ -206,7 +193,8 @@ export class OtpService implements OnModuleInit {
     await own(this.acquireCooldownOrThrow(scope, cfg.resendCooldownSeconds))
     await own(this.assertRealmOrRelease(scope))
     const code = generateOtpCode(cfg.length, cfg.codeType)
-    const expiresAt = Date.now() + cfg.ttlSeconds * MS_PER_SECOND
+    const issuedAt = Date.now()
+    const expiresAt = issuedAt + cfg.ttlSeconds * MS_PER_SECOND
     const entry: OtpEntry = {
       // What the store holds is the digest when a secret is configured; the delivery
       // carries the plaintext code the recipient has to type.
@@ -217,7 +205,11 @@ export class OtpService implements OnModuleInit {
     }
     await own(this.persistAndDeliver(input, scope, code, entry, cfg))
     reportOtp(this.observer, { event: 'issued' })
-    const answer = { expiresAt, cooldownSeconds: cfg.resendCooldownSeconds }
+    const answer = {
+      expiresAt,
+      cooldownSeconds: cfg.resendCooldownSeconds,
+      resendAvailableAt: issuedAt + cfg.resendCooldownSeconds * MS_PER_SECOND
+    }
     const row = this.otpAuditEntry('generated', scope, undefined)
     if (this.deliveryOf(input) === 'email') {
       // The provider accepted the code: from here on a changed realm does not refuse the call.
