@@ -13,6 +13,7 @@
 
 import { HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common'
 
+import { NOTIFICATION_ERROR_CODES } from '../../shared/constants/error-codes'
 import type { PushFailureReason, PushReceiptResult } from '../../shared/types/push.types'
 import {
   BYMAX_NOTIFICATION_AUDIT_SINK,
@@ -54,6 +55,7 @@ import { writeAudit } from '../utils/audit-write'
 import { AuditWriteWarning } from '../utils/audit-write-warning'
 import { isUnavailableProviderError } from '../utils/availability'
 import { copyByName, refuseInput } from '../utils/bounded-list'
+import { startTimer } from '../utils/elapsed'
 import { readHostName } from '../utils/host-name'
 import { isLibraryError } from '../utils/is-library-error'
 import { reportSend, runInSpan } from '../utils/observe'
@@ -483,17 +485,21 @@ export class PushService {
       ...(ttlSeconds === undefined ? {} : { ttlSeconds })
     }
     const scope: SendScope = { tenantId, userId, tokenCount: read.tokens.length, purpose }
+    const elapsed = startTimer()
     const delivered: readonly unknown[] =
-      usable.length === 0 ? usable : (await own(this.deliver(send, scope, progress), OWNER)).results
+      usable.length === 0
+        ? usable
+        : (await own(this.deliver(send, scope, progress, elapsed), OWNER)).results
+    const durationMs = usable.length === 0 ? undefined : elapsed()
     const answer = answerOf(read.tokens, delivered)
     progress.stage = allFailed(answer.results) ? 'failed' : 'accepted'
     this.warnAnswered(delivered)
     if (usable.length === 0) {
-      await own(this.audit(this.auditEntry(scope, answer)), OWNER)
+      await own(this.audit(this.auditEntry(scope, answer, durationMs)), OWNER)
       assertStandardRealmRoot(OWNER)
       return answer
     }
-    const row = this.audit(this.auditEntry(scope, answer))
+    const row = this.audit(this.auditEntry(scope, answer, durationMs))
     const warn = (error: unknown): void => this.auditWarning.warn(error)
     await own(auditAfterAcceptance(row, warn, OWNER), OWNER)
     return accepted(answer)
@@ -549,7 +555,8 @@ export class PushService {
   private async deliver(
     send: PushSendOptions,
     scope: SendScope,
-    progress: SendProgress
+    progress: SendProgress,
+    elapsed: () => number
   ): Promise<PushSendResult> {
     try {
       const answer: unknown = await checkedAwait(this.provider.send(send), OWNER)
@@ -563,7 +570,7 @@ export class PushService {
       rethrowRefusal(error, OWNER)
       progress.stage = 'failed'
       this.warnThrown([send.tokens].flat().length, error)
-      await own(this.auditFailure(scope), OWNER)
+      await own(this.auditFailure(scope, elapsed()), OWNER)
       throw this.failure(error)
     }
   }
@@ -604,7 +611,7 @@ export class PushService {
   }
 
   /** Audits a failed provider call; the provider's own text appears nowhere in the entry. */
-  private async auditFailure(scope: SendScope): Promise<void> {
+  private async auditFailure(scope: SendScope, durationMs: number): Promise<void> {
     await own(
       this.audit({
         timestamp: Date.now(),
@@ -614,6 +621,8 @@ export class PushService {
         recipient: `devices:${String(scope.tokenCount)}`,
         providerName: this.providerName(),
         errorMessage: 'push provider failed',
+        errorCode: NOTIFICATION_ERROR_CODES.PUSH_SEND_FAILED,
+        durationMs,
         metadata: { tokens: scope.tokenCount },
         ...(scope.userId === undefined ? {} : { userId: scope.userId }),
         ...(scope.purpose === undefined ? {} : { purpose: scope.purpose })
@@ -646,14 +655,21 @@ export class PushService {
   }
 
   /** The audit entry of a send the provider answered. */
-  private auditEntry(scope: SendScope, answer: PushSendResult): NotificationLogEntry {
+  private auditEntry(
+    scope: SendScope,
+    answer: PushSendResult,
+    durationMs: number | undefined
+  ): NotificationLogEntry {
     const { tenantId, userId, tokenCount, purpose } = scope
     const failed = answer.results.filter(hasFailed).length
+    const isFailed = failed === tokenCount
     return {
       timestamp: Date.now(),
       tenantId,
       channel: 'push',
-      verb: failed === tokenCount ? 'failed' : 'sent',
+      verb: isFailed ? 'failed' : 'sent',
+      ...(isFailed ? { errorCode: NOTIFICATION_ERROR_CODES.PUSH_SEND_FAILED } : {}),
+      ...(durationMs === undefined ? {} : { durationMs }),
       recipient: `devices:${String(tokenCount)}`,
       providerName: this.providerName(),
       metadata: { tokens: tokenCount, failed },

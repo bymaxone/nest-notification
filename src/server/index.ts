@@ -171,6 +171,10 @@ export type {
   IEmailTemplateRenderer,
   RenderedEmail,
   INotificationLogRepository,
+  INotificationLogReader,
+  NotificationLogClass,
+  NotificationLogQuery,
+  NotificationLogPage,
   NotificationLogEntry,
   NotificationLogChannel,
   NotificationLogVerb,
@@ -208,6 +212,12 @@ export type {
 // Reference providers
 export { NoOpEmailProvider } from './providers/no-op-email.provider'
 export { NoOpNotificationLogRepository } from './providers/no-op-notification-log.repository'
+export {
+  InMemoryNotificationLogRepository,
+  type InMemoryNotificationLogOptions
+} from './providers/in-memory-notification-log.repository'
+export { NOTIFICATION_LOG_VERB_CLASS, classOfEntry } from './utils/notification-log-class'
+export { MAX_LOG_PAGE_SIZE } from './utils/notification-log-query'
 export {
   DefaultTemplateRenderer,
   type DefaultTemplateRendererOptions,

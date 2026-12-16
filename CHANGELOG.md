@@ -74,6 +74,16 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   event `NOTIFICATION_PUSH_PRUNE_FAILED` tells a removal that failed; the send is not affected.
   Without `push.devices` the call throws `notification.push_devices_not_configured`. New types
   `PushSendToUserInput` and `PushSendToUserResult`.
+- **Audit log reader.** `INotificationLogReader.query()` pages the log newest first, by tenant or
+  across the platform, in two lists: `delivery` and `activity` (`NOTIFICATION_LOG_VERB_CLASS`,
+  `classOfEntry`; an `in_app` entry is always activity). `InMemoryNotificationLogRepository`
+  writes and reads it with bounds per tenant and for the platform and a retention, and keeps no
+  `metadata`. `MAX_LOG_PAGE_SIZE` is 100. New types `NotificationLogQuery`, `NotificationLogPage`
+  and `NotificationLogClass`, and `notificationLogReaderContract` in `./testing`.
+- `NotificationLogEntry` gains `durationMs` and `errorCode`. `EmailService` and `PushService` fill
+  `durationMs` (whole milliseconds the provider call took) on a send that reached the provider, and
+  `errorCode` (`notification.email_send_failed` or `notification.push_send_failed`) on a failed
+  one. A `skipped` entry has neither.
 - Both device stores refuse a token over 256 characters, a non-finite instant, a label over 64
   characters and a `maxDevices` outside 1 to 100, and `removeMany` takes at most 500 tokens. The
   contract checks all of it. The reference schema uses `VarChar(256)` for the token.
@@ -97,6 +107,10 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 - A device store of your own must refuse what the contract now refuses (see above) and take at most
   500 tokens in `removeMany`; run `pushDeviceStoreContract` against it. The registry first appeared
   in this unreleased version, so no stored device needs a migration.
+- An audit repository of your own keeps working. To read the log through the library, implement
+  `INotificationLogReader` and run `notificationLogReaderContract` against it. Store `durationMs`
+  and `errorCode` if you want them back; a column that is missing loses them without an error.
+  The reader is new in this unreleased version, so no earlier behavior changes.
 - Add `NOTIFICATION_PUSH_PRUNE_FAILED` to any exhaustive map over `NotificationLogEvent`. A removal
   entry from `sendToUser` has the same verb as an unregister, so the audit repository needs no new
   verb. `sendToUser` first appeared in this unreleased version, so no earlier behavior changes.

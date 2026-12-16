@@ -1,0 +1,247 @@
+/**
+ * @fileoverview Behaviour every `INotificationLogReader` must show, as named cases a test runner
+ * can run.
+ * @layer testing
+ */
+
+import { randomUUID } from 'node:crypto'
+
+import type {
+  INotificationLogReader,
+  INotificationLogRepository,
+  NotificationLogEntry,
+  NotificationLogQuery
+} from '../server/interfaces/notification-log-repository.interface'
+
+/** One rule of the reader contract. */
+export interface NotificationLogReaderContractCase {
+  name: string
+  run: () => Promise<void>
+}
+
+/** The pair under test: what writes entries and what reads them back (often one object). */
+export interface NotificationLogReaderUnderTest {
+  writer: INotificationLogRepository
+  reader: INotificationLogReader
+}
+
+/** Builds the pair under test; called once per case. */
+export type NotificationLogReaderFactory = () => NotificationLogReaderUnderTest
+
+interface Scope {
+  tenantId: string
+  otherTenantId: string
+  now: number
+}
+
+type Case = readonly [
+  string,
+  (under: NotificationLogReaderUnderTest, scope: Scope) => Promise<void>
+]
+
+function check(condition: boolean, message: string): void {
+  if (!condition) {
+    throw new Error(`INotificationLogReader contract violated: ${message}`)
+  }
+}
+
+function newScope(): Scope {
+  return {
+    tenantId: `tenant-${randomUUID()}`,
+    otherTenantId: `tenant-${randomUUID()}`,
+    now: Date.now()
+  }
+}
+
+/** An email delivery of the scope's tenant, `age` milliseconds after the scope began. */
+function entry(
+  scope: Scope,
+  age: number,
+  change: Partial<NotificationLogEntry> = {}
+): NotificationLogEntry {
+  return {
+    timestamp: scope.now + age,
+    tenantId: scope.tenantId,
+    channel: 'email',
+    verb: 'sent',
+    recipient: 'j***@example.com',
+    providerName: 'p',
+    ...change
+  }
+}
+
+function query(scope: Scope, change: Partial<NotificationLogQuery> = {}): NotificationLogQuery {
+  return {
+    tenantId: scope.tenantId,
+    entryClass: 'delivery',
+    from: scope.now - 1,
+    to: scope.now + 1_000_000,
+    limit: 10,
+    ...change
+  }
+}
+
+async function refused(read: () => Promise<unknown>, code: string): Promise<boolean> {
+  try {
+    await read()
+    return false
+  } catch (error) {
+    return (error as { code?: unknown }).code === code
+  }
+}
+
+async function ages(
+  under: NotificationLogReaderUnderTest,
+  params: NotificationLogQuery,
+  scope: Scope
+): Promise<number[]> {
+  const page = await under.reader.query(params)
+  return page.items.map((item) => item.timestamp - scope.now)
+}
+
+const CASES: readonly Case[] = [
+  [
+    'answers the newest entry first and walks every page once with the cursor',
+    async ({ writer, reader }, scope): Promise<void> => {
+      for (let age = 0; age < 5; age += 1) {
+        await writer.create(entry(scope, age))
+      }
+      const seen: number[] = []
+      let cursor: string | undefined
+      for (let pages = 0; pages < 5; pages += 1) {
+        const page = await reader.query(query(scope, { limit: 2, ...(cursor ? { cursor } : {}) }))
+        seen.push(...page.items.map((item) => item.timestamp - scope.now))
+        if (page.nextCursor === null) {
+          break
+        }
+        cursor = page.nextCursor
+      }
+      check(
+        seen.join() === '4,3,2,1,0',
+        `the pages must hold 4,3,2,1,0 in turn, got ${seen.join()}`
+      )
+    }
+  ],
+  [
+    'answers no cursor after the last page and nothing for an empty window',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 0))
+      const all = await reader.query(query(scope, { limit: 1 }))
+      check(all.items.length === 1 && all.nextCursor === null, 'one entry, one page, no cursor')
+      const none = await reader.query(query(scope, { from: scope.now + 500, to: scope.now + 600 }))
+      check(none.items.length === 0 && none.nextCursor === null, 'an empty window has no page')
+    }
+  ],
+  [
+    'keeps tenants apart and answers every tenant to a platform read',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 0))
+      await writer.create(entry(scope, 1, { tenantId: scope.otherTenantId }))
+      check(
+        (await ages({ writer, reader }, query(scope), scope)).join() === '0',
+        'the tenant sees its own entry only'
+      )
+      const platform = await reader.query(query(scope, { tenantId: null }))
+      const mine = platform.items.filter((item) =>
+        [scope.tenantId, scope.otherTenantId].includes(item.tenantId)
+      )
+      check(mine.length === 2, 'a platform read holds the entries of both tenants')
+    }
+  ],
+  [
+    'keeps deliveries and activity in separate lists, and an in_app entry is activity',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 0))
+      await writer.create(entry(scope, 1, { channel: 'push', verb: 'push_device_registered' }))
+      await writer.create(entry(scope, 2, { channel: 'in_app', verb: 'skipped' }))
+      const delivery = await ages({ writer, reader }, query(scope), scope)
+      const activity = await ages(
+        { writer, reader },
+        query(scope, { entryClass: 'activity' }),
+        scope
+      )
+      check(delivery.join() === '0', 'the delivery list holds the send only')
+      check(
+        activity.join() === '2,1',
+        'the activity list holds the device change and the in_app entry'
+      )
+    }
+  ],
+  [
+    'filters by channel, verb and purpose, and by a window that includes from and excludes to',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 0, { purpose: 'welcome' }))
+      await writer.create(entry(scope, 10, { channel: 'otp', verb: 'generated', purpose: 'login' }))
+      await writer.create(entry(scope, 20, { verb: 'failed', purpose: 'welcome' }))
+      const under = { writer, reader }
+      check(
+        (await ages(under, query(scope, { channels: ['otp'] }), scope)).join() === '10',
+        'by channel'
+      )
+      check(
+        (await ages(under, query(scope, { verbs: ['failed'] }), scope)).join() === '20',
+        'by verb'
+      )
+      check(
+        (await ages(under, query(scope, { purpose: 'welcome' }), scope)).join() === '20,0',
+        'by purpose'
+      )
+      const window = query(scope, { from: scope.now + 10, to: scope.now + 20 })
+      check(
+        (await ages(under, window, scope)).join() === '10',
+        'from is included and to is excluded'
+      )
+    }
+  ],
+  [
+    'returns the duration and the error code it was given and never the metadata',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(
+        entry(scope, 0, {
+          verb: 'failed',
+          durationMs: 42,
+          errorCode: 'notification.email_send_failed',
+          metadata: { secret: 'planted' }
+        })
+      )
+      const [item] = (await reader.query(query(scope))).items
+      check(
+        item?.durationMs === 42 && item.errorCode === 'notification.email_send_failed',
+        'both fields must be kept'
+      )
+      check(item !== undefined && !('metadata' in item), 'metadata must not be returned')
+    }
+  ],
+  [
+    'refuses a malformed query by naming the field, never by echoing it',
+    async ({ reader }, scope): Promise<void> => {
+      const bad = async (change: Partial<NotificationLogQuery>, code: string): Promise<boolean> =>
+        refused(() => reader.query(query(scope, change)), code)
+      check(await bad({ limit: 0 }, 'notification.invalid_query'), 'a limit of 0')
+      check(
+        await bad({ limit: 1_000_000 }, 'notification.limit_exceeded'),
+        'a limit above the bound'
+      )
+      check(
+        await bad({ from: scope.now + 5, to: scope.now }, 'notification.invalid_query'),
+        'from after to'
+      )
+      check(
+        await bad({ cursor: 'not-a-cursor' }, 'notification.invalid_query'),
+        'a cursor not issued'
+      )
+      check(await bad({ channels: [] }, 'notification.invalid_query'), 'an empty channel list')
+    }
+  ]
+]
+
+/**
+ * @param createUnderTest - Builds the writer and reader under test.
+ * @returns The cases; run each as one test, for example
+ * `for (const { name, run } of notificationLogReaderContract(make)) it(name, run)`.
+ */
+export function notificationLogReaderContract(
+  createUnderTest: NotificationLogReaderFactory
+): NotificationLogReaderContractCase[] {
+  return CASES.map(([name, run]) => ({ name, run: () => run(createUnderTest(), newScope()) }))
+}

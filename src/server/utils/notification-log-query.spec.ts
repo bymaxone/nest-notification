@@ -1,0 +1,91 @@
+/**
+ * @fileoverview Specs for the log query check: what is accepted, and that every refusal names its
+ * field and never carries the value it refused.
+ * @layer test
+ */
+
+import type { NotificationLogQuery } from '../interfaces/notification-log-repository.interface'
+
+import { MAX_LOG_PAGE_SIZE, assertLogQuery } from './notification-log-query'
+
+const valid: NotificationLogQuery = {
+  tenantId: 't1',
+  entryClass: 'delivery',
+  from: 0,
+  to: 10,
+  limit: 10
+}
+
+const bad = (change: Record<string, unknown>): NotificationLogQuery =>
+  ({ ...valid, ...change }) as NotificationLogQuery
+
+/** The code and details a refusal carries. */
+function refusal(query: unknown): { code: unknown; details: unknown; text: string } {
+  try {
+    assertLogQuery(query as NotificationLogQuery)
+  } catch (error) {
+    const body = (error as { getResponse: () => { error: { details: unknown } } }).getResponse()
+    return {
+      code: (error as { code: unknown }).code,
+      details: body.error.details,
+      text: JSON.stringify(body)
+    }
+  }
+  throw new Error('the query was accepted')
+}
+
+describe('assertLogQuery', () => {
+  it.each([
+    ['a tenant query', valid],
+    ['a platform query', bad({ tenantId: null })],
+    ['an activity query', bad({ entryClass: 'activity' })],
+    ['every filter', bad({ channels: ['email', 'in_app'], verbs: ['sent'], purpose: 'welcome' })],
+    ['a cursor', bad({ cursor: '12' })],
+    ['the largest page', bad({ limit: MAX_LOG_PAGE_SIZE })]
+  ])('should accept %s', (_name, query) => {
+    expect(() => assertLogQuery(query)).not.toThrow()
+  })
+
+  it.each([
+    ['query', null],
+    ['query', 'text'],
+    ['entryClass', bad({ entryClass: 'both' })],
+    ['channels', bad({ channels: [] })],
+    ['channels', bad({ channels: ['fax'] })],
+    ['channels', bad({ channels: 'email' })],
+    ['verbs', bad({ verbs: [] })],
+    ['verbs', bad({ verbs: ['hacked'] })],
+    ['purpose', bad({ purpose: '' })],
+    ['from', bad({ from: 1.5 })],
+    ['from', bad({ from: '0' })],
+    ['to', bad({ to: Number.NaN })],
+    ['to', bad({ from: 10, to: 10 })],
+    ['to', bad({ from: 11, to: 10 })],
+    ['limit', bad({ limit: 0 })],
+    ['limit', bad({ limit: 1.5 })],
+    ['limit', bad({ limit: '5' })],
+    ['cursor', bad({ cursor: 5 })]
+  ])('should refuse a malformed %s by naming it', (field, query) => {
+    const { code, details } = refusal(query)
+
+    expect(code).toBe('notification.invalid_query')
+    expect(details).toEqual(field === 'query' ? { field: 'query' } : { field })
+  })
+
+  it('should refuse a limit above the bound with the bound', () => {
+    const { code, details } = refusal(bad({ limit: MAX_LOG_PAGE_SIZE + 1 }))
+
+    expect(code).toBe('notification.limit_exceeded')
+    expect(details).toEqual({ field: 'limit', max: MAX_LOG_PAGE_SIZE })
+  })
+
+  it('should refuse a tenant id that cannot identify a tenant', () => {
+    expect(refusal(bad({ tenantId: '' })).code).toBe('notification.invalid_scope_identifier')
+  })
+
+  it('should never carry the refused value', () => {
+    const { text } = refusal(bad({ verbs: ['planted-value'] }))
+
+    expect(text).not.toContain('planted-value')
+  })
+})

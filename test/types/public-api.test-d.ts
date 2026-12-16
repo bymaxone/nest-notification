@@ -40,7 +40,12 @@ import type {
   InboxPublishResult,
   IPushDeviceStore,
   PushDeviceService,
-  PushDevicesOptions
+  PushDevicesOptions,
+  INotificationLogReader,
+  NotificationLogClass,
+  NotificationLogPage,
+  NotificationLogQuery,
+  NotificationLogVerb
 } from '@bymax-one/nest-notification'
 import {
   BymaxNotificationModule,
@@ -51,7 +56,9 @@ import {
   InMemoryInboxStore,
   RedisInboxStore,
   InMemoryPushDeviceStore,
-  RedisPushDeviceStore
+  RedisPushDeviceStore,
+  InMemoryNotificationLogRepository,
+  NOTIFICATION_LOG_VERB_CLASS
 } from '@bymax-one/nest-notification'
 import type {
   NotificationErrorCode,
@@ -385,6 +392,28 @@ type _InboxAnnounce = Expect<
   Equal<Parameters<IInboxAnnouncer['announce']>, [event: InboxAnnouncement]>
 >
 const _inboxCreatedEvent: 'notification.created' = INBOX_EVENT_NAMES.created
+
+// ---------------------------------------------------------------------------
+// Audit log reader
+// ---------------------------------------------------------------------------
+
+// The bundled repository is the reader a consumer implements, and its pages are the public shape.
+type _MemoryLog = Expect<
+  InMemoryNotificationLogRepository extends INotificationLogReader ? true : false
+>
+type _LogPage = Expect<
+  Equal<Awaited<ReturnType<INotificationLogReader['query']>>, NotificationLogPage>
+>
+type _LogQuery = Expect<Equal<Parameters<INotificationLogReader['query']>, [NotificationLogQuery]>>
+
+// Every verb has a class: the table is keyed by exactly the verbs, so a new verb that nobody
+// classified fails the type check here and in the table's own file.
+type _VerbsClassified = Expect<Equal<keyof typeof NOTIFICATION_LOG_VERB_CLASS, NotificationLogVerb>>
+type _ClassOfVerb = Expect<
+  Equal<(typeof NOTIFICATION_LOG_VERB_CLASS)[NotificationLogVerb], NotificationLogClass>
+>
+// @ts-expect-error a table that leaves a verb out is not a complete classification
+const _unclassified: Record<NotificationLogVerb, NotificationLogClass> = { sent: 'delivery' }
 
 // ---------------------------------------------------------------------------
 // Push device registry

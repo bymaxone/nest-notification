@@ -1,0 +1,176 @@
+/**
+ * @fileoverview Specs for the in-memory audit repository and reader.
+ * @layer test
+ */
+
+import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
+import { notificationLogReaderContract } from '../../testing/notification-log-reader-contract'
+
+import { InMemoryNotificationLogRepository } from './in-memory-notification-log.repository'
+
+const NOW = 1_700_000_000_000
+
+/** A repository whose clock stands at {@link NOW}, so entries stamped there have not lapsed. */
+function make(
+  options: ConstructorParameters<typeof InMemoryNotificationLogRepository>[0] = {}
+): InMemoryNotificationLogRepository {
+  return new InMemoryNotificationLogRepository({ now: () => NOW, ...options })
+}
+
+/** What a refusal names, from the catalog body. */
+function detailsOf(error: unknown): unknown {
+  return (error as { getResponse: () => { error: { details: unknown } } }).getResponse().error
+    .details
+}
+
+function entry(change: Partial<NotificationLogEntry> = {}): NotificationLogEntry {
+  return {
+    timestamp: NOW,
+    tenantId: 't1',
+    channel: 'email',
+    verb: 'sent',
+    recipient: 'r',
+    providerName: 'p',
+    ...change
+  }
+}
+
+function window(tenantId: string | null, entryClass: 'delivery' | 'activity' = 'delivery') {
+  return { tenantId, entryClass, from: 0, to: NOW * 2, limit: 100 } as const
+}
+
+describe('InMemoryNotificationLogRepository contract', () => {
+  const repository = (): InMemoryNotificationLogRepository => make()
+  for (const { name, run } of notificationLogReaderContract(() => {
+    const both = repository()
+    return { writer: both, reader: both }
+  })) {
+    it(name, run)
+  }
+})
+
+describe('InMemoryNotificationLogRepository', () => {
+  it('is named memory', () => {
+    expect(make().name).toBe('memory')
+  })
+
+  it('keeps the newest entries of a tenant up to its cap and no more', async () => {
+    const repo = make({ maxEntriesPerTenant: 2 })
+    for (let index = 0; index < 4; index += 1) {
+      await repo.create(entry({ timestamp: NOW + index }))
+    }
+    const page = await repo.query(window('t1'))
+    expect(page.items.map((item) => item.timestamp - NOW)).toEqual([3, 2])
+  })
+
+  it('caps the activity list with its own bound, apart from the delivery list', async () => {
+    const repo = make({ maxActivityPerTenant: 1 })
+    await repo.create(entry({ verb: 'inbox_read', channel: 'in_app', timestamp: NOW }))
+    await repo.create(entry({ verb: 'inbox_read', channel: 'in_app', timestamp: NOW + 1 }))
+    await repo.create(entry({ timestamp: NOW }))
+    await repo.create(entry({ timestamp: NOW + 1 }))
+    expect((await repo.query(window('t1', 'activity'))).items).toHaveLength(1)
+    expect((await repo.query(window('t1'))).items).toHaveLength(2)
+  })
+
+  it('caps the platform lists apart from the tenant lists', async () => {
+    const repo = make({ maxEntriesPlatform: 1, maxActivityPlatform: 1 })
+    await repo.create(entry({ tenantId: 'a' }))
+    await repo.create(entry({ tenantId: 'b' }))
+    await repo.create(entry({ tenantId: 'a', verb: 'inbox_read', channel: 'in_app' }))
+    await repo.create(entry({ tenantId: 'b', verb: 'inbox_read', channel: 'in_app' }))
+    expect((await repo.query(window(null))).items.map((item) => item.tenantId)).toEqual(['b'])
+    expect((await repo.query(window(null, 'activity'))).items.map((item) => item.tenantId)).toEqual(
+      ['b']
+    )
+    expect((await repo.query(window('a'))).items).toHaveLength(1)
+  })
+
+  it('drops an entry older than the retention and keeps one at its edge', async () => {
+    let now = NOW
+    const repo = new InMemoryNotificationLogRepository({ retentionSeconds: 10, now: () => now })
+    await repo.create(entry({ timestamp: NOW }))
+    await repo.create(entry({ timestamp: NOW + 5000 }))
+    now = NOW + 10_000
+    expect((await repo.query(window('t1'))).items.map((item) => item.timestamp)).toEqual([
+      NOW + 5000,
+      NOW
+    ])
+    now = NOW + 10_001
+    expect((await repo.query(window('t1'))).items.map((item) => item.timestamp)).toEqual([
+      NOW + 5000
+    ])
+  })
+
+  it('prunes what lapsed when it writes, so the cap counts live entries only', async () => {
+    let now = NOW
+    const repo = new InMemoryNotificationLogRepository({
+      retentionSeconds: 10,
+      maxEntriesPerTenant: 2,
+      now: () => now
+    })
+    await repo.create(entry({ timestamp: NOW }))
+    await repo.create(entry({ timestamp: NOW + 1 }))
+    now = NOW + 10_500
+    await repo.create(entry({ timestamp: now }))
+    expect((await repo.query(window('t1'))).items.map((item) => item.timestamp)).toEqual([now])
+  })
+
+  it('does not let a caller change a kept entry through what it wrote or read', async () => {
+    const repo = make()
+    const written = entry({ details: { a: 1 } })
+    await repo.create(written)
+    written.details = { a: 2 }
+    const [read] = (await repo.query(window('t1'))).items
+    expect(read?.details).toEqual({ a: 1 })
+    if (read) {
+      read.details = { a: 3 }
+    }
+    expect((await repo.query(window('t1'))).items[0]?.details).toEqual({ a: 1 })
+  })
+
+  it('never keeps metadata', async () => {
+    const repo = make()
+    await repo.create(entry({ metadata: { token: 'planted-token' } }))
+    expect(JSON.stringify(await repo.query(window('t1')))).not.toContain('planted-token')
+  })
+
+  it.each([
+    'maxEntriesPerTenant',
+    'maxActivityPerTenant',
+    'maxEntriesPlatform',
+    'maxActivityPlatform',
+    'retentionSeconds'
+  ] as const)('refuses %s when it is not a positive integer, by name', (field) => {
+    for (const bad of [0, -1, 1.5, Number.NaN]) {
+      let caught: unknown
+      try {
+        new InMemoryNotificationLogRepository({ [field]: bad })
+      } catch (error) {
+        caught = error
+      }
+      expect(caught).toMatchObject({ code: 'notification.invalid_query' })
+      expect(detailsOf(caught)).toEqual({ field })
+    }
+  })
+
+  it('refuses a cursor that is not a sequence number it issued', async () => {
+    const repo = make()
+    for (const cursor of ['', '0', '-1', '01', '1.5', 'x', '9'.repeat(17)]) {
+      const caught = await repo.query({ ...window('t1'), cursor }).catch((error: unknown) => error)
+      expect(caught).toMatchObject({ code: 'notification.invalid_query' })
+      expect(detailsOf(caught)).toEqual({ field: 'cursor' })
+    }
+  })
+
+  it('reads on from a cursor without repeating an entry', async () => {
+    const repo = make()
+    for (let index = 0; index < 3; index += 1) {
+      await repo.create(entry({ timestamp: NOW + index }))
+    }
+    const first = await repo.query({ ...window('t1'), limit: 1 })
+    const second = await repo.query({ ...window('t1'), limit: 5, cursor: first.nextCursor ?? '' })
+    expect(second.items.map((item) => item.timestamp - NOW)).toEqual([1, 0])
+    expect(second.nextCursor).toBeNull()
+  })
+})

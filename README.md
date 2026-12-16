@@ -395,6 +395,8 @@ BymaxNotificationModule.forRoot({
 
 **Control characters are escaped before your repository sees an entry.** An entry carries values a caller chose (a recipient, a user id, an error text, a template name), and a line feed in one of them starts a second record in a log or a store that writes lines. Every string of an entry, and every key and string value of its `metadata`, reaches `create` with the C0 and C1 controls, the Unicode line and paragraph separators and the bidirectional controls written as visible sequences (`\n`, `\r`, `\t`, `\uXXXX`); a backslash is left as it is, so a key that escapes to the text of an earlier key takes a `#2`, `#3` suffix instead of replacing it. Metadata is kept down to 3 levels of nesting below the `metadata` object; a subtree deeper than that arrives as `[depth limit]`, a cycle as `[circular]`, and a value that is not a plain object, an array or a primitive as `[non-plain value]`. The module does this for every writer it wires, and the `BYMAX_NOTIFICATION_LOG_REPOSITORY` token still resolves to your own repository. A host that builds `OtpService`, `EmailService` or `NotificationAuditInterceptor` itself, with `new`, bypasses the wiring and has its own repository's `create` escape the strings of the entry the same way. The length of a value is not bounded here. The failure lines the library logs from text it did not write (the reason an SMTP relay or the Resend API gives, and the error a template renderer throws at startup) carry it with the same escape; the error those providers throw keeps the text as it came, and is yours to escape if you log it.
 
+**Reading the log back.** `INotificationLogReader` is the read side: `query({ tenantId, entryClass, from, to, limit, channels?, verbs?, purpose?, cursor? })` answers `{ items, nextCursor }`, newest first, over the window `from` (included) to `to` (excluded). A `tenantId` of `null` is a platform read of every tenant. `limit` is 1 to `MAX_LOG_PAGE_SIZE` (100); a malformed query is refused with `notification.invalid_query` and a limit above the bound with `notification.limit_exceeded`, each naming the field and never the value. A cursor is opaque: pass back the one the last page gave. The log has two lists, told apart by the verb (`NOTIFICATION_LOG_VERB_CLASS`): `delivery` holds what was sent or tried (`sent`, `failed`, `skipped`, and the OTP verbs), `activity` holds what a user or an admin did (preferences, inbox and device changes). An entry on the `in_app` channel is always activity (`classOfEntry`). `InMemoryNotificationLogRepository` writes and reads, bounded per tenant and for the platform (`maxEntriesPerTenant` and `maxActivityPerTenant` default to 1000, `maxEntriesPlatform` and `maxActivityPlatform` to 5000, `retentionSeconds` to 604800), and keeps no `metadata`. An entry for an e-mail or push send that reached the provider also carries `durationMs` (whole milliseconds) and, when it failed, `errorCode` (a `notification.*` code, never the provider's text). Run `notificationLogReaderContract` from `./testing` against a reader of your own.
+
 ### 7. Frontend Integration (React)
 
 The `./react` subpath is browser-only state and UX — it drives the OTP-input box and a countdown. **Verifying the code is your app's job**: the hooks carry no HTTP client and no Node builtins, so nothing about your API shape is assumed.
@@ -1318,6 +1320,22 @@ for (const contractCase of pushDeviceStoreContract(() => new InMemoryPushDeviceS
 }
 ```
 
+### Testing your own log reader (`./testing`)
+
+`notificationLogReaderContract(factory)` returns the cases an `INotificationLogReader` has to pass. The factory builds the writer and the reader under test, often one object.
+
+```ts
+import { InMemoryNotificationLogRepository } from '@bymax-one/nest-notification'
+import { notificationLogReaderContract } from '@bymax-one/nest-notification/testing'
+
+for (const contractCase of notificationLogReaderContract(() => {
+  const log = new InMemoryNotificationLogRepository()
+  return { writer: log, reader: log }
+})) {
+  it(contractCase.name, contractCase.run)
+}
+```
+
 ### Constants
 
 | Export                      | Subpath                     | Purpose                                                        |
@@ -1632,12 +1650,15 @@ Type-only exports: they carry no runtime code. The hooks that use them are descr
 
 `otpStorageContract` itself is described in [Testing your own storage](#testing-your-own-storage-testing).
 
-| Name                                                    | What it is                                              | Shape, default and failure mode                                                                                                                                                                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `OtpStorageContractCase`                                | One executable obligation of an `IOtpStorage`.          | `{ name: string, run: () => Promise<void> }`. `name` suits a test title. `run` resolves when the storage honours the obligation and rejects with an `Error` whose message starts `IOtpStorage contract violated:` when it does not.              |
-| `OtpStorageContractOptions`                             | Timing options of `otpStorageContract`.                 | `expiryWaitMs?: number`: milliseconds the TTL cases wait for an entry to lapse. Default `1500`. It has to exceed the storage's own expiry granularity; no range is enforced.                                                                     |
-| `OtpStorageFactory`                                     | The function that hands the contract a storage to test. | `() => IOtpStorage \| Promise<IOtpStorage>`. It is called once per case, so each case gets its own storage. A factory that throws or rejects makes that case reject. Each case removes the keys it wrote when it ends, whether or not it failed. |
-| `PushDeviceStoreContractCase`, `PushDeviceStoreFactory` | The push device contract.                               | A case is `name` and `run()`. The factory answers the store a case runs against.                                                                                                                                                                 |
+| Name                                                                                                  | What it is                                              | Shape, default and failure mode                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OtpStorageContractCase`                                                                              | One executable obligation of an `IOtpStorage`.          | `{ name: string, run: () => Promise<void> }`. `name` suits a test title. `run` resolves when the storage honours the obligation and rejects with an `Error` whose message starts `IOtpStorage contract violated:` when it does not.                                            |
+| `OtpStorageContractOptions`                                                                           | Timing options of `otpStorageContract`.                 | `expiryWaitMs?: number`: milliseconds the TTL cases wait for an entry to lapse. Default `1500`. It has to exceed the storage's own expiry granularity; no range is enforced.                                                                                                   |
+| `OtpStorageFactory`                                                                                   | The function that hands the contract a storage to test. | `() => IOtpStorage \| Promise<IOtpStorage>`. It is called once per case, so each case gets its own storage. A factory that throws or rejects makes that case reject. Each case removes the keys it wrote when it ends, whether or not it failed.                               |
+| `PushDeviceStoreContractCase`, `PushDeviceStoreFactory`                                               | The push device contract.                               | A case is `name` and `run()`. The factory answers the store a case runs against.                                                                                                                                                                                               |
+| `NotificationLogReaderContractCase`, `NotificationLogReaderFactory`, `NotificationLogReaderUnderTest` | The log reader contract.                                | A case is `name` and `run()`. The factory answers the `{ writer, reader }` pair a case runs against; it is called once per case.                                                                                                                                               |
+| `NotificationLogQuery`, `NotificationLogPage`, `NotificationLogClass`                                 | What `INotificationLogReader.query` takes and answers.  | A query is `tenantId` (`null` for the platform), `entryClass` (`'delivery'` or `'activity'`), a `from`/`to` window in epoch milliseconds, a `limit` and optional `channels`, `verbs`, `purpose` and `cursor`. A page is `items` and `nextCursor` (`null` after the last page). |
+| `InMemoryNotificationLogOptions`                                                                      | The bounds of `InMemoryNotificationLogRepository`.      | `maxEntriesPerTenant`, `maxActivityPerTenant`, `maxEntriesPlatform`, `maxActivityPlatform`, `retentionSeconds` and a `now` clock; each a positive safe integer.                                                                                                                |
 
 #### Notification preferences
 

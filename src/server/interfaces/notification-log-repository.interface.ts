@@ -6,6 +6,7 @@
  * ClickHouse, BigQuery, …); the library only describes the entry shape.
  */
 
+import type { NotificationErrorCode } from '../../shared/constants/error-codes'
 import type { NotificationChannel } from '../../shared/types/notification-channel.types'
 
 /** Event verb recorded on a {@link NotificationLogEntry}. */
@@ -57,6 +58,16 @@ export interface NotificationLogEntry {
    * basic `550` cannot — a content rejection from a blocked sender.
    */
   deliveryEnhancedStatus?: string
+  /**
+   * How long the provider call took, in whole milliseconds, from handing it the message to its
+   * answer or its failure. Filled for e-mail and push sends that reached the provider.
+   */
+  durationMs?: number
+  /**
+   * The library's own code for a failed send (`notification.<name>`), never provider text. Filled for
+   * e-mail and push sends that failed.
+   */
+  errorCode?: NotificationErrorCode
   /**
    * Tenant the event belongs to. `''` on an entry of `NotificationAuditInterceptor` that no
    * `tenantIdResolver` answered for; `metadata.claimedTenantId` then keeps the caller's value,
@@ -112,4 +123,55 @@ export interface INotificationLogRepository {
 
   /** Repository name (e.g. `'prisma'`, `'noop'`). */
   readonly name: string
+}
+
+/**
+ * What an entry is for. A `delivery` entry records a message handed to, or refused by, a
+ * provider, or a step of an OTP. An `activity` entry records a change a user or an operator made.
+ */
+export type NotificationLogClass = 'delivery' | 'activity'
+
+/** What a {@link INotificationLogReader} is asked for. */
+export interface NotificationLogQuery {
+  /** The tenant to read, or `null` for the platform-wide list (only a platform method passes it). */
+  tenantId: string | null
+  /** Which list to read: a real send is never mixed with activity. */
+  entryClass: NotificationLogClass
+  /** Only these channels, when given. */
+  channels?: readonly NotificationLogChannel[]
+  /** Only these verbs, when given. */
+  verbs?: readonly NotificationLogVerb[]
+  /** Only this template name or OTP purpose (exact match), when given. */
+  purpose?: string
+  /** Start of the window, epoch milliseconds, inclusive. */
+  from: number
+  /** End of the window, epoch milliseconds, exclusive. */
+  to: number
+  /** The most entries to return. */
+  limit: number
+  /** The `nextCursor` of the previous page, when reading on. */
+  cursor?: string
+}
+
+/** One page of entries, newest first. */
+export interface NotificationLogPage {
+  /** The entries of the page. */
+  items: NotificationLogEntry[]
+  /** Pass as `cursor` to read on, or `null` after the last page. */
+  nextCursor: string | null
+}
+
+/**
+ * Optional read side of an audit repository. It is separate from {@link INotificationLogRepository}
+ * so a repository written before it keeps compiling.
+ */
+export interface INotificationLogReader {
+  /**
+   * Reads one page of entries, newest first.
+   *
+   * @param params - What to read.
+   * @returns The page.
+   * @throws NotificationException (`INVALID_QUERY`) When `cursor` is not one this reader issued.
+   */
+  query(params: NotificationLogQuery): Promise<NotificationLogPage>
 }
