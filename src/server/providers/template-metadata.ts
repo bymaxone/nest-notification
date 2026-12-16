@@ -40,7 +40,8 @@ export function copyMeta(meta: unknown): unknown {
   }
   const copy = copyByName(meta, ['name', 'whenSent', 'variables'])
   if (Array.isArray(copy['variables'])) {
-    copy['variables'] = (copy['variables'] as unknown[]).map((variable) =>
+    // `Array.from` reads a hole as `undefined`, which the validation then refuses; `map` would keep the hole.
+    copy['variables'] = Array.from(copy['variables'] as unknown[], (variable) =>
       typeof variable === 'object' && variable !== null
         ? copyByName(variable, ['name', 'sample'])
         : variable

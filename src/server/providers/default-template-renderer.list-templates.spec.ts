@@ -3,6 +3,12 @@ import { DefaultTemplateRenderer, type TemplateDefinition } from './default-temp
 const make = (templates: Record<string, unknown>): DefaultTemplateRenderer =>
   new DefaultTemplateRenderer({ templates: templates as Record<string, TemplateDefinition> })
 
+/** The list with its middle entry removed, leaving a hole. */
+const withHole = (list: unknown[]): unknown[] => {
+  Reflect.deleteProperty(list, 1)
+  return list
+}
+
 describe('DefaultTemplateRenderer.listTemplates', () => {
   it('describes a template from the metadata it declared', async () => {
     const renderer = make({
@@ -115,7 +121,18 @@ describe('DefaultTemplateRenderer.listTemplates', () => {
     ['a variable that is not an object', { variables: ['x'] }],
     ['a variable without a sample', { variables: [{ name: 'x' }] }],
     ['a variable without a name', { variables: [{ sample: 'x' }] }],
-    ['a variable whose sample is not a string', { variables: [{ name: 'x', sample: 1 }] }]
+    ['a variable whose sample is not a string', { variables: [{ name: 'x', sample: 1 }] }],
+    ['a list that is only a hole', { variables: new Array<unknown>(1) }],
+    [
+      'a list with a hole after a variable',
+      {
+        variables: withHole([
+          { name: 'x', sample: 's' },
+          { name: 'z', sample: 'u' },
+          { name: 'y', sample: 't' }
+        ])
+      }
+    ]
   ])('refuses %s at construction', (_label, meta) => {
     expect(() => make({ 'a::en': { subject: 'S', html: 'h', meta } })).toThrow(
       'Invalid template "a::en"'
