@@ -222,7 +222,7 @@ export class RedisNotificationLogRepository
     const colon = element.indexOf(':')
     try {
       const entry: unknown = parse(element.slice(colon + 1))
-      return typeof entry === 'object' && entry !== null
+      return entry !== null
         ? [{ seq: Number(element.slice(0, colon)), entry: entry as NotificationLogEntry }]
         : []
     } catch {

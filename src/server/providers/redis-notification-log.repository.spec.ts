@@ -27,6 +27,11 @@ function entry(change: Partial<NotificationLogEntry> = {}): NotificationLogEntry
   }
 }
 
+function detailsOf(error: unknown): unknown {
+  return (error as { getResponse: () => { error: { details: unknown } } }).getResponse().error
+    .details
+}
+
 function window(tenantId: string | null, entryClass: 'delivery' | 'activity' = 'delivery') {
   return { tenantId, entryClass, from: 0, to: NOW * 2, limit: 100 } as const
 }
@@ -160,8 +165,54 @@ describe('RedisNotificationLogRepository', () => {
     ['maxEntriesPlatform', 1.5],
     ['maxActivityPlatform', Number.NaN],
     ['retentionSeconds', 0]
-  ])('refuses %s of %p', (name, value) => {
-    expect(() => make({ [name]: value })).toThrow()
+  ])('refuses %s of %p, naming it', (name, value) => {
+    let refusal: unknown
+    try {
+      make({ [name]: value })
+    } catch (error) {
+      refusal = error
+    }
+    expect(refusal).toMatchObject({ code: 'notification.invalid_query' })
+    expect(detailsOf(refusal)).toEqual({ field: name })
+  })
+
+  describe('cursor', () => {
+    async function seeded(): Promise<RedisNotificationLogRepository> {
+      const repo = make()
+      for (let index = 0; index < 11; index += 1) await repo.create(entry())
+      return repo
+    }
+
+    it.each([
+      ['0'],
+      ['01'],
+      ['-1'],
+      ['1.5'],
+      [' 1'],
+      ['1 '],
+      ['x1'],
+      ['1x'],
+      ['12345678901234567'],
+      ['12'],
+      ['']
+    ])('refuses the cursor %j, naming the cursor field', async (cursor) => {
+      const repo = await seeded()
+      const refusal = await repo.query({ ...window('t1'), cursor }).then(
+        () => undefined,
+        (error: unknown) => error
+      )
+      expect(refusal).toMatchObject({ code: 'notification.invalid_query' })
+      expect(detailsOf(refusal)).toEqual({ field: 'cursor' })
+    })
+
+    it.each([['1'], ['10'], ['11']])(
+      'answers the cursor %j, up to the last number issued',
+      async (cursor) => {
+        const repo = await seeded()
+        const page = await repo.query({ ...window('t1'), cursor })
+        expect(page.items).toHaveLength(Number(cursor) - 1)
+      }
+    )
   })
 
   it('reads the real clock when none is given', async () => {

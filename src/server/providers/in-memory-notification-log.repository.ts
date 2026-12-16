@@ -29,6 +29,7 @@ import { classOfEntry } from '../utils/notification-log-class'
 import { assertLogQuery } from '../utils/notification-log-query'
 
 const MS_PER_SECOND = 1000
+/** The default bounds the in-memory and the Redis log repositories share; an option overrides one. */
 export const LOG_DEFAULTS = {
   maxEntriesPerTenant: 1000,
   maxActivityPerTenant: 1000,

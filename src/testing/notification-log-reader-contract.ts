@@ -364,6 +364,10 @@ const CASES: readonly Case[] = [
       await writer.create(entry(scope, 1, { channel: 'push', verb: 'push_device_registered' }))
       await writer.create(entry(scope, 2))
       await writer.create(entry(scope, 3))
+      const other = await answered(() =>
+        reader.query(query(scope, { tenantId: scope.otherTenantId }))
+      )
+      check(other.length === 2, 'a read of a tenant must answer the two entries it holds')
       const { nextCursor: cursor } = await reader.query(query(scope, { limit: 1 }))
       check(cursor !== null, 'a page of one entry out of two must answer a cursor')
       const elsewhere = await answered(() =>

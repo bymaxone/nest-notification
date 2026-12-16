@@ -39,6 +39,17 @@ describe('RedisNotificationLogRepository against a real Redis', () => {
   const window = (tenantId: string | null) =>
     ({ tenantId, entryClass: 'delivery', from: 0, to: Date.now() + 60_000, limit: 100 }) as const
 
+  const walk = async (repo: RedisNotificationLogRepository): Promise<string[]> => {
+    const walked: string[] = []
+    let cursor: string | undefined
+    do {
+      const page = await repo.query({ ...window('t'), limit: 7, ...(cursor ? { cursor } : {}) })
+      walked.push(...page.items.map((item) => item.userId as string))
+      cursor = page.nextCursor ?? undefined
+    } while (cursor !== undefined)
+    return walked
+  }
+
   beforeAll(async () => {
     container = await new GenericContainer(REDIS_IMAGE).withExposedPorts(REDIS_PORT).start()
     redis = new Redis(container.getMappedPort(REDIS_PORT), container.getHost())
@@ -75,34 +86,42 @@ describe('RedisNotificationLogRepository against a real Redis', () => {
     expect((await repo.query(window(null))).items).toHaveLength(8)
   })
 
-  it('answers the newest written first and numbers every write once under concurrency', async () => {
+  it('answers the newest written first', async () => {
     const repo = repository()
-    const writes = Array.from({ length: 20 }, (_, index) =>
-      repo.create(entry({ userId: `u${index}` }))
+    for (let index = 0; index < 20; index += 1) await repo.create(entry({ userId: `u${index}` }))
+    const walked = await walk(repo)
+    expect(walked).toEqual(Array.from({ length: 20 }, (_, index) => `u${19 - index}`))
+  })
+
+  it('numbers every concurrent write once, across every page', async () => {
+    const repo = repository()
+    await Promise.all(
+      Array.from({ length: 20 }, (_, index) => repo.create(entry({ userId: `u${index}` })))
     )
-    await Promise.all(writes)
-    const walked: string[] = []
-    let cursor: string | undefined
-    do {
-      const page = await repo.query({ ...window('t'), limit: 7, ...(cursor ? { cursor } : {}) })
-      walked.push(...page.items.map((item) => item.userId as string))
-      cursor = page.nextCursor ?? undefined
-    } while (cursor !== undefined)
+    const walked = await walk(repo)
     expect(walked).toHaveLength(20)
     expect(new Set(walked).size).toBe(20)
   })
 
-  it('expires both lists after the retention, and renews it on a write', async () => {
+  it('renews the expiry of both lists on a write', async () => {
     const repo = repository({ retentionSeconds: 100 })
     await repo.create(entry())
-    for (const key of [`{${namespace}:log}:p:delivery`]) {
-      const ttl = await redis.ttl(key)
-      expect(ttl).toBeGreaterThan(0)
-      expect(ttl).toBeLessThanOrEqual(100)
-    }
-    const tenantKeys = (await redis.keys(`{${namespace}:log}:t:*`)) as string[]
-    expect(tenantKeys).toHaveLength(1)
-    expect(await redis.ttl(tenantKeys[0] as string)).toBeGreaterThan(0)
+    const keys = [
+      `{${namespace}:log}:p:delivery`,
+      ...((await redis.keys(`{${namespace}:log}:t:*`)) as string[])
+    ]
+    expect(keys).toHaveLength(2)
+    for (const key of keys) await redis.expire(key, 5)
+    await repo.create(entry())
+    for (const key of keys) expect(await redis.ttl(key)).toBeGreaterThan(5)
+  })
+
+  it('drops both lists once the retention has passed', async () => {
+    const repo = repository({ retentionSeconds: 1 })
+    await repo.create(entry())
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    expect(await redis.keys(`{${namespace}:log}:*`)).toEqual([`{${namespace}:log}:seq`])
+    expect((await repo.query(window('t'))).items).toHaveLength(0)
   })
 
   it('writes an entry with a blank tenant id and shows it to a platform read only', async () => {
