@@ -171,6 +171,23 @@ describe('RedisNotificationLogRepository', () => {
     const high = String.fromCharCode(0xd800)
     const low = String.fromCharCode(0xdc00)
 
+    it.each([[null], [undefined], [7]])(
+      'refuses %j, which is not a string, and writes nothing',
+      async (tenantId) => {
+        const redis = new LogRedisDouble()
+        const refusal = await make({}, redis)
+          .create(entry({ tenantId: tenantId as never }))
+          .catch((error: unknown) => error)
+        expect(refusal).toMatchObject({ code: 'notification.invalid_scope_identifier' })
+        expect(detailsOf(refusal)).toEqual({
+          boundary: 'NotificationLogWriter',
+          parameter: 'tenantId',
+          reason: `expected a string, received ${typeof tenantId}`
+        })
+        expect(redis.calls).toHaveLength(0)
+      }
+    )
+
     it.each([
       ['a high surrogate', `a${high}`],
       ['a low surrogate', `a${low}`],

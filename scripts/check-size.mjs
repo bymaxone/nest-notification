@@ -43,9 +43,6 @@ const PACKAGE = openPackage(ROOT)
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
 // Observability 3_523 B is 30 B over 3_493 B: the metrics client has a longer import specifier.
-// Server 79_109 B is the measured 79_079 B plus 30 B: the Redis log repository (one atomic write script, one read script, the recipient mask and the cursor checks), the log reader, its class table, the in-memory
-// repository (with its bound validation, retention sweep and tenant cap), the stopwatch and the duration and error code on the
-// e-mail and push entries, and the one purpose rule the recording boundary and the reader share.
 // Server 79_214 B is the measured 79_184 B plus 30 B: the refusal of an ill-formed tenant id on a log write, sharing one check with the scope identifiers, and the guard on a reply to a Redis read.
 // Testing 11_982 B is the measured 11_952 B plus 30 B: the log reader contract cases, the exact message each broken reader must produce, a walk that survives a cyclic value and stops at a depth, and the cases for equal timestamps, a blank tenant id and a cursor taken to another list.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.

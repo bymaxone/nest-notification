@@ -223,6 +223,19 @@ describe('assertWellFormedId', () => {
     }
   )
 
+  it.each([[null], [undefined], [42], [{}]])('refuses %j, which is not a string', (value) => {
+    let refusal: unknown
+    try {
+      assertWellFormedId('Owner', 'tenantId', value as never)
+    } catch (error) {
+      refusal = error
+    }
+    expect(refusal).toMatchObject({
+      code: 'notification.invalid_scope_identifier',
+      message: `[Owner] tenantId expected a string, received ${typeof value}`
+    })
+  })
+
   it.each(['', 'tenant', 'a\u{1F600}'])('accepts %j, a blank id included', (value) => {
     expect(() => assertWellFormedId('Owner', 'tenantId', value)).not.toThrow()
   })
