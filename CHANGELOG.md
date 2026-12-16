@@ -79,7 +79,11 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
   `classOfEntry`; an `in_app` entry is always activity). `InMemoryNotificationLogRepository`
   writes and reads it with bounds per tenant and for the platform, a retention and a `maxTenants`
   (the tenant written least recently is dropped), and keeps no `metadata`. New types `NotificationLogQuery`, `NotificationLogPage`
-  and `NotificationLogClass`, and `notificationLogReaderContract` in `./testing`.
+  and `NotificationLogClass`, and `notificationLogReaderContract` in `./testing`. The contract holds
+  entries of one millisecond to the order they were written, refuses an empty or whitespace tenant
+  id, keeps a cursor from moving a read to another tenant or class, and refuses a returned value
+  nested deeper than 64 levels. A cursor is bound to nothing, so one taken from another list can
+  repeat an entry.
 - `NotificationLogEntry` gains `durationMs` and `errorCode`. `EmailService` and `PushService` fill
   `durationMs` (whole milliseconds the provider call took) on a send that reached the provider, and
   `errorCode` (`notification.email_send_failed` or `notification.push_send_failed`) on a failed

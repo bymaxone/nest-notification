@@ -10,6 +10,7 @@ import type {
   INotificationLogReader,
   INotificationLogRepository,
   NotificationLogEntry,
+  NotificationLogPage,
   NotificationLogQuery
 } from '../server/interfaces/notification-log-repository.interface'
 
@@ -84,22 +85,47 @@ function query(scope: Scope, change: Partial<NotificationLogQuery> = {}): Notifi
   }
 }
 
+/** Every entry of the scope's delivery list, two to a page, followed through the cursor. */
+async function walk(reader: INotificationLogReader, scope: Scope): Promise<NotificationLogEntry[]> {
+  const seen: NotificationLogEntry[] = []
+  let cursor: string | undefined
+  for (let pages = 0; pages < 5; pages += 1) {
+    const page = await reader.query(query(scope, { limit: 2, ...(cursor ? { cursor } : {}) }))
+    seen.push(...page.items)
+    if (page.nextCursor === null) {
+      break
+    }
+    cursor = page.nextCursor
+  }
+  return seen
+}
+
 /** A value no refusal may carry: it is planted in the query and must never come back. */
 const PLANTED = 'planted-by-the-contract-7f3a'
 
+/** The most objects one inside another that a returned value may hold, the item itself counted. */
+const MAX_DEPTH = 64
+
 /**
- * Whether `planted` is `value` or sits at any depth inside it, in an object or an array. An object
- * is entered once, so a reader's cyclic value ends the walk instead of overflowing the stack.
+ * Whether `planted` is in `value`, or sits at any depth inside it, in an object or an array. An object
+ * is entered once, so a reader's cyclic value ends the walk instead of overflowing the stack, and a
+ * value nested deeper than {@link MAX_DEPTH} fails the contract instead of overflowing it.
  */
-function carries(value: unknown, planted: string, seen = new WeakSet<object>()): boolean {
-  if (value === planted) {
-    return true
+function carries(
+  value: unknown,
+  planted: string,
+  seen = new WeakSet<object>(),
+  depth = 0
+): boolean {
+  if (typeof value === 'string') {
+    return value.includes(planted)
   }
   if (typeof value !== 'object' || value === null || seen.has(value)) {
     return false
   }
+  check(depth < MAX_DEPTH, `a returned value must not nest deeper than ${MAX_DEPTH} levels`)
   seen.add(value)
-  return Object.values(value).some((inner) => carries(inner, planted, seen))
+  return Object.values(value).some((inner) => carries(inner, planted, seen, depth + 1))
 }
 
 /**
@@ -108,7 +134,8 @@ function carries(value: unknown, planted: string, seen = new WeakSet<object>()):
 async function refused(
   read: () => Promise<unknown>,
   code: string,
-  fields: readonly string[]
+  fields: readonly string[],
+  key: 'field' | 'parameter' = 'field'
 ): Promise<boolean> {
   try {
     await read()
@@ -124,12 +151,32 @@ async function refused(
       getResponse?: () => { error?: { details?: Record<string, unknown> | null } }
     }
     const details = getResponse?.call(error)?.error?.details
-    const named = details?.field
+    const named = key === 'field' ? details?.field : details?.parameter
     const carried = [message, ...Object.values(details ?? {})].some((part) =>
-      String(part).includes(PLANTED)
+      carries(part, PLANTED)
     )
     return got === code && typeof named === 'string' && fields.includes(named) && !carried
   }
+}
+
+/**
+ * What the read answers, or nothing when the store refuses the cursor as one it did not issue; any
+ * other failure is the reader's own and ends the case.
+ */
+async function answered(read: () => Promise<NotificationLogPage>): Promise<NotificationLogEntry[]> {
+  try {
+    return (await read()).items
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'notification.invalid_query') {
+      return []
+    }
+    throw error
+  }
+}
+
+/** Whether no two of the entries are the same instant, which the contract's entries never share. */
+function isDistinct(items: readonly NotificationLogEntry[]): boolean {
+  return new Set(items.map((item) => item.timestamp)).size === items.length
 }
 
 async function ages(
@@ -148,16 +195,7 @@ const CASES: readonly Case[] = [
       for (let age = 0; age < 5; age += 1) {
         await writer.create(entry(scope, age))
       }
-      const seen: number[] = []
-      let cursor: string | undefined
-      for (let pages = 0; pages < 5; pages += 1) {
-        const page = await reader.query(query(scope, { limit: 2, ...(cursor ? { cursor } : {}) }))
-        seen.push(...page.items.map((item) => item.timestamp - scope.now))
-        if (page.nextCursor === null) {
-          break
-        }
-        cursor = page.nextCursor
-      }
+      const seen = (await walk(reader, scope)).map((item) => item.timestamp - scope.now)
       check(
         seen.join() === '4,3,2,1,0',
         `the pages must hold 4,3,2,1,0 in turn, got ${seen.join()}`
@@ -288,6 +326,67 @@ const CASES: readonly Case[] = [
       check(
         await bad({ channels: [] }, 'notification.invalid_query', 'channels'),
         'an empty channel list'
+      )
+    }
+  ],
+  [
+    'orders entries of one millisecond by when they were written',
+    async ({ writer, reader }, scope): Promise<void> => {
+      for (const recipient of ['a', 'b', 'c']) {
+        await writer.create(entry(scope, 0, { recipient }))
+      }
+      const seen = (await walk(reader, scope)).map((item) => item.recipient).join()
+      check(
+        seen === 'c,b,a',
+        `entries of one millisecond must come newest written first, got ${seen}`
+      )
+    }
+  ],
+  [
+    'refuses a tenant id that cannot identify a tenant',
+    async ({ reader }, scope): Promise<void> => {
+      const blank = async (tenantId: string): Promise<boolean> =>
+        refused(
+          () => reader.query(query(scope, { tenantId })),
+          'notification.invalid_scope_identifier',
+          ['tenantId'],
+          'parameter'
+        )
+      check(await blank(''), 'an empty tenant id')
+      check(await blank('   '), 'a whitespace tenant id')
+    }
+  ],
+  [
+    'keeps a cursor from moving a read to another tenant or class',
+    async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(entry(scope, 4, { tenantId: scope.otherTenantId }))
+      await writer.create(entry(scope, 0, { tenantId: scope.otherTenantId }))
+      await writer.create(entry(scope, 1, { channel: 'push', verb: 'push_device_registered' }))
+      await writer.create(entry(scope, 2))
+      await writer.create(entry(scope, 3))
+      const { nextCursor: cursor } = await reader.query(query(scope, { limit: 1 }))
+      check(cursor !== null, 'a page of one entry out of two must answer a cursor')
+      const elsewhere = await answered(() =>
+        reader.query(query(scope, { tenantId: scope.otherTenantId, cursor }))
+      )
+      check(
+        elsewhere.every((item) => item.tenantId === scope.otherTenantId),
+        'a cursor must not move a read to another tenant'
+      )
+      check(
+        isDistinct(elsewhere),
+        'a read with a cursor from another tenant must not repeat an entry'
+      )
+      const activity = await answered(() =>
+        reader.query(query(scope, { entryClass: 'activity', cursor }))
+      )
+      check(
+        activity.every((item) => item.verb === 'push_device_registered'),
+        'a cursor must not move a read to another class'
+      )
+      check(
+        isDistinct(activity),
+        'a read with a cursor from another class must not repeat an entry'
       )
     }
   ]

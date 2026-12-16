@@ -24,6 +24,9 @@ const FILTERS =
   'filters by channel, verb and purpose, and by a window that includes from and excludes to'
 const FIELDS = 'returns the duration and the error code it was given and never the metadata'
 const REFUSALS = 'refuses a malformed query by naming the field, never by echoing it'
+const TIES = 'orders entries of one millisecond by when they were written'
+const BLANK = 'refuses a tenant id that cannot identify a tenant'
+const MOVES = 'keeps a cursor from moving a read to another tenant or class'
 
 type Answer = (
   inner: INotificationLogReader,
@@ -92,6 +95,97 @@ const omit = (item: NotificationLogEntry, key: keyof NotificationLogEntry): Noti
   Object.fromEntries(
     Object.entries(item).filter(([name]) => name !== key)
   ) as unknown as NotificationLogEntry
+
+/** A reader that pages by offset over the whole list, which it orders itself. */
+const ordering =
+  (order: (items: NotificationLogEntry[]) => NotificationLogEntry[]): Answer =>
+  async (inner, query) => {
+    const { items } = await inner.query({ ...without(query, 'cursor'), limit: 100 })
+    const all = order([...items])
+    const start = query.cursor === undefined ? 0 : Number(query.cursor)
+    const end = start + query.limit
+    return { items: all.slice(start, end), nextCursor: end < all.length ? String(end) : null }
+  }
+
+/** A reader that takes the timestamp of the last entry of a page as its cursor. */
+const pagingByTime: Answer = async (inner, query) => {
+  const { items } = await inner.query({ ...without(query, 'cursor'), limit: 100 })
+  const before = query.cursor === undefined ? Infinity : Number(query.cursor)
+  const rest = items.filter((item) => item.timestamp < before)
+  const page = rest.slice(0, query.limit)
+  const last = page.at(-1)
+  return {
+    items: page,
+    nextCursor: rest.length > page.length && last ? String(last.timestamp) : null
+  }
+}
+
+/** A reader that lets a blank tenant id through as a tenant with no entry. */
+const acceptingTenant =
+  (blank: (id: string) => boolean): Answer =>
+  async (inner, query) =>
+    query.tenantId !== null && blank(query.tenantId)
+      ? { items: [], nextCursor: null }
+      : inner.query(query)
+
+/** A reader that reads the `key` a cursor was issued for, whatever the query now asks. */
+const trusting = (key: 'tenantId' | 'entryClass'): Answer => {
+  const issued = new Map<string, NotificationLogQuery>()
+  return async (inner, query) => {
+    const source = query.cursor === undefined ? undefined : issued.get(query.cursor)
+    const page = await inner.query(source ? { ...query, [key]: source[key] } : query)
+    if (page.nextCursor !== null) {
+      issued.set(page.nextCursor, query)
+    }
+    return page
+  }
+}
+
+/** A reader that refuses a cursor asked for under a tenant or class other than the issued one. */
+const bindingCursors = (): Answer => {
+  const issued = new Map<string, string>()
+  return async (inner, query) => {
+    const scope = `${query.tenantId}/${query.entryClass}`
+    if (query.cursor !== undefined && issued.get(query.cursor) !== scope) {
+      throw new NotificationException('INVALID_QUERY', { field: 'cursor' })
+    }
+    const page = await inner.query(query)
+    if (page.nextCursor !== null) {
+      issued.set(page.nextCursor, scope)
+    }
+    return page
+  }
+}
+
+/** A reader that never answers a cursor, so a page that is not the last cannot be followed. */
+const withoutCursor: Answer = async (inner, query) => ({
+  ...(await inner.query(query)),
+  nextCursor: null
+})
+
+/** A reader that answers its first item twice to a read with a cursor in the `entryClass` list. */
+const repeating =
+  (entryClass: NotificationLogQuery['entryClass']): Answer =>
+  async (inner, query) => {
+    const page = await inner.query(query)
+    const [first] = page.items
+    return query.cursor !== undefined && query.entryClass === entryClass && first
+      ? { ...page, items: [first, ...page.items] }
+      : page
+  }
+
+/** `levels` objects, one inside the next, the innermost holding a string. */
+const nest = (levels: number): Record<string, unknown> => {
+  let value: Record<string, unknown> = { inner: 'leaf' }
+  for (let level = 1; level < levels; level += 1) {
+    value = { inner: value }
+  }
+  return value
+}
+
+/** A reader that returns every item with a value of `levels` nested objects under `details`. */
+const nestedDetails = (levels: number): Answer =>
+  mapItems((item) => ({ ...item, details: nest(levels) }))
 
 /**
  * One broken reader per rule, and per half of a rule held by two conditions: what it does, how it
@@ -401,6 +495,78 @@ const BROKEN: Array<[string, Answer, string, string]> = [
       inner.query(query.channels?.length === 0 ? without(query, 'channels') : query),
     REFUSALS,
     'an empty channel list'
+  ],
+  [
+    'echoes the query inside a nested value of the refusal details',
+    refusing((error, query) => {
+      throw new NotificationException(codeKey(error), {
+        field: fieldOf(error),
+        echoed: { query: [query.purpose] }
+      })
+    }),
+    REFUSALS,
+    'a limit of 0'
+  ],
+  [
+    'answers equal timestamps oldest written first',
+    ordering((items) => items.sort((a, b) => a.timestamp - b.timestamp).reverse()),
+    TIES,
+    'entries of one millisecond must come newest written first, got a,b,c'
+  ],
+  [
+    'pages by the timestamp of the last entry',
+    pagingByTime,
+    TIES,
+    'entries of one millisecond must come newest written first, got c,b'
+  ],
+  ['answers an empty tenant id', acceptingTenant((id) => id === ''), BLANK, 'an empty tenant id'],
+  [
+    'answers a whitespace tenant id',
+    acceptingTenant((id) => id !== '' && id.trim() === ''),
+    BLANK,
+    'a whitespace tenant id'
+  ],
+  [
+    'answers no cursor to a page that is not the last',
+    withoutCursor,
+    MOVES,
+    'a page of one entry out of two must answer a cursor'
+  ],
+  [
+    'reads the tenant a cursor was issued for',
+    trusting('tenantId'),
+    MOVES,
+    'a cursor must not move a read to another tenant'
+  ],
+  [
+    'reads the class a cursor was issued for',
+    trusting('entryClass'),
+    MOVES,
+    'a cursor must not move a read to another class'
+  ],
+  [
+    'repeats an entry to a cursor from another tenant',
+    repeating('delivery'),
+    MOVES,
+    'a read with a cursor from another tenant must not repeat an entry'
+  ],
+  [
+    'repeats an entry to a cursor from another class',
+    repeating('activity'),
+    MOVES,
+    'a read with a cursor from another class must not repeat an entry'
+  ],
+  [
+    'returns a value nested 65 levels deep',
+    nestedDetails(64),
+    FIELDS,
+    'a returned value must not nest deeper than 64 levels'
+  ],
+  [
+    'returns a value nested 10000 levels deep',
+    nestedDetails(10_000),
+    FIELDS,
+    'a returned value must not nest deeper than 64 levels'
   ]
 ]
 
@@ -425,7 +591,9 @@ const ALLOWED: Array<[string, Answer, string]> = [
         : page
     },
     TENANTS
-  ]
+  ],
+  ['refuses a cursor asked for under another tenant or class', bindingCursors(), MOVES],
+  ['returns a value nested 64 levels deep', nestedDetails(63), FIELDS]
 ]
 
 describe('notificationLogReaderContract', () => {
@@ -458,6 +626,19 @@ describe('notificationLogReaderContract', () => {
 
       await expect(held?.run()).resolves.toBeUndefined()
     })
+  })
+
+  it('should let a reader that fails on a cursor from elsewhere fail with its own error', async () => {
+    const held = notificationLogReaderContract(
+      through(async (inner, query) => {
+        if (query.cursor !== undefined) {
+          throw new Error('boom')
+        }
+        return inner.query(query)
+      })
+    ).find((one) => one.name === MOVES)
+
+    await expect(held?.run()).rejects.toThrow(new Error('boom'))
   })
 
   it('should name every case it proves is able to fail', () => {
