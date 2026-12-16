@@ -501,6 +501,11 @@ describe('an ill-formed tenant id on a write', () => {
     const repo = make()
     const refusal = await repo.create(stamped(tenantId)).catch((error: unknown) => error)
     expect(refusal).toMatchObject({ code: 'notification.invalid_scope_identifier' })
+    expect(detailsOf(refusal)).toEqual({
+      boundary: 'NotificationLogWriter',
+      parameter: 'tenantId',
+      reason: 'is not well-formed UTF-16'
+    })
     expect(JSON.stringify(refusal)).not.toContain(tenantId)
     expect(heldKeys(repo)).toEqual([])
   })

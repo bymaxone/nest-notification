@@ -73,6 +73,17 @@ describe('RedisNotificationLogRepository', () => {
     expect(redis.calls[0]?.keys[0]).toBe('{notification:log}:seq')
   })
 
+  it('reads a list together with the sequence key of the same namespace', async () => {
+    const redis = new LogRedisDouble()
+    const repo = make({ namespace: 'app' }, redis)
+    await repo.create(entry())
+    await repo.query(window('t1'))
+    const read = redis.calls[1]
+    expect(read?.keys).toHaveLength(2)
+    expect(read?.keys[1]).toBe('{app:log}:seq')
+    expect(read?.keys[0]?.startsWith('{app:log}:')).toBe(true)
+  })
+
   it('stores the recipient masked whatever it was given, and never the metadata', async () => {
     const redis = new LogRedisDouble()
     const repo = make({}, redis)
