@@ -306,6 +306,15 @@ export class PushService {
     return { lastAcceptedAt: this.lastAcceptedAt, lastRefusedAt: this.lastRefusedAt }
   }
 
+  /** Writes the warning for a provider answer and remembers what it showed of the credentials. */
+  private noteAnswer(delivered: readonly unknown[]): void {
+    this.warnAnswered(delivered)
+    this.observeCredentials(
+      delivered.map((result) => Reflect.get(Object(result), 'reason')),
+      delivered.some((result) => !hasFailed(result as PushSendResult['results'][number]))
+    )
+  }
+
   /** Remembers the instants a send showed the credentials accepted or refused. */
   private observeCredentials(reasons: readonly unknown[], accepted: boolean): void {
     const now = Date.now()
@@ -527,11 +536,7 @@ export class PushService {
     const durationMs = usable.length === 0 ? undefined : elapsed()
     const answer = answerOf(read.tokens, delivered)
     progress.stage = allFailed(answer.results) ? 'failed' : 'accepted'
-    this.warnAnswered(delivered)
-    this.observeCredentials(
-      delivered.map((result) => Reflect.get(Object(result), 'reason')),
-      delivered.some((result) => !hasFailed(result as PushSendResult['results'][number]))
-    )
+    this.noteAnswer(delivered)
     if (usable.length === 0) {
       await own(this.audit(this.auditEntry(scope, answer, durationMs)), OWNER)
       assertStandardRealmRoot(OWNER)
