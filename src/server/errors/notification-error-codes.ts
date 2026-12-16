@@ -229,6 +229,16 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.SERVICE_UNAVAILABLE,
     message: 'Push device store unavailable'
   },
+  DELIVERY_LOG_NOT_CONFIGURED: {
+    code: NOTIFICATION_ERROR_CODES.DELIVERY_LOG_NOT_CONFIGURED,
+    status: HttpStatus.CONFLICT,
+    message: 'The delivery log is not configured or cannot be read'
+  },
+  STORE_UNAVAILABLE: {
+    code: NOTIFICATION_ERROR_CODES.STORE_UNAVAILABLE,
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'A store did not answer in time'
+  },
   PUSH_INVALID_DEVICE: {
     code: NOTIFICATION_ERROR_CODES.PUSH_INVALID_DEVICE,
     status: HttpStatus.BAD_REQUEST,

@@ -1,0 +1,128 @@
+/**
+ * @fileoverview Holds the deadline to answering `notification.store_unavailable` for a read that
+ * is late or fails, passing a refusal the read raised itself through, and starting no step once
+ * the time is up.
+ * @layer admin
+ */
+
+import { NotificationException } from '@bymax-one/nest-notification'
+
+import { withDeadline } from './admin-deadline'
+
+describe('withDeadline', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('should answer what the work answers', async () => {
+    await expect(withDeadline(100, async () => 'done')).resolves.toBe('done')
+  })
+
+  it('should clear its timer once the work is done', async () => {
+    await withDeadline(100, async () => 'done')
+
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  it('should answer store_unavailable when the work is late', async () => {
+    const late = withDeadline(100, () => new Promise<never>(() => undefined))
+    const outcome = late.catch((error: unknown) => error)
+    await jest.advanceTimersByTimeAsync(100)
+
+    const error = await outcome
+    expect(error).toBeInstanceOf(NotificationException)
+    expect((error as NotificationException).code).toBe('notification.store_unavailable')
+  })
+
+  it('should say in its details that the cause is the timeout', async () => {
+    const outcome = withDeadline(100, () => new Promise<never>(() => undefined)).catch(
+      (error: unknown) => error as NotificationException
+    )
+    await jest.advanceTimersByTimeAsync(100)
+
+    const error = await outcome
+    expect((error.getResponse() as { error: { details: unknown } }).error.details).toEqual({
+      reason: 'timeout'
+    })
+  })
+
+  it('should raise the same refusal, with the timeout reason, from a late step', async () => {
+    let raised: unknown
+    const outcome = withDeadline(100, async (deadline) => {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      try {
+        deadline.assertOpen()
+      } catch (error) {
+        raised = error
+      }
+    }).catch((error: unknown) => error)
+    await jest.advanceTimersByTimeAsync(200)
+    await outcome
+
+    expect(raised).toBeInstanceOf(NotificationException)
+    expect((raised as NotificationException).code).toBe('notification.store_unavailable')
+    expect(
+      ((raised as NotificationException).getResponse() as { error: { details: unknown } }).error
+        .details
+    ).toEqual({ reason: 'timeout' })
+  })
+
+  it('should not answer before the time is up', async () => {
+    let settled = false
+    void withDeadline(100, () => new Promise<never>(() => undefined)).catch(() => {
+      settled = true
+    })
+    await jest.advanceTimersByTimeAsync(99)
+
+    expect(settled).toBe(false)
+    await jest.advanceTimersByTimeAsync(1)
+  })
+
+  it('should let a step that checks the deadline stop once the time is up', async () => {
+    let started = false
+    const outcome = withDeadline(100, async (deadline) => {
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      deadline.assertOpen()
+      started = true
+    }).catch((error: unknown) => error)
+    await jest.advanceTimersByTimeAsync(200)
+
+    expect((await outcome) as NotificationException).toBeInstanceOf(NotificationException)
+    expect(started).toBe(false)
+  })
+
+  it('should let a step run while the time is not up', async () => {
+    const result = await withDeadline(100, async (deadline) => {
+      deadline.assertOpen()
+      return 'open'
+    })
+
+    expect(result).toBe('open')
+  })
+
+  it('should keep the original error on cause when the work fails', async () => {
+    const original = new Error('store down')
+
+    const error = await withDeadline(100, async () => {
+      throw original
+    }).catch((raised: unknown) => raised)
+
+    expect((error as NotificationException).code).toBe('notification.store_unavailable')
+    expect((error as NotificationException).cause).toBeInstanceOf(Error)
+    expect(((error as NotificationException).cause as Error).message).toBe('store down')
+  })
+
+  it('should pass a refusal the work raised through unchanged', async () => {
+    const refusal = new NotificationException('INVALID_QUERY', { field: 'cursor' })
+
+    await expect(
+      withDeadline(100, async () => {
+        throw refusal
+      })
+    ).rejects.toBe(refusal)
+  })
+})

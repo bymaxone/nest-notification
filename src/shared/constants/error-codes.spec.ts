@@ -1,5 +1,5 @@
 /**
- * @fileoverview Pins `NOTIFICATION_ERROR_CODES` (exactly 42 unique codes, each namespaced under
+ * @fileoverview Pins `NOTIFICATION_ERROR_CODES` (exactly 44 unique codes, each namespaced under
  * "notification.", including the OTP email-delivery and email-missing-body codes) and the
  * `DEFAULT_TTLS` values (positive integer seconds, with the documented headline TTLs).
  * @layer shared
@@ -11,8 +11,8 @@ import { NOTIFICATION_ERROR_CODES } from './error-codes'
 describe('NOTIFICATION_ERROR_CODES', () => {
   // The catalog is a fixed public contract; a count drift means a code was
   // added/removed without updating the server definitions or this gate.
-  it('should declare exactly 42 error codes', () => {
-    expect(Object.keys(NOTIFICATION_ERROR_CODES)).toHaveLength(42)
+  it('should declare exactly 44 error codes', () => {
+    expect(Object.keys(NOTIFICATION_ERROR_CODES)).toHaveLength(44)
   })
 
   // Every value must be namespaced under `notification.` so consumer code can

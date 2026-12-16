@@ -122,6 +122,26 @@ export default defineConfig([
     sourcemap: false
   },
 
+  // Admin entry — the reads an operator console needs (configuration, delivery lists, templates and
+  // previews), for a host that mounts them behind its own guard. It reaches the server's tokens and
+  // exception through the package's own name; the main entry never imports it, so a host that does
+  // not use it loads none of it.
+  {
+    entry: { 'admin/index': 'src/admin/index.ts' },
+    format: ['esm'],
+    dts: true,
+    tsconfig: 'tsconfig.build.json',
+    outDir: 'dist',
+    outExtension: () => ({ js: '.mjs' }),
+    external: PEER_EXTERNALS,
+    esbuildPlugins: [SHARED_ERROR_CLASS],
+    target: 'node26',
+    clean: false,
+    splitting: false,
+    treeshake: true,
+    sourcemap: false
+  },
+
   // Push entry — the reference push adapters, for a host that wants one. The channel is in the
   // server entry; an adapter a host does not use costs it nothing.
   {

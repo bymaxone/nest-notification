@@ -43,6 +43,10 @@
       "types": "./dist/observability/index.d.ts",
       "default": "./dist/observability/index.mjs"
     },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "default": "./dist/admin/index.mjs"
+    },
     "./push": {
       "types": "./dist/push/index.d.ts",
       "default": "./dist/push/index.mjs"
@@ -70,6 +74,9 @@
       ],
       "observability": [
         "./dist/observability/index.d.ts"
+      ],
+      "admin": [
+        "./dist/admin/index.d.ts"
       ],
       "push": [
         "./dist/push/index.d.ts"

@@ -1,0 +1,180 @@
+/**
+ * @fileoverview The read side of the notification module for an operator console: configuration,
+ * delivery lists, templates and previews. It writes nothing, authorizes nothing and sends nothing.
+ * @layer admin
+ */
+
+import { Inject, Injectable, Optional } from '@nestjs/common'
+
+import {
+  BYMAX_NOTIFICATION_EMAIL_PROVIDER,
+  BYMAX_NOTIFICATION_LOG_REPOSITORY,
+  BYMAX_NOTIFICATION_OPTIONS,
+  BYMAX_NOTIFICATION_OTP_STORAGE,
+  BYMAX_NOTIFICATION_PUSH_PROVIDER,
+  BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
+  NoOpNotificationLogRepository,
+  NotificationException,
+  PushService
+} from '@bymax-one/nest-notification'
+import type {
+  IEmailProvider,
+  IEmailTemplateRenderer,
+  INotificationLogReader,
+  INotificationLogRepository,
+  IOtpStorage,
+  IPushProvider,
+  ResolvedNotificationOptions
+} from '@bymax-one/nest-notification'
+
+import { buildConfig } from './admin-config'
+import type { AdminSources } from './admin-config'
+import { issueCursor, openCursor } from './admin-cursor'
+import type { CursorScope } from './admin-cursor'
+import { withDeadline } from './admin-deadline'
+import { toDeliveryRecord, verbsFor } from './admin-delivery'
+import type { ResolvedAdminOptions } from './admin-options'
+import { listTemplates, previewTemplate } from './admin-templates'
+import { assertTenantId, checkDeliveryFilters } from './admin-validation'
+import { BYMAX_NOTIFICATION_ADMIN_OPTIONS } from './admin.constants'
+import type {
+  AdminDeliveryFilters,
+  AdminListDeliveriesInput,
+  AdminPreviewInput,
+  AdminTemplateList,
+  DeliveryPage,
+  NotificationAdminConfig,
+  TemplatePreview
+} from './admin.types'
+
+/** A provider Nest left out of an optional injection is `undefined`; the readers expect `null`. */
+function orNull<T>(value: T | null | undefined): T | null {
+  return value ?? null
+}
+
+/** Whether a repository can be read: it is not the no-op one and has a `query`. */
+function isReader(
+  repository: INotificationLogRepository | null
+): repository is INotificationLogRepository & INotificationLogReader {
+  return (
+    repository !== null &&
+    !(repository instanceof NoOpNotificationLogRepository) &&
+    typeof Reflect.get(repository, 'query') === 'function'
+  )
+}
+
+/**
+ * Reads of the notification module for an operator. The library ships no authorization: guard
+ * every route that calls this service, and guard `listDeliveriesPlatform` as a platform route.
+ */
+@Injectable()
+export class NotificationAdminService {
+  constructor(
+    @Inject(BYMAX_NOTIFICATION_ADMIN_OPTIONS) private readonly options: ResolvedAdminOptions,
+    @Inject(BYMAX_NOTIFICATION_OPTIONS)
+    private readonly resolved: Readonly<ResolvedNotificationOptions>,
+    @Optional()
+    @Inject(BYMAX_NOTIFICATION_EMAIL_PROVIDER)
+    private readonly emailProvider: IEmailProvider | null,
+    @Optional()
+    @Inject(BYMAX_NOTIFICATION_OTP_STORAGE)
+    private readonly otpStorage: IOtpStorage | null,
+    @Optional()
+    @Inject(BYMAX_NOTIFICATION_PUSH_PROVIDER)
+    private readonly pushProvider: IPushProvider | null,
+    @Optional()
+    @Inject(BYMAX_NOTIFICATION_LOG_REPOSITORY)
+    private readonly logRepository: INotificationLogRepository | null,
+    @Optional()
+    @Inject(BYMAX_NOTIFICATION_TEMPLATE_RENDERER)
+    private readonly renderer: IEmailTemplateRenderer | null,
+    @Optional() @Inject(PushService) private readonly pushService: PushService | null
+  ) {}
+
+  /** What the module is configured with: presence, names and numbers, never a credential. */
+  describeConfig(): Promise<NotificationAdminConfig> {
+    return withDeadline(this.options.timeoutMs, () => buildConfig(this.sources(), this.options))
+  }
+
+  /**
+   * One tenant's deliveries, newest first.
+   * @throws NotificationException `INVALID_QUERY`, `LIMIT_EXCEEDED`,
+   *   `DELIVERY_LOG_NOT_CONFIGURED`, `STORE_UNAVAILABLE`.
+   */
+  listDeliveries(input: AdminListDeliveriesInput): Promise<DeliveryPage> {
+    const tenantId = assertTenantId(Reflect.get(Object(input), 'tenantId'))
+    return this.deliveries(tenantId, input)
+  }
+
+  /**
+   * Every tenant's deliveries, newest first; each record carries its `tenantId`. This is a
+   * platform-wide read: the host must authorize it as one.
+   */
+  listDeliveriesPlatform(input: AdminDeliveryFilters): Promise<DeliveryPage> {
+    return this.deliveries(null, input)
+  }
+
+  /** The templates the renderer lists, or `isSupported: false` when it cannot list them. */
+  listTemplates(): Promise<AdminTemplateList> {
+    return withDeadline(this.options.timeoutMs, () => listTemplates(orNull(this.renderer)))
+  }
+
+  /** Renders one template for an operator to look at. Nothing is sent and nothing is written. */
+  previewTemplate(input: AdminPreviewInput): Promise<TemplatePreview> {
+    return withDeadline(this.options.timeoutMs, (deadline) =>
+      previewTemplate(
+        orNull(this.renderer),
+        input,
+        this.resolved.global.defaultLocale,
+        this.options,
+        deadline
+      )
+    )
+  }
+
+  /** The delivery list of one scope. */
+  private async deliveries(
+    tenantId: string | null,
+    input: AdminDeliveryFilters
+  ): Promise<DeliveryPage> {
+    const { cursor, ...query } = checkDeliveryFilters(input, this.options)
+    const repository = orNull(this.logRepository)
+    if (!isReader(repository)) {
+      throw new NotificationException('DELIVERY_LOG_NOT_CONFIGURED')
+    }
+    const scope: CursorScope = { tenantId, query }
+    const readerCursor = cursor === undefined ? undefined : openCursor(scope, cursor)
+    return withDeadline(this.options.timeoutMs, async (deadline) => {
+      const page = await repository.query({
+        tenantId,
+        entryClass: 'delivery',
+        channels: query.channel === undefined ? ['email', 'push', 'otp'] : [query.channel],
+        verbs: verbsFor(query.result),
+        ...(query.template === undefined ? {} : { purpose: query.template }),
+        from: query.from,
+        to: query.to,
+        limit: query.limit,
+        ...(readerCursor === undefined ? {} : { cursor: readerCursor })
+      })
+      deadline.assertOpen()
+      const items = page.items.flatMap((entry) => toDeliveryRecord(entry, tenantId === null) ?? [])
+      return {
+        items,
+        nextCursor: page.nextCursor === null ? null : issueCursor(scope, page.nextCursor)
+      }
+    })
+  }
+
+  /** What the config builder reads. */
+  private sources(): AdminSources {
+    return {
+      resolved: this.resolved,
+      emailProvider: orNull(this.emailProvider),
+      otpStorage: orNull(this.otpStorage),
+      pushProvider: orNull(this.pushProvider),
+      pushObservation: this.pushService?.getCredentialObservation() ?? null,
+      logRepository: orNull(this.logRepository),
+      isLogReadable: isReader(orNull(this.logRepository))
+    }
+  }
+}

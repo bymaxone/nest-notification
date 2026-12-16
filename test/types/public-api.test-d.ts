@@ -78,6 +78,13 @@ import {
   NotificationObservabilityModule,
   NotificationTracing
 } from '@bymax-one/nest-notification/observability'
+import { BymaxNotificationAdminModule } from '@bymax-one/nest-notification/admin'
+import type {
+  DeliveryPage,
+  NotificationAdminConfig,
+  NotificationAdminService,
+  TemplatePreview
+} from '@bymax-one/nest-notification/admin'
 import { ExpoPushProvider } from '@bymax-one/nest-notification/push'
 import type { ExpoPushProviderOptions } from '@bymax-one/nest-notification/push'
 import { ApnsPushProvider } from '@bymax-one/nest-notification/push/apns'
@@ -454,3 +461,31 @@ type _DeviceView = Expect<
 type _DeviceOptionKeys = Expect<
   Equal<keyof PushDevicesOptions, 'store' | 'maxDevicesPerUser' | 'idSecret'>
 >
+
+// ---------------------------------------------------------------------------
+// Admin subpath — the reads of an operator console
+// ---------------------------------------------------------------------------
+
+declare const _admin: NotificationAdminService
+
+type _AdminRegisterReturns = Expect<
+  Equal<ReturnType<typeof BymaxNotificationAdminModule.forRoot>, DynamicModule>
+>
+type _AdminReads = Expect<
+  Equal<
+    keyof typeof _admin,
+    | 'describeConfig'
+    | 'listDeliveries'
+    | 'listDeliveriesPlatform'
+    | 'listTemplates'
+    | 'previewTemplate'
+  >
+>
+type _AdminConfigAnswer = Expect<
+  Equal<Awaited<ReturnType<typeof _admin.describeConfig>>, NotificationAdminConfig>
+>
+type _AdminListAnswer = Expect<
+  Equal<Awaited<ReturnType<typeof _admin.listDeliveries>>, DeliveryPage>
+>
+// A preview says what sandbox it needs: the empty string, nothing allowed.
+type _PreviewSandbox = Expect<Equal<TemplatePreview['requiredSandbox'], ''>>
