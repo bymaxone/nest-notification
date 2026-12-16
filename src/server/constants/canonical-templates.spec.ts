@@ -4,12 +4,6 @@
  * @layer domain
  */
 
-/**
- * @fileoverview Pins `CANONICAL_EMAIL_TEMPLATES` to the snake_case value of each canonical template
- * name.
- * @layer domain
- */
-
 import { CANONICAL_EMAIL_TEMPLATES } from './canonical-templates'
 
 describe('CANONICAL_EMAIL_TEMPLATES', () => {

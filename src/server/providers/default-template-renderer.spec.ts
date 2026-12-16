@@ -5,13 +5,6 @@
  * @layer infrastructure
  */
 
-/**
- * @fileoverview Pins `DefaultTemplateRenderer`: `{{var}}` interpolation with html-only escaping,
- * missing-variable handling, nested paths, locale fallback chains and the not-found error,
- * `hasTemplate`, and construction-time rejection of malformed templates.
- * @layer infrastructure
- */
-
 import { DefaultTemplateRenderer } from './default-template-renderer'
 
 const templates = {

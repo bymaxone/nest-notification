@@ -6,14 +6,6 @@
  * @layer domain
  */
 
-/**
- * @fileoverview Pins `NotificationException`: the code, HTTP status, message and details it
- * exposes, the overrides, and the log-safe sanitized `cause` copy (recursive, depth-bounded, kept
- * out of the response body). Also pins that `NOTIFICATION_ERROR_DEFINITIONS` matches the shared
- * `NOTIFICATION_ERROR_CODES`.
- * @layer domain
- */
-
 import * as vm from 'node:vm'
 
 import { HttpStatus, ServiceUnavailableException } from '@nestjs/common'

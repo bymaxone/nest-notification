@@ -5,13 +5,6 @@
  * @layer domain
  */
 
-/**
- * @fileoverview Pins the default option constants: the global namespace and locale, the OTP
- * defaults including `consumeOnVerify` false, the 10 MiB email attachment ceiling, and audit
- * `swallowErrors` true.
- * @layer domain
- */
-
 import {
   DEFAULT_AUDIT_OPTIONS,
   DEFAULT_EMAIL_OPTIONS,

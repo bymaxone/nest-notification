@@ -28,6 +28,11 @@ function missingTags(header: string): string[] {
   return ['@fileoverview', '@layer'].filter((tag) => !header.includes(tag))
 }
 
+/** Whether the comment that follows the header is a second `@fileoverview` block. */
+function repeatsHeader(text: string): boolean {
+  return leadingComment(text.slice(leadingComment(text).length)).includes('@fileoverview')
+}
+
 /** Tracked test files under `src/` and `test/`: unit, e2e, redis e2e and type specs. */
 function trackedTestFiles(): string[] {
   const out = execFileSync('git', ['ls-files', '-z', '--', 'src', 'test'], {
@@ -54,6 +59,13 @@ describe('test file headers', () => {
     expect(missingTags('')).toEqual(['@fileoverview', '@layer'])
   })
 
+  it('tells a header that is stated twice from one that is stated once', () => {
+    const header = '/**\n * @fileoverview a\n * @layer b\n */\n'
+    expect(repeatsHeader(`${header}\n${header}import x`)).toBe(true)
+    expect(repeatsHeader(`${header}\n/** Notes on x. */\nimport x`)).toBe(false)
+    expect(repeatsHeader(`${header}import x`)).toBe(false)
+  })
+
   it('finds the kinds of test file it is meant to check', () => {
     const files = trackedTestFiles()
     expect(files).toContain('src/spec-headers.spec.ts')
@@ -67,5 +79,12 @@ describe('test file headers', () => {
       return lacking.length === 0 ? [] : [`${path}: no ${lacking.join(' or ')}`]
     })
     expect(missing).toEqual([])
+  })
+
+  it('states the header of every tracked test file once', () => {
+    const repeated = trackedTestFiles().filter((path) =>
+      repeatsHeader(readFileSync(join(ROOT, path), 'utf8'))
+    )
+    expect(repeated).toEqual([])
   })
 })

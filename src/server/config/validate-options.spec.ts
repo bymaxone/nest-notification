@@ -7,15 +7,6 @@
  * @layer application
  */
 
-/**
- * @fileoverview Pins `validateOptions`: it accepts valid email, OTP, push and audit configurations
- * and rejects, with a `NotificationException` or a `[BymaxNotificationModule]` message, a missing
- * channel, provider, storage or repository, malformed `defaultFrom`, out-of-range OTP and
- * `maxRecipients` values, an sms channel, and invalid `otp.perPurpose` keys or `strictPurposes`
- * values.
- * @layer application
- */
-
 import { NotificationException } from '../errors/notification-exception'
 import type {
   BymaxNotificationModuleOptions,
