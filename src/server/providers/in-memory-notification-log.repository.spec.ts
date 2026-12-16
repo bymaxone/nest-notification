@@ -33,6 +33,18 @@ function heldKeys(repo: InMemoryNotificationLogRepository): string[] {
   return [...lists.keys()].map(String)
 }
 
+/** Fails unless the tenants counted against the cap are exactly the tenants that hold a list. */
+function expectCapSetToMatchLists(repo: InMemoryNotificationLogRepository): void {
+  const counted: unknown = Reflect.get(repo, 'tenants')
+  if (!(counted instanceof Set)) throw new Error('tenants is not a Set')
+  const holding = new Set(
+    heldKeys(repo)
+      .filter((key) => key.includes(':t:'))
+      .map((key) => key.slice(key.indexOf(':t:') + 3))
+  )
+  expect([...counted].map(String).sort()).toEqual([...holding].sort())
+}
+
 /** What a refusal names, from the catalog body. */
 function detailsOf(error: unknown): unknown {
   return (error as { getResponse: () => { error: { details: unknown } } }).getResponse().error
@@ -240,6 +252,45 @@ describe('InMemoryNotificationLogRepository', () => {
 
       expect((await repo.query(window('t1'))).items).toEqual([])
       expect(heldKeys(repo)).not.toContain('delivery:t:t1')
+    })
+
+    it('does not count a tenant whose lists a read released against the tenant cap', async () => {
+      const { repo } = clocked({ maxTenants: 2 })
+      const lapsed = NOW - RETENTION_MS - 1
+      await repo.create(entry({ tenantId: 'a', timestamp: lapsed }))
+      await repo.create(entry({ tenantId: 'b' }))
+      await repo.create(entry({ tenantId: 'a', timestamp: lapsed }))
+      expect((await repo.query(window('a'))).items).toEqual([])
+      await repo.create(entry({ tenantId: 'c' }))
+
+      expect((await repo.query(window('b'))).items).toHaveLength(1)
+      expect((await repo.query(window('c'))).items).toHaveLength(1)
+    })
+
+    it('counts exactly the tenants that hold a list after every write, read, sweep and eviction', async () => {
+      const { repo, advance } = clocked({ maxTenants: 3 })
+      const lapsed = (): number => NOW - RETENTION_MS - 1
+      const steps: Array<() => Promise<unknown>> = [
+        () => repo.create(entry({ tenantId: 'a', timestamp: lapsed() })),
+        () => repo.create(entry({ tenantId: 'b' })),
+        () => repo.create(entry({ tenantId: 'a', timestamp: lapsed() })),
+        () => repo.query(window('a')),
+        () => repo.create(entry({ tenantId: 'a', channel: 'in_app', verb: 'sent' })),
+        () => repo.create(entry({ tenantId: 'c' })),
+        () => repo.create(entry({ tenantId: 'd' })),
+        () => repo.query(window('a', 'activity')),
+        () => repo.create(entry({ tenantId: 'b', timestamp: lapsed() })),
+        () => repo.query(window('b')),
+        () => Promise.resolve(advance(RETENTION_MS + 1)),
+        () => repo.create(entry({ tenantId: 'e', timestamp: NOW + RETENTION_MS + 1 })),
+        () => repo.query(window('d')),
+        () => repo.create(entry({ tenantId: 'a', timestamp: NOW + RETENTION_MS + 1 })),
+        () => repo.query(window('e'))
+      ]
+      for (const step of steps) {
+        await step()
+        expectCapSetToMatchLists(repo)
+      }
     })
 
     it('lets go of every lapsed list on the first write after the retention', async () => {

@@ -193,6 +193,7 @@ export class InMemoryNotificationLogRepository
     const list = (this.lists.get(key) ?? []).filter((kept) => kept.entry.timestamp >= oldest)
     if (list.length === 0) {
       this.lists.delete(key)
+      this.forgetWhenBare(key)
     } else {
       this.lists.set(key, list)
     }
@@ -207,13 +208,19 @@ export class InMemoryNotificationLogRepository
     for (const key of [...this.lists.keys()]) {
       this.live(key)
     }
-    for (const tenantId of [...this.tenants]) {
-      if (
-        !this.lists.has(this.listKey('delivery', tenantId)) &&
-        !this.lists.has(this.listKey('activity', tenantId))
-      ) {
-        this.tenants.delete(tenantId)
-      }
+  }
+
+  /** Stops counting a tenant against the cap once neither of its lists is held. */
+  private forgetWhenBare(key: string): void {
+    const marker = ':t:'
+    const at = key.indexOf(marker)
+    if (at < 0) return
+    const tenantId = key.slice(at + marker.length)
+    if (
+      !this.lists.has(this.listKey('delivery', tenantId)) &&
+      !this.lists.has(this.listKey('activity', tenantId))
+    ) {
+      this.tenants.delete(tenantId)
     }
   }
 
