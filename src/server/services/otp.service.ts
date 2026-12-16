@@ -65,6 +65,9 @@ import { assertIdentifies, assertPurpose, assertRegisteredPurpose } from '../uti
 import { EmailService } from './email.service'
 import type { EmailSendTemplateInput } from './email.service'
 import { readGenerateInput, readRefInput, readVerifyInput } from './otp-generate-input'
+import type { OtpGenerateResult, OtpStatusResult } from './otp-results'
+
+export type { OtpGenerateResult, OtpStatusResult } from './otp-results'
 
 /** Milliseconds in one second. */
 const MS_PER_SECOND = 1000
@@ -108,29 +111,6 @@ export interface OtpStatusInput {
   tenantId: string
   recipient: string
   purpose: string
-}
-
-/** Result of a successful {@link OtpService.generate}. */
-export interface OtpGenerateResult {
-  /** When the code stops being valid, in epoch milliseconds. */
-  expiresAt: number
-  cooldownSeconds: number
-  /**
-   * When the next code may be requested for this recipient and purpose, in epoch milliseconds: the
-   * moment the cooldown was taken plus `cooldownSeconds`. A client can show a countdown from it
-   * without keeping its own clock of the request.
-   */
-  resendAvailableAt: number
-}
-
-/** Result of {@link OtpService.getStatus} — never carries the plaintext code. */
-export interface OtpStatusResult {
-  exists: boolean
-  expiresAt?: number
-  attempts?: number
-  maxAttempts?: number
-  cooldownSeconds: number
-  validated?: boolean
 }
 
 /** The boundary a refusal raised by this service names. */
