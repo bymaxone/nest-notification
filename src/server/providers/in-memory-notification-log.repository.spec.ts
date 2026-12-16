@@ -313,6 +313,17 @@ describe('InMemoryNotificationLogRepository', () => {
       expect(heldKeys(repo).sort()).toEqual(['delivery:*', 'delivery:t:t3'])
     })
 
+    it('lets go of the platform list of a class nothing wrote to since it lapsed', async () => {
+      const { repo, advance } = clocked()
+      await repo.create(entry({ timestamp: NOW }))
+      advance(RETENTION_MS + 1)
+      await repo.create(
+        entry({ channel: 'in_app', verb: 'sent', timestamp: NOW + RETENTION_MS + 1 })
+      )
+
+      expect(heldKeys(repo).sort()).toEqual(['activity:*', 'activity:t:t1'])
+    })
+
     it('keeps a list whose entries are still inside the retention', async () => {
       const { repo, advance } = clocked()
       await repo.create(entry({ tenantId: 't1', timestamp: NOW }))
