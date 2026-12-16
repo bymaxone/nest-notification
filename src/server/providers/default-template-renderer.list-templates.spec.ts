@@ -148,3 +148,13 @@ describe('DefaultTemplateRenderer.listTemplates', () => {
     }
   })
 })
+
+describe('DefaultTemplateRenderer.listTemplates — a registry key without a locale', () => {
+  it('lists it under the whole key with an empty locale', async () => {
+    const renderer = make({ plain: { subject: 'S', html: '<p>h</p>' } })
+
+    const [descriptor] = await renderer.listTemplates()
+
+    expect(descriptor).toMatchObject({ key: 'plain', locales: [''] })
+  })
+})
