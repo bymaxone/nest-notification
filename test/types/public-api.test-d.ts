@@ -58,6 +58,7 @@ import {
   InMemoryPushDeviceStore,
   RedisPushDeviceStore,
   InMemoryNotificationLogRepository,
+  RedisNotificationLogRepository,
   NOTIFICATION_LOG_VERB_CLASS
 } from '@bymax-one/nest-notification'
 import type {
@@ -400,6 +401,11 @@ const _inboxCreatedEvent: 'notification.created' = INBOX_EVENT_NAMES.created
 // The bundled repository is the reader a consumer implements, and its pages are the public shape.
 type _MemoryLog = Expect<
   InMemoryNotificationLogRepository extends INotificationLogReader ? true : false
+>
+type _RedisLog = Expect<
+  RedisNotificationLogRepository extends INotificationLogReader & INotificationLogRepository
+    ? true
+    : false
 >
 type _LogPage = Expect<
   Equal<Awaited<ReturnType<INotificationLogReader['query']>>, NotificationLogPage>
