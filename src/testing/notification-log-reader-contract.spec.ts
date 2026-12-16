@@ -132,6 +132,15 @@ const BROKEN: Array<[string, Answer, string, string]> = [
     'one entry, no cursor'
   ],
   [
+    'answers a cursor after a page that ended exactly full',
+    async (inner, query) => {
+      const page = await inner.query(query)
+      return page.items.length === query.limit ? { ...page, nextCursor: '1' } : page
+    },
+    PAGES,
+    'one entry, no cursor'
+  ],
+  [
     'answers no item for a single entry',
     async (inner, query) => ({ ...(await inner.query(query)), items: [] }),
     PAGES,
@@ -266,6 +275,40 @@ const BROKEN: Array<[string, Answer, string, string]> = [
       const items = page.items.map((item) => {
         const metadata = written.find((one) => one.timestamp === item.timestamp)?.metadata
         return metadata === undefined ? item : { ...item, details: metadata }
+      })
+      return { ...page, items }
+    },
+    FIELDS,
+    'no field may carry the metadata'
+  ],
+  [
+    'returns the metadata nested deeper under another name',
+    async (inner, query, written) => {
+      const page = await inner.query(query)
+      const items = page.items.map((item) => {
+        const metadata = written.find((one) => one.timestamp === item.timestamp)?.metadata
+        return metadata === undefined
+          ? item
+          : { ...item, details: { nested: { deeper: metadata } } }
+      })
+      return { ...page, items }
+    },
+    FIELDS,
+    'no field may carry the metadata'
+  ],
+  [
+    'returns the metadata inside a cyclic value in an array',
+    async (inner, query, written) => {
+      const page = await inner.query(query)
+      const items = page.items.map((item) => {
+        const metadata = written.find((one) => one.timestamp === item.timestamp)?.metadata
+        if (metadata === undefined) {
+          return item
+        }
+        const loop: Record<string, unknown> = {}
+        loop.self = loop
+        loop.metadata = metadata
+        return { ...item, details: { list: [loop] } }
       })
       return { ...page, items }
     },

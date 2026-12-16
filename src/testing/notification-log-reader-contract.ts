@@ -88,6 +88,21 @@ function query(scope: Scope, change: Partial<NotificationLogQuery> = {}): Notifi
 const PLANTED = 'planted-by-the-contract-7f3a'
 
 /**
+ * Whether `planted` is `value` or sits at any depth inside it, in an object or an array. An object
+ * is entered once, so a reader's cyclic value ends the walk instead of overflowing the stack.
+ */
+function carries(value: unknown, planted: string, seen = new WeakSet<object>()): boolean {
+  if (value === planted) {
+    return true
+  }
+  if (typeof value !== 'object' || value === null || seen.has(value)) {
+    return false
+  }
+  seen.add(value)
+  return Object.values(value).some((inner) => carries(inner, planted, seen))
+}
+
+/**
  * Whether the read is refused with `code`, names one of `fields`, and carries nothing of `planted`.
  */
 async function refused(
@@ -153,7 +168,7 @@ const CASES: readonly Case[] = [
     'answers no cursor after the last page and nothing for an empty window',
     async ({ writer, reader }, scope): Promise<void> => {
       await writer.create(entry(scope, 0))
-      const all = await reader.query(query(scope))
+      const all = await reader.query(query(scope, { limit: 1 }))
       check(all.items.length === 1, 'one entry, one item')
       check(all.nextCursor === null, 'one entry, no cursor')
       const none = await reader.query(query(scope, { from: scope.now + 500, to: scope.now + 600 }))
@@ -240,10 +255,7 @@ const CASES: readonly Case[] = [
       check(item.recipient === 'j***@example.com', 'the recipient must be kept')
       check(item.providerName === 'p', 'the provider name must be kept')
       check(!('metadata' in item), 'metadata must not be returned')
-      check(
-        !Object.values(item).some((value) => Object.values(Object(value)).includes(PLANTED)),
-        'no field may carry the metadata'
-      )
+      check(!carries(item, PLANTED), 'no field may carry the metadata')
     }
   ],
   [
