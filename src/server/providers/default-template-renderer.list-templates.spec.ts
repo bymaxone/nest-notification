@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Holds DefaultTemplateRenderer.listTemplates and the template `meta` it reads to its
+ * contract: one descriptor per template key with its locales, a malformed `meta` refused when the
+ * renderer is built, and rendering left unaffected by `meta`.
+ * @layer infrastructure
+ */
+
 import { DefaultTemplateRenderer, type TemplateDefinition } from './default-template-renderer'
 
 const make = (templates: Record<string, unknown>): DefaultTemplateRenderer =>
