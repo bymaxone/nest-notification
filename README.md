@@ -902,16 +902,31 @@ BymaxNotificationAdminModule.forRoot({
 ```
 
 ```typescript
-@Post('test-send')
-@UseGuards(OperatorGuard)
-testSend(@Body() body: { key: string; locale?: string }, @Req() req: OperatorRequest) {
-  // From the authenticated principal, never from the request body.
-  return this.admin.sendTest({
-    tenantId: req.user.tenantId,
-    actorUserId: req.user.id,
-    to: req.user.verifiedEmail,
-    key: body.key
-  })
+import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common'
+import { NotificationAdminService } from '@bymax-one/nest-notification/admin'
+
+interface AdministratorRequest {
+  user: { id: string; tenantId: string; verifiedEmail: string }
+}
+
+/** Yours: the guard that admits administrators and nobody else. */
+declare const AdministratorGuard: new () => object
+
+@Controller('admin/notifications')
+@UseGuards(AdministratorGuard)
+export class NotificationTestController {
+  constructor(private readonly admin: NotificationAdminService) {}
+
+  @Post('test-send')
+  testSend(@Body() body: { key: string; locale?: string }, @Req() req: AdministratorRequest) {
+    // From the authenticated principal, never from the request body.
+    return this.admin.sendTest({
+      tenantId: req.user.tenantId,
+      actorUserId: req.user.id,
+      to: req.user.verifiedEmail,
+      key: body.key
+    })
+  }
 }
 ```
 

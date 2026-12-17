@@ -16,6 +16,7 @@ import {
   NotificationException
 } from '@bymax-one/nest-notification'
 import type {
+  BymaxNotificationModuleOptions,
   IEmailProvider,
   INotificationLogRepository,
   NotificationLogEntry
@@ -54,6 +55,30 @@ interface Built {
   created: NotificationLogEntry[]
 }
 
+/** The host module's options: e-mail and audit are each left out on request. */
+function hostOptions(
+  renderer: DefaultTemplateRenderer,
+  repository: INotificationLogRepository,
+  withoutEmail: boolean,
+  withoutAudit: boolean
+): BymaxNotificationModuleOptions {
+  return {
+    ...(withoutEmail
+      ? {}
+      : {
+          email: {
+            provider: relay,
+            defaultFrom: 'Acme <noreply@acme.com>',
+            templateRenderer: renderer
+          }
+        }),
+    otp: { storage: new InMemoryOtpStorage(), resendCooldownSeconds: 0 },
+    ...(withoutAudit
+      ? {}
+      : { audit: { repository, maskRecipient: (to: string) => to.replace(/^[^@]+/, '***') } })
+  }
+}
+
 async function build(
   admin: NotificationAdminOptions = {},
   extra: {
@@ -78,21 +103,9 @@ async function build(
   }
   const moduleRef = await Test.createTestingModule({
     imports: [
-      BymaxNotificationModule.forRoot({
-        ...(extra.withoutEmail === true
-          ? {}
-          : {
-              email: {
-                provider: relay,
-                defaultFrom: 'Acme <noreply@acme.com>',
-                templateRenderer: renderer
-              }
-            }),
-        otp: { storage: new InMemoryOtpStorage(), resendCooldownSeconds: 0 },
-        ...(extra.withAudit === false
-          ? {}
-          : { audit: { repository, maskRecipient: (to: string) => to.replace(/^[^@]+/, '***') } })
-      }),
+      BymaxNotificationModule.forRoot(
+        hostOptions(renderer, repository, extra.withoutEmail === true, extra.withAudit === false)
+      ),
       BymaxNotificationAdminModule.forRoot(
         extra.withoutTestSend === true ? admin : { testSend: { store: throttle }, ...admin }
       )
