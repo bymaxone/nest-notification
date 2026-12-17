@@ -43,6 +43,22 @@ export function assertTenantId(value: unknown): string {
   return value
 }
 
+/**
+ * Asserts the id of the administrator acting: the rules of a tenant id (non-blank, at most 128
+ * characters, no control character), refused under its own field name.
+ */
+export function assertActorUserId(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.trim() === '' ||
+    value.length > MAX_TENANT_ID_LENGTH ||
+    hasControl(value)
+  ) {
+    throw invalidField('actorUserId')
+  }
+  return value
+}
+
 /** Asserts a template key or a template filter. */
 export function assertKey(field: string, value: unknown): string {
   if (typeof value !== 'string' || value.length > MAX_KEY_LENGTH || !KEY_PATTERN.test(value)) {

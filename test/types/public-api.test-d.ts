@@ -80,6 +80,7 @@ import {
 } from '@bymax-one/nest-notification/observability'
 import { BymaxNotificationAdminModule } from '@bymax-one/nest-notification/admin'
 import type {
+  AdminSendTestResult,
   DeliveryPage,
   NotificationAdminConfig,
   NotificationAdminService,
@@ -479,6 +480,7 @@ type _AdminReads = Expect<
     | 'listDeliveriesPlatform'
     | 'listTemplates'
     | 'previewTemplate'
+    | 'sendTest'
   >
 >
 type _AdminConfigAnswer = Expect<
@@ -487,5 +489,9 @@ type _AdminConfigAnswer = Expect<
 type _AdminListAnswer = Expect<
   Equal<Awaited<ReturnType<typeof _admin.listDeliveries>>, DeliveryPage>
 >
+type _AdminSendTestAnswer = Expect<
+  Equal<Awaited<ReturnType<typeof _admin.sendTest>>, AdminSendTestResult>
+>
+type _AdminSendTestAnswerIsAMessageId = Expect<Equal<keyof AdminSendTestResult, 'messageId'>>
 // A preview says what sandbox it needs: the empty string, nothing allowed.
 type _PreviewSandbox = Expect<Equal<TemplatePreview['requiredSandbox'], ''>>

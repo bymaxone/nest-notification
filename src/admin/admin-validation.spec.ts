@@ -9,6 +9,7 @@ import type { NotificationException } from '@bymax-one/nest-notification'
 import { resolveAdminOptions } from './admin-options'
 import {
   assertKey,
+  assertActorUserId,
   assertTenantId,
   checkDeliveryFilters,
   checkVariables,
@@ -260,5 +261,29 @@ describe('checkVariables', () => {
     const parsed = JSON.parse('{"__proto__":"x"}') as object
 
     expect([...checkVariables(parsed)]).toEqual([['__proto__', 'x']])
+  })
+})
+
+describe('assertActorUserId', () => {
+  it('should accept an id of 128 characters and one with a space', () => {
+    expect(assertActorUserId('a'.repeat(128))).toBe('a'.repeat(128))
+    expect(assertActorUserId('a b')).toBe('a b')
+  })
+
+  it.each([
+    ['blank', '   '],
+    ['empty', ''],
+    ['too long', 'a'.repeat(129)],
+    ['a newline', 'a\nb'],
+    ['a NUL', 'a\u0000b'],
+    ['a DEL', 'a\u007fb'],
+    ['a unit separator', 'a\u001fb'],
+    ['not a string', 7],
+    ['missing', undefined]
+  ])('should refuse %s under its own field', (_name, value) => {
+    expect(describeRefusal(() => assertActorUserId(value))).toEqual({
+      code: 'notification.invalid_query',
+      details: { field: 'actorUserId' }
+    })
   })
 })
