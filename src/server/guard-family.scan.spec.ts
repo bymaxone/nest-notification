@@ -158,9 +158,9 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
       'Awaits the race between the read and its own timer, and the one step a read hands to step(); the race promises are created in this file, and step() refuses a late answer before any further step starts.'
   },
   'admin/admin-send-test.ts': {
-    count: 6,
+    count: 7,
     reason:
-      'Awaits of the host throttle and of EmailService.sendTemplate in a test send: the throttle answer only allows or refuses one send to an address the host chose, it is checked to be a non-empty string or null before use, and the one send itself runs through the pinned EmailService path; every await but one is a deadline step, so a late answer starts nothing further. The one is the release of the slot of a refused send, awaited outside the deadline so a send refused after the time ran out still gives its slot back: its answer is never read.'
+      'Awaits of the host throttle and of EmailService.sendTemplate in a test send: the throttle answer only allows or refuses one send to an address the host chose, it is checked to be a non-empty string or null before use, and the one send itself runs through the pinned EmailService path; every await but two is a deadline step, so a late answer starts nothing further. One of the two is the throttle acquire, awaited between two deadline checks so a token granted after the time ran out is still in hand to be released; the other is the release of the slot of a refused send, awaited outside the deadline so a send refused after the time ran out still gives its slot back: its answer is never read.'
   },
   'admin/redis-test-send-throttle.ts': {
     count: 2,
