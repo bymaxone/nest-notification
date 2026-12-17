@@ -5,11 +5,7 @@
  */
 
 import { NoOpNotificationLogRepository, NotificationException } from '@bymax-one/nest-notification'
-import type {
-  EmailService,
-  INotificationLogRepository,
-  NotificationErrorCode
-} from '@bymax-one/nest-notification'
+import type { EmailService, INotificationLogRepository } from '@bymax-one/nest-notification'
 
 import { assertSingleMailbox } from '../server/utils/recipient-list'
 import { withDeadline } from './admin-deadline'
@@ -35,22 +31,6 @@ export interface SendTestSources {
   readonly logRepository: INotificationLogRepository | null
   readonly defaultLocale: string
 }
-
-/**
- * The refusals of the email service that are raised before anything is handed to the provider, so
- * the slot can be given back: no message left. Any other outcome, a provider failure included, may
- * have been accepted by the relay, so the slot stays held.
- */
-const REFUSED_BEFORE_DISPATCH: ReadonlySet<string> = new Set<NotificationErrorCode>([
-  'notification.invalid_query',
-  'notification.invalid_scope_identifier',
-  'notification.email_invalid_recipient',
-  'notification.template_not_found',
-  'notification.template_render_failed',
-  'notification.email_provider_not_configured',
-  'notification.channel_disabled',
-  'notification.email_missing_body'
-])
 
 /** One test send after its checks. */
 interface CheckedSend {
@@ -138,16 +118,7 @@ interface SlotWork {
   readonly send: CheckedSend
 }
 
-/** Whether nothing left the library, so the slot can be given back. */
-function isRefusedBeforeDispatch(error: unknown, progress: Progress): boolean {
-  return (
-    error instanceof NotificationException &&
-    (REFUSED_BEFORE_DISPATCH.has(error.code) ||
-      (error.code === 'notification.store_unavailable' && !progress.isDispatching))
-  )
-}
-
-/** Takes the slot, sends, and gives the slot back when the send was refused before dispatch. */
+/** Takes the slot, sends, and gives the slot back when the failure came before the dispatch. */
 async function sendUnderSlot(
   deadline: Deadline,
   work: SlotWork,
@@ -175,7 +146,9 @@ async function sendUnderSlot(
     )
     return { messageId: result.messageId }
   } catch (error) {
-    if (isRefusedBeforeDispatch(error, progress)) {
+    // Nothing was handed to the provider, so no message left: the slot goes back. Once it was,
+    // whatever the failure, the outcome is unknown and the slot stays held.
+    if (!progress.isDispatching) {
       await giveBack(work.store, work.key, token)
     }
     throw error
