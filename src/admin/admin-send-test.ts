@@ -75,8 +75,10 @@ function checkInput(raw: unknown, defaultLocale: string): CheckedSend {
   const variables = Reflect.get(raw, 'variables')
   const checkedTenant = assertTenantId(tenantId)
   const checkedActor = assertActorUserId(actorUserId)
-  // Stryker disable next-line StringLiteral: any text without an '@' is refused by assertSingleMailbox exactly as '' is, so no test can tell the fallback apart
-  const address = typeof to === 'string' ? to.trim() : ''
+  if (typeof to !== 'string') {
+    throw new NotificationException('EMAIL_INVALID_RECIPIENT', { reason: 'not_a_single_mailbox' })
+  }
+  const address = to.trim()
   assertSingleMailbox(address)
   return {
     tenantId: checkedTenant,
