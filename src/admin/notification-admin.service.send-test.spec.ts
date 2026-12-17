@@ -254,12 +254,13 @@ describe('NotificationAdminService.sendTest', () => {
       expect(detailsOf(error)).toEqual({ field: 'input' })
     })
 
-    it('should refuse a recipient that is not a string', async () => {
+    it('should refuse a recipient that is not a string, naming the reason like any other refusal', async () => {
       const { service } = await build()
 
-      expect((await failure(service.sendTest(input({ to: [TO] })))).code).toBe(
-        'notification.email_invalid_recipient'
-      )
+      const error = await failure(service.sendTest(input({ to: [TO] })))
+
+      expect(error.code).toBe('notification.email_invalid_recipient')
+      expect(detailsOf(error)).toEqual({ reason: 'not_a_single_mailbox' })
     })
 
     it('should read each field of the input once', async () => {
