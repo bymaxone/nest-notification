@@ -339,10 +339,10 @@ export class EmailService {
    * Only the provider call sits in this `try`. The success-path audit is the
    * caller's business, so an `AUDIT_LOG_FAILED` cannot be mistaken for a
    * delivery failure — and, more importantly, a `NotificationException` the
-   * PROVIDER throws no longer escapes unconverted. A custom adapter may raise
-   * one carrying its own message, details and cause, and an early rethrow would
-   * have handed that provider-authored text straight to the caller even with
-   * `publishProviderText: false`.
+   * PROVIDER throws is converted and never escapes as it came. A custom adapter
+   * may raise one carrying its own message, details and cause, and an early
+   * rethrow would hand that provider-authored text straight to the caller even
+   * with `publishProviderText: false`.
    *
    * @param sendOptions - The envelope handed to the provider.
    * @param input - The original input, for redaction values and the audit entry.

@@ -11,6 +11,9 @@ import {
   makeProvider,
   makeRenderer
 } from './__tests__/email-service.fixtures'
+import { resolveOptions } from '../config/resolved-options'
+import { InMemoryNotificationPreferenceStore } from '../preferences/in-memory-preference.store'
+import { NotificationPreferencesService } from '../preferences/notification-preferences.service'
 import { EmailService } from './email.service'
 import type { EmailSendTemplateInput } from './email-inputs'
 
@@ -472,7 +475,27 @@ describe('EmailService.sendTemplate marks', () => {
     })
 
     it('should refuse the purpose before the preference is asked', async () => {
-      const { service, provider, audit } = build()
+      const store = new InMemoryNotificationPreferenceStore()
+      const audit = makeAudit()
+      const provider = makeProvider()
+      const resolved = resolveOptions({
+        preferences: { events: [{ key: 'x', channels: ['email'], defaults: {} }], store },
+        audit: { repository: audit, swallowErrors: true }
+      })
+      const preferences = new NotificationPreferencesService(resolved, audit, store)
+      const isAllowed = jest.spyOn(preferences, 'isAllowed')
+      const service = new EmailService(
+        {
+          ...makeOptions(),
+          ...(resolved.preferences ? { preferences: resolved.preferences } : {})
+        },
+        provider,
+        makeRenderer(),
+        audit,
+        undefined,
+        preferences
+      )
+      audit.create.mockClear()
 
       await expect(
         service.send({
@@ -481,6 +504,8 @@ describe('EmailService.sendTemplate marks', () => {
           preference: { userId: 'u1', event: 'x' }
         })
       ).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+
+      expect(isAllowed).not.toHaveBeenCalled()
       expect(provider.send).not.toHaveBeenCalled()
       expect(audit.create).not.toHaveBeenCalled()
     })

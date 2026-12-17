@@ -8,9 +8,9 @@ import { nullProto, readTyped } from '../utils/read-options'
 import type { EmailSendInput, EmailSendTemplateInput, EmailTag } from './email-inputs'
 
 /**
- * The subject of a template send. With no prefix it is what the renderer answered, untouched, as
- * it was before a prefix existed. With a prefix it is the prefix and the subject, which needs the
- * subject to be text: joining one that is not would turn `undefined` into the word.
+ * The subject of a template send. With no prefix it is what the renderer answered, untouched. With
+ * a prefix it is the prefix and the subject, which needs the subject to be text: joining one that
+ * is not would turn `undefined` into the word.
  *
  * @throws NotificationException `TEMPLATE_RENDER_FAILED` for a prefix and a subject that is not text.
  */
