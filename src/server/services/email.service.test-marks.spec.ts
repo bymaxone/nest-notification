@@ -77,6 +77,20 @@ describe('EmailService.sendTemplate marks', () => {
       expect(provider.send).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Hi' }))
     })
 
+    it.each<[string, string]>([
+      ['the first character after the C1 controls', '\u00a0'],
+      ['a letter with an accent', 'caf\u00e9 '],
+      ['a character after the separators', '\u202a']
+    ])('should accept a prefix with %s', async (_label, prefix) => {
+      const { service, provider } = build()
+
+      await service.sendTemplate(input({ subjectPrefix: prefix }))
+
+      expect(provider.send).toHaveBeenCalledWith(
+        expect.objectContaining({ subject: `${prefix}Hi` })
+      )
+    })
+
     it('should accept a prefix of exactly 32 characters', async () => {
       const { service, provider } = build()
       const prefix = 'p'.repeat(32)
@@ -98,7 +112,10 @@ describe('EmailService.sendTemplate marks', () => {
       ['a NUL', 'a\u0000b'],
       ['a bell', 'a\u0007b'],
       ['a DEL', 'a\u007fb'],
-      ['a C1 control', 'a\u0085b']
+      ['a C1 control', 'a\u0085b'],
+      ['the last C1 control', 'a\u009fb'],
+      ['a line separator', 'a\u2028b'],
+      ['a paragraph separator', 'a\u2029b']
     ])('should refuse a prefix that is %s, before anything runs', async (_label, prefix) => {
       const { service, provider, renderer, audit } = build()
 

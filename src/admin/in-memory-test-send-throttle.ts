@@ -54,7 +54,6 @@ export class InMemoryTestSendThrottle implements ITestSendThrottle {
 
   /** @inheritdoc */
   async release(key: string, owner: string): Promise<void> {
-    this.prune(this.now())
     if (this.slots.get(key)?.holder === owner) {
       this.slots.delete(key)
     }

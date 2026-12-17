@@ -167,6 +167,20 @@ describe('NotificationAdminService.sendTest', () => {
       expect(created).toEqual([])
     })
 
+    it('should refuse when the module has no audit repository at all', async () => {
+      const { service, throttle } = await build()
+      const bare = Object.assign(Object.create(Object.getPrototypeOf(service)), service, {
+        logRepository: null
+      }) as NotificationAdminService
+      const acquire = jest.spyOn(throttle, 'tryAcquire')
+
+      const error = await failure(bare.sendTest(input()))
+
+      expect(error.code).toBe('notification.test_send_not_configured')
+      expect(acquire).not.toHaveBeenCalled()
+      expect(relay.send).not.toHaveBeenCalled()
+    })
+
     it('should refuse when the audit repository is the no-op one', async () => {
       const { service } = await build({}, { withAudit: false })
 
@@ -217,6 +231,27 @@ describe('NotificationAdminService.sendTest', () => {
       expect(error.code).toBe('notification.email_invalid_recipient')
       expect(acquire).not.toHaveBeenCalled()
       expect(relay.send).not.toHaveBeenCalled()
+    })
+
+    it('should send to the recipient without the spaces around it', async () => {
+      const { service } = await build()
+
+      await service.sendTest(input({ to: `  ${TO}\t` }))
+
+      expect(relay.send).toHaveBeenCalledWith(expect.objectContaining({ to: TO }))
+    })
+
+    it.each([
+      ['null', null],
+      ['a string', 'x'],
+      ['a number', 7]
+    ])('should refuse an input that is %s, naming the input', async (_label, raw) => {
+      const { service } = await build()
+
+      const error = await failure(service.sendTest(raw as never))
+
+      expect(error.code).toBe('notification.invalid_query')
+      expect(detailsOf(error)).toEqual({ field: 'input' })
     })
 
     it('should refuse a recipient that is not a string', async () => {
