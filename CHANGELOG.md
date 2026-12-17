@@ -146,7 +146,7 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 
 ### Changed
 
-- An audit entry of a template send (sent, failed or skipped) now records the template key as its
+- An audit entry of a template send now records the template key as its
   `purpose`.
 - Where the library checks a `tenantId`, `userId` or `recipient`, one that is not well-formed
   UTF-16 (it holds an unpaired surrogate) is refused with `notification.invalid_scope_identifier`.
