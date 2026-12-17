@@ -3,8 +3,26 @@
  * @layer application
  */
 
+import { NotificationException } from '../errors/notification-exception'
 import { nullProto, readTyped } from '../utils/read-options'
 import type { EmailSendInput, EmailSendTemplateInput, EmailTag } from './email-inputs'
+
+/**
+ * The subject of a template send. With no prefix it is what the renderer answered, untouched. With
+ * a prefix it is the prefix and the subject, which needs the subject to be text: joining one that
+ * is not would turn `undefined` into the word.
+ *
+ * @throws NotificationException `TEMPLATE_RENDER_FAILED` for a prefix and a subject that is not text.
+ */
+function prefixedSubject(input: EmailSendTemplateInput, subject: unknown): string {
+  if (input.subjectPrefix === undefined) {
+    return subject as string
+  }
+  if (typeof subject !== 'string') {
+    throw new NotificationException('TEMPLATE_RENDER_FAILED', { template: input.template })
+  }
+  return `${input.subjectPrefix}${subject}`
+}
 
 /**
  * The send input a template send hands to the send itself. Each optional field is carried only when
@@ -29,7 +47,7 @@ export function templateSendInput(
   return nullProto({
     tenantId: input.tenantId,
     to: input.to,
-    subject: `${input.subjectPrefix ?? ''}${readTyped<string>(rendered, 'subject')}`,
+    subject: prefixedSubject(input, readTyped<unknown>(rendered, 'subject')),
     html: readTyped<string>(rendered, 'html'),
     tags,
     auditPurpose: input.template,

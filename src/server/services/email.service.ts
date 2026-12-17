@@ -53,7 +53,7 @@ import { nullProto } from '../utils/read-options'
 import { assertStandardRealmRoot, checkedAwait, own, ownChecked } from '../utils/realm-root'
 import { countRecipients } from '../utils/recipient-list'
 import { collectErrorChainMessages, inspectErrorChain, readRedactedMessage } from '../utils/redact'
-import { assertIdentifies } from '../utils/tenant-scope'
+import { assertIdentifies, assertPurpose } from '../utils/tenant-scope'
 import {
   gatherRedactionValues,
   readAttachedStatus,
@@ -252,6 +252,11 @@ export class EmailService {
     // is the caller's, so the list is not read again with that tag in it.
     const input = isRead ? raw : this.readInput(raw, progress, SEND_KEYS)
     assertIdentifies('EmailService', 'tenantId', input.tenantId)
+    // A template send sets the purpose to its own template key, which is bounded where the entry is
+    // recorded; the one a caller names is held to the rule every other purpose is held to.
+    if (!isRead && input.auditPurpose !== undefined) {
+      assertPurpose('EmailService', input.auditPurpose)
+    }
     if (!isRead && input.auditMetadata !== undefined) {
       input.auditMetadata = assertAuditMark(input.auditMetadata)
     }
@@ -334,9 +339,9 @@ export class EmailService {
    * Only the provider call sits in this `try`. The success-path audit is the
    * caller's business, so an `AUDIT_LOG_FAILED` cannot be mistaken for a
    * delivery failure — and, more importantly, a `NotificationException` the
-   * PROVIDER throws no longer escapes unconverted. A custom adapter may raise
-   * one carrying its own message, details and cause, and an early rethrow would
-   * have handed that provider-authored text straight to the caller even with
+   * PROVIDER throws is converted, never rethrown as it came. A custom adapter
+   * may raise one carrying its own message, details and cause, and a rethrow
+   * would hand that provider-authored text to the caller even with
    * `publishProviderText: false`.
    *
    * @param sendOptions - The envelope handed to the provider.
