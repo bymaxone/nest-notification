@@ -6,6 +6,7 @@
  */
 
 import { Inject, Injectable, Module } from '@nestjs/common'
+import type { DynamicModule } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 
 import { BymaxNotificationModule, InMemoryOtpStorage } from '@bymax-one/nest-notification'
@@ -13,9 +14,12 @@ import { BymaxNotificationModule, InMemoryOtpStorage } from '@bymax-one/nest-not
 import { BymaxNotificationAdminModule } from './bymax-notification-admin.module'
 import { NotificationAdminService } from './notification-admin.service'
 
-const notification = BymaxNotificationModule.forRoot({
-  otp: { storage: new InMemoryOtpStorage(), resendCooldownSeconds: 0 }
-})
+/** The notification module every row registers; built per row so a bad option fails a row. */
+function notification(): DynamicModule {
+  return BymaxNotificationModule.forRoot({
+    otp: { storage: new InMemoryOtpStorage(), resendCooldownSeconds: 0 }
+  })
+}
 
 @Injectable()
 class Limits {
@@ -39,7 +43,7 @@ describe('BymaxNotificationAdminModule', () => {
   it('should resolve the service from forRoot next to the notification module', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
-        notification,
+        notification(),
         BymaxNotificationAdminModule.forRoot({ maxLimit: 20, defaultLimit: 20 })
       ]
     }).compile()
@@ -50,7 +54,7 @@ describe('BymaxNotificationAdminModule', () => {
   it('should resolve the service from forRootAsync with an injected factory', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
-        notification,
+        notification(),
         BymaxNotificationAdminModule.forRootAsync({
           imports: [LimitsModule],
           inject: [Limits],
@@ -66,7 +70,10 @@ describe('BymaxNotificationAdminModule', () => {
 
   it('should resolve forRootAsync without imports or inject', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [notification, BymaxNotificationAdminModule.forRootAsync({ useFactory: () => ({}) })]
+      imports: [
+        notification(),
+        BymaxNotificationAdminModule.forRootAsync({ useFactory: () => ({}) })
+      ]
     }).compile()
 
     expect(moduleRef.get(NotificationAdminService)).toBeDefined()
@@ -107,7 +114,7 @@ describe('BymaxNotificationAdminModule', () => {
     })
     class ConsumerModule {}
 
-    const moduleRef = await Test.createTestingModule({ imports: [notification, ConsumerModule] })
+    const moduleRef = await Test.createTestingModule({ imports: [notification(), ConsumerModule] })
       .useMocker(() => ({}))
       .compile()
 
@@ -121,7 +128,7 @@ describe('BymaxNotificationAdminModule', () => {
   it('should fail a forRootAsync factory result the same way', async () => {
     const build = Test.createTestingModule({
       imports: [
-        notification,
+        notification(),
         BymaxNotificationAdminModule.forRootAsync({ useFactory: () => ({ timeoutMs: -5 }) })
       ]
     }).compile()

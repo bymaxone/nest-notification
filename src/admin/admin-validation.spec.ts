@@ -7,6 +7,7 @@
 import type { NotificationException } from '@bymax-one/nest-notification'
 
 import { resolveAdminOptions } from './admin-options'
+import type { ResolvedAdminOptions } from './admin-options'
 import {
   assertKey,
   assertActorUserId,
@@ -16,7 +17,11 @@ import {
   resolveLocale
 } from './admin-validation'
 
-const OPTIONS = resolveAdminOptions({ maxWindowMs: 1000, defaultLimit: 5, maxLimit: 10 })
+let OPTIONS: ResolvedAdminOptions
+
+beforeAll(() => {
+  OPTIONS = resolveAdminOptions({ maxWindowMs: 1000, defaultLimit: 5, maxLimit: 10 })
+})
 
 /** The refusal an attempt raises. */
 function refusal(attempt: () => unknown): NotificationException {

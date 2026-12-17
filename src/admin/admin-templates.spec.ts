@@ -14,7 +14,11 @@ import { resolveAdminOptions } from './admin-options'
 import type { ResolvedAdminOptions } from './admin-options'
 import { listTemplates, previewTemplate } from './admin-templates'
 
-const OPTIONS = resolveAdminOptions()
+let OPTIONS: ResolvedAdminOptions
+
+beforeAll(() => {
+  OPTIONS = resolveAdminOptions()
+})
 
 interface Call {
   key: string
