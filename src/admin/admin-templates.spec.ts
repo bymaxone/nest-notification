@@ -185,6 +185,30 @@ describe('previewTemplate', () => {
     expect(calls[0]?.data.any).toBe('v')
   })
 
+  it('should accept any valid name when the renderer lists templates but not this key', async () => {
+    const calls: Call[] = []
+    const base = recorder([{ name: 'listed', sample: 's' }], calls)
+    const renderer: IEmailTemplateRenderer = {
+      ...base,
+      hasTemplate: async () => true,
+      listTemplates: async () => [
+        {
+          key: 'other',
+          locales: ['en'],
+          name: 'Other',
+          whenSent: null,
+          variables: [],
+          subject: 'S'
+        }
+      ]
+    }
+
+    const result = await preview(renderer, { key: 'known', variables: { any: 'v' } })
+
+    expect(result.usedVariables).toEqual([{ name: 'any', value: 'v' }])
+    expect(calls[0]?.data.any).toBe('v')
+  })
+
   it('should answer the asked locale, the default, or the asked one when neither has it', async () => {
     const renderer = recorder([])
 
