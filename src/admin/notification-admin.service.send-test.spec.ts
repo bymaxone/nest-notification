@@ -667,23 +667,6 @@ describe('NotificationAdminService.sendTest', () => {
       expect(release).toHaveBeenCalledTimes(1)
       expect((await service.sendTest(input())).messageId).toBe('m1')
     })
-
-    it('should release nothing for an answer that was late and was no token', async () => {
-      const late = {
-        tryAcquire: jest.fn(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 120))
-          return null
-        }),
-        release: jest.fn()
-      }
-      const { service } = await build({ timeoutMs: 50 }, { throttle: late })
-
-      const error = await failure(service.sendTest(input()))
-      await new Promise((resolve) => setTimeout(resolve, 150))
-
-      expect(error.code).toBe('notification.store_unavailable')
-      expect(late.release).not.toHaveBeenCalled()
-    })
   })
 
   describe('describeConfig', () => {

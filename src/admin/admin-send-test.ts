@@ -88,34 +88,20 @@ async function giveBack(store: ITestSendThrottle, key: string, token: string): P
   }
 }
 
-/** Whether the throttle answered with a token: a non-empty string. */
-function isToken(answer: unknown): answer is string {
-  return typeof answer === 'string' && answer !== ''
-}
-
 /** Takes the slot of one administrator, or says how long to wait. */
 async function takeSlot(
-  deadline: Deadline,
   options: NonNullable<ResolvedAdminOptions['testSend']>,
   key: string
 ): Promise<string> {
-  deadline.assertOpen()
+  // Not a deadline step: a token granted after the time ran out must reach the caller, whose own
+  // step then refuses it and gives the slot back.
   const holder = await options.store.tryAcquire(key, options.cooldownSeconds)
-  try {
-    deadline.assertOpen()
-  } catch (late) {
-    // Granted after the time ran out: nothing was sent, so the slot goes back with the refusal.
-    if (isToken(holder)) {
-      await giveBack(options.store, key, holder)
-    }
-    throw late
-  }
   if (holder === null) {
     throw new NotificationException('TEST_SEND_COOLDOWN_ACTIVE', {
       retryAfterSeconds: options.cooldownSeconds
     })
   }
-  if (!isToken(holder)) {
+  if (typeof holder !== 'string' || holder === '') {
     throw new NotificationException('STORE_UNAVAILABLE', { reason: 'invalid_answer' })
   }
   return holder
@@ -142,7 +128,7 @@ async function sendUnderSlot(
   testSend: NonNullable<ResolvedAdminOptions['testSend']>
 ): Promise<AdminSendTestResult> {
   const { email, send } = work
-  const token = await takeSlot(deadline, testSend, work.key)
+  const token = await takeSlot(testSend, work.key)
   try {
     const result = await deadline.step(() =>
       email.sendTemplate({
