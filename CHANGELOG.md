@@ -13,6 +13,19 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ### Added
 
+- **Admin reads, `./admin`.** A new subpath, `BymaxNotificationAdminModule.forRoot` and `forRootAsync`
+  (not global unless `isGlobal`), registers `NotificationAdminService` with `describeConfig()`,
+  `listDeliveries()`, `listDeliveriesPlatform()`, `listTemplates()` and `previewTemplate()`. It ships no
+  controller and no guard. Reads write and send nothing; the configuration reports presence,
+  names and numbers, never a credential; a list cursor is bound to its query (its position is not signed, so an edited one moves within that query only); the configurable limits
+  are listed in `describeConfig().bounds`. A preview is a document for a sandboxed iframe
+  (`requiredSandbox: ''`) with a pinned content security policy, written in a head the library owns: the template is placed in the body, never searched for a head, so its own head children render in the body and its title does not replace ours.
+- The error codes `notification.delivery_log_not_configured` (409) and
+  `notification.store_unavailable` (503).
+- The readiness check of `./observability` and the email status of `./admin` share one cached
+  verification per provider, so the relay is probed once for both. No behaviour of the readiness check
+  changes.
+
 - **In-app inbox, reads.** An `inbox` module option takes a store and its bounds
   (`maxItemsPerUser`, default 200, at most 1000; `retentionSeconds`, default 90 days);
   `InboxService` answers `list()` (cursor paged, newest first), `countUnread()` and
@@ -152,6 +165,10 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 - `OtpGenerateResult` has a new required `resendAvailableAt: number`: a hand-built value of that
   type, such as a test double, must carry it. A renderer of your own keeps working;
   `listTemplates()` is optional, so implement it only to list your templates.
+- **Admin reads (`./admin`).** Additive: nothing to change. To use it, import
+  `@bymax-one/nest-notification/admin`, mount `NotificationAdminService` behind your own
+  authentication, resolve the tenant from the caller's principal, and guard
+  `listDeliveriesPlatform` separately.
 
 ### Security
 

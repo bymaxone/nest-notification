@@ -185,6 +185,16 @@ const EXPECTED_CATALOG = {
     status: HttpStatus.BAD_REQUEST,
     message: 'The push device is not valid'
   },
+  DELIVERY_LOG_NOT_CONFIGURED: {
+    code: 'notification.delivery_log_not_configured',
+    status: HttpStatus.CONFLICT,
+    message: 'The delivery log is not configured or cannot be read'
+  },
+  STORE_UNAVAILABLE: {
+    code: 'notification.store_unavailable',
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: 'A store did not answer in time'
+  },
   NOTIFICATION_AUDIT_FAILED: {
     code: 'notification.audit_failed',
     status: HttpStatus.SERVICE_UNAVAILABLE,

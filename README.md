@@ -92,16 +92,17 @@ Everything that touches the outside world — the email transport, the OTP store
 
 One package — import only what your app needs:
 
-| Subpath           | Import                                       | Purpose                                            |                                      Peer deps                                       |
-| ----------------- | -------------------------------------------- | -------------------------------------------------- | :----------------------------------------------------------------------------------: |
-| **Server**        | `@bymax-one/nest-notification`               | NestJS module, services, providers, errors, tokens |                        NestJS 12 (+ your provider/store SDKs)                        |
-| **Shared**        | `@bymax-one/nest-notification/shared`        | Types + constants (error codes, TTLs)              |                                         None                                         |
-| **React**         | `@bymax-one/nest-notification/react`         | `useOtpInput` + `useOtpCountdown` (UX/state only)  |                                       React 19                                       |
-| **Testing**       | `@bymax-one/nest-notification/testing`       | Executable contracts for your own stores           |                                         None                                         |
-| **Observability** | `@bymax-one/nest-notification/observability` | Metrics, spans and a readiness check               | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (all optional) |
-| **Push (Expo)**   | `@bymax-one/nest-notification/push`          | `ExpoPushProvider`                                 |                                         None                                         |
-| **Push (FCM)**    | `@bymax-one/nest-notification/push/fcm`      | `FcmPushProvider`                                  |                                         None                                         |
-| **Push (APNs)**   | `@bymax-one/nest-notification/push/apns`     | `ApnsPushProvider`                                 |                                         None                                         |
+| Subpath           | Import                                       | Purpose                                                                       |                                      Peer deps                                       |
+| ----------------- | -------------------------------------------- | ----------------------------------------------------------------------------- | :----------------------------------------------------------------------------------: |
+| **Server**        | `@bymax-one/nest-notification`               | NestJS module, services, providers, errors, tokens                            |                        NestJS 12 (+ your provider/store SDKs)                        |
+| **Shared**        | `@bymax-one/nest-notification/shared`        | Types + constants (error codes, TTLs)                                         |                                         None                                         |
+| **React**         | `@bymax-one/nest-notification/react`         | `useOtpInput` + `useOtpCountdown` (UX/state only)                             |                                       React 19                                       |
+| **Testing**       | `@bymax-one/nest-notification/testing`       | Executable contracts for your own stores                                      |                                         None                                         |
+| **Observability** | `@bymax-one/nest-notification/observability` | Metrics, spans and a readiness check                                          | `@bymax-one/nest-core`, `@prometheus-io/client`, `@opentelemetry/api` (all optional) |
+| **Admin**         | `@bymax-one/nest-notification/admin`         | Reads for an operator console: configuration, deliveries, templates, previews |                                         None                                         |
+| **Push (Expo)**   | `@bymax-one/nest-notification/push`          | `ExpoPushProvider`                                                            |                                         None                                         |
+| **Push (FCM)**    | `@bymax-one/nest-notification/push/fcm`      | `FcmPushProvider`                                                             |                                         None                                         |
+| **Push (APNs)**   | `@bymax-one/nest-notification/push/apns`     | `ApnsPushProvider`                                                            |                                         None                                         |
 
 ```
 shared (zero deps) ← server        react
@@ -769,6 +770,121 @@ export class OrderNotifier {
 **A push token is a credential.** No method of the service answers one: a device is named by its `deviceId`, the first 16 hexadecimal characters of an HMAC-SHA-256, under `idSecret`, of the tenant id, a NUL and the token, so one token has another `deviceId` in another tenant. The secret is at least 32 bytes, changing it changes every `deviceId`, and `describeConfig()` says only whether it is set.
 
 **Stores.** `RedisPushDeviceStore` keeps a tenant's keys in one cluster slot and sets no expiry, so run that Redis with `maxmemory-policy noeviction`: an evicted key loses devices. It writes the platform total after each change, not atomically with it, so `countPlatform()` is approximate. `InMemoryPushDeviceStore` is for development and tests. For a database, implement `IPushDeviceStore` (see the [relational schema](./docs/schemas/push-device.prisma)) and run [the contract](#testing-your-own-push-device-store-testing) against it. The library puts no timeout on the store: bound it in your Redis client or in your own store. When a store throws, `notification.push_device_store_unavailable` carries no `cause`, because a store's error text can quote a push token; log the failure inside your store, without the token, if you need it.
+
+### 11. Admin reads (`./admin`)
+
+`BymaxNotificationAdminModule` registers `NotificationAdminService`, the reads an operator console needs. It lives in its own entry, so a host that does not use it loads none of it. It ships **no controller and no guard**: the library does not authorize anything. Your controller authenticates the caller, resolves the tenant from the caller's principal, and calls the service.
+
+```typescript
+import { Module } from '@nestjs/common'
+import { BymaxNotificationAdminModule } from '@bymax-one/nest-notification/admin'
+
+@Module({
+  imports: [
+    // Every option is optional; the defaults are shown.
+    BymaxNotificationAdminModule.forRoot({
+      isGlobal: false,
+      maxWindowMs: 604_800_000, // seven days
+      defaultLimit: 50,
+      maxLimit: 100, // never above MAX_LOG_PAGE_SIZE
+      maxPreviewBytes: 262_144,
+      timeoutMs: 5_000,
+      health: { successTtlMs: 300_000, failureTtlMs: 30_000, timeoutMs: 4_000 }
+    })
+  ]
+})
+export class AdminModule {}
+```
+
+`forRootAsync({ imports?, inject?, isGlobal?, useFactory })` takes the same options from a factory. A value that is not a positive integer, a `maxLimit` above `MAX_LOG_PAGE_SIZE` or a `defaultLimit` above `maxLimit` stops the module at startup, naming the option and never its value. `health` is the verification the readiness check of `./observability` uses: both read one cached answer per email provider, so the console and the health endpoint never probe the relay twice.
+
+| Method                                                                                  | Answers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `describeConfig()`                                                                      | `NotificationAdminConfig`: per channel, whether it is configured, the provider's name and numbers, and `bounds`. Presence, names and numbers only: no credential, key, URL, mailbox or secret, and the sender is reported as its domain. `email.isReachable` is `null` when the provider cannot verify, else the shared verification. `push.credentialState` is `missing` when push is not configured; otherwise `ok` or `refused` from what sends have shown, or `null` when no send was observed in this process, with `lastAcceptedAt` and `lastRefusedAt` (a restart clears them). `retentionSeconds` and `maxEntriesPerTenant` are always `null` |
+| `listDeliveries({ tenantId, from, to, channel?, result?, template?, limit?, cursor? })` | `DeliveryPage`: `{ items, nextCursor }`, newest first, of one tenant's deliveries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `listDeliveriesPlatform({ from, to, … })`                                               | The same over every tenant; each record carries its `tenantId`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `listTemplates()`                                                                       | `{ items, isSupported }`: key, locales, name, when it is sent, variables with a sample, subject. `isSupported` is `false` when the renderer cannot list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `previewTemplate({ key, locale?, variables? })`                                         | `TemplatePreview`: the rendered `subject`, `html`, `text` (`null` when none), the `locale` used, the `usedVariables`, `contentSecurityPolicy` and `requiredSandbox`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+A record is `{ at, channel, template, maskedRecipient, result, durationMs, errorCode, provider, deliveryStatus, pushReasons }`. It never carries a code, a secret, a message body, the provider's text (`errorMessage`), `metadata` or a push `messageId`. `pushReasons` is always `null`.
+
+**What a read refuses.** A refusal of the input names the field and never the value. A `tenantId` is non-blank, at most 128 characters, with no control character. `from` must be before `to`, and the window at most `maxWindowMs`. `limit` is 1 to `maxLimit` and a larger one is refused, not clamped. A cursor is opaque and bound to the query it was issued for (the tenant, or the platform, and the rest of the query): a cursor from another query, or one that is not a cursor of this service, is `notification.invalid_query`. The position inside it is not authenticated, because the library holds no secret: a caller who edits it moves within that same query only, and can skip or repeat entries of a list it may already read in full. A template key is 1 to 128 characters of `A-Za-z0-9_.-`, a locale is a BCP 47 tag of at most 35 characters, and `variables` has at most 50 entries, each name one the template lists and each value at most 2,000 characters. A listing without an audit repository that implements `INotificationLogReader` is `notification.delivery_log_not_configured` (409). An unknown template is `notification.template_not_found`, an unknown variable `notification.invalid_query`, a preview above `maxPreviewBytes` `notification.limit_exceeded`, and a render that threw `notification.template_render_failed`. A read that does not answer within `timeoutMs`, or whose store throws, is `notification.store_unavailable` (503), with the store's error on `cause` when it threw; a late answer starts no further work.
+
+**A read changes nothing.** It writes no audit entry, sends nothing, creates no cache entry of its own and calls no provider except the one shared verification above. A preview calls the renderer and nothing else.
+
+**Showing a preview safely.** `TemplatePreview.html` is a complete document for `<iframe sandbox="" srcdoc>`. Set `sandbox` to the empty string, exactly `requiredSandbox`, and never add `allow-scripts` or `allow-same-origin`. The document opens with a `<meta http-equiv="Content-Security-Policy">` carrying `PREVIEW_CONTENT_SECURITY_POLICY` (`default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'`) followed by `<meta name="referrer" content="no-referrer">`, in a head the library writes and closes before the first byte of your template. The template is never searched for a head: it is placed whole in the body, so a `<head>` start tag in it is ignored, its `<html>` and `<body>` attributes merge onto ours, what its own head held (a `<style>`, a `<meta>`, a `<base>`) renders in the body and counts for nothing as a policy, and its `<title>` does not replace ours. Send the same policy as a `Content-Security-Policy` response header: `contentSecurityPolicy` repeats it. `subject` and `text` are **plain text**: render them as text, and never put them in `innerHTML`.
+
+```typescript
+import {
+  CanActivate,
+  Controller,
+  ExecutionContext,
+  Get,
+  Injectable,
+  Query,
+  Req,
+  UseGuards
+} from '@nestjs/common'
+import { NotificationAdminService } from '@bymax-one/nest-notification/admin'
+
+interface OperatorRequest {
+  user: { tenantId: string; roles: string[] }
+}
+
+/** Yours: the library authorizes nothing. */
+@Injectable()
+export class OperatorGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<OperatorRequest>()
+    return request.user.roles.includes('operator')
+  }
+}
+
+/** Yours: only the host's platform staff may read across tenants. */
+@Injectable()
+export class PlatformGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<OperatorRequest>()
+    return request.user.roles.includes('platform')
+  }
+}
+
+@Controller('admin/notifications')
+@UseGuards(OperatorGuard)
+export class NotificationAdminController {
+  constructor(private readonly admin: NotificationAdminService) {}
+
+  @Get('config')
+  config() {
+    return this.admin.describeConfig()
+  }
+
+  @Get('deliveries')
+  deliveries(
+    @Query() query: { from: string; to: string; cursor?: string },
+    @Req() req: OperatorRequest
+  ) {
+    // The tenant comes from the caller's principal, never from the query.
+    return this.admin.listDeliveries({
+      tenantId: req.user.tenantId,
+      from: Number(query.from),
+      to: Number(query.to),
+      ...(query.cursor === undefined ? {} : { cursor: query.cursor })
+    })
+  }
+
+  // Platform-wide: the service does not authorize, so this route needs its own guard.
+  @Get('deliveries/platform')
+  @UseGuards(PlatformGuard)
+  platformDeliveries(@Query() query: { from: string; to: string }) {
+    return this.admin.listDeliveriesPlatform({ from: Number(query.from), to: Number(query.to) })
+  }
+}
+```
+
+`listDeliveriesPlatform` reads every tenant. Guard it with a check of its own, as above; a guard on the tenant routes does not make it safe.
+
+The types the entry exports, for a host that types its own controllers: `NotificationAdminOptions` and `NotificationAdminAsyncOptions` (module options), `AdminListDeliveriesInput`, `AdminDeliveryFilters`, `AdminDeliveryChannel` and `AdminOtpPurpose` (inputs), `AdminDeliveryResult` (the `'sent' | 'failed'` outcome of one delivery) and `DeliveryRecord` (one entry of a page), `AdminTemplate`, `AdminTemplateList` and `AdminPreviewInput` (templates and preview), and `AdminCredentialState` (the push credential state in `describeConfig`).
 
 ---
 
@@ -1846,6 +1962,8 @@ Codes never change once published; default messages are English, so localize on 
 | `notification.push_device_store_unavailable`     | 503    | `PushDeviceService`, `PushService.sendToUser` — the device store threw, rejected or answered something that is not what was asked                                                                                                                                                                                                                             |
 | `notification.push_invalid_device`               | 400    | `PushDeviceService` — the token, the platform, the label or the deviceId is not acceptable, or neither or both of `token` and `deviceId` were given; the details never carry the value                                                                                                                                                                        |
 | `notification.audit_failed`                      | 503    | `PushDeviceService`, `InboxService` — the `requested` audit entry of a write was not written, so nothing was applied; the sink's error is the `cause`                                                                                                                                                                                                         |
+| `notification.delivery_log_not_configured`       | 409    | `NotificationAdminService` — the audit repository is the no-op one or does not implement `INotificationLogReader`, so a delivery list has nothing to read                                                                                                                                                                                                     |
+| `notification.store_unavailable`                 | 503    | `NotificationAdminService` — a read did not answer within `timeoutMs`, or the store threw; the original error is on `cause`                                                                                                                                                                                                                                   |
 
 The library attaches the underlying error as the native `Error.cause`, as a **log-safe copy**: `name`, `message`, `stack` and the depth-bounded `cause` chain survive, and every other property is dropped, because SDK errors retain the request payload and, for an OTP email, that payload holds the code. A device store's error is not attached at all: see [the push device registry](#10-push-device-registry). One other exception is a failed send that publishes the provider's text (the default): the `cause` of `EMAIL_SEND_FAILED` is a fresh `Error` with the provider's message (secrets removed, every address-shaped token masked) and nothing else: no `code`, no chain. The provider's code is read for the status of the failure, and the reference adapters copy it to the error they throw unless it holds a value you declared secret. The cause never enters the HTTP response, and `details` stays client-safe. To attach one yourself, pass the options bag third: `new NotificationException('EMAIL_SEND_FAILED', { providerName }, { cause: error })`.
 
@@ -1882,6 +2000,7 @@ await emailService.send({
 - **No token handling in `send`.** `PushService.send` keeps no token and removes none: your backend acts on the ones a result reports as `token_unregistered`. With the optional `push.devices` registry, `PushService.sendToUser` reads a user's devices and removes the unregistered ones for you.
 - **No inbox delivery or UI.** The inbox stores and announces; the realtime transport and the components that show it are yours. It deletes no item: size and retention do.
 - **No HTTP endpoints.** It ships no controller or route. Your controller resolves the tenant, calls the services, and maps `verify()` results to responses.
+- **No authorization for the admin reads.** `NotificationAdminService` (`./admin`) ships no controller and no guard, and `listDeliveriesPlatform` reads every tenant. Who may call it is yours to decide.
 - **No rate limiting by IP.** It bounds failed attempts per recipient and purpose, not requests per client. Rate-limit the OTP endpoints yourself.
 - **No database or ORM.** It never imports `@prisma/client`; persistence is behind `IOtpStorage` and `INotificationLogRepository`, which you implement or take from the bundled adapters.
 - **No address validation beyond one rule.** An OTP delivered by email must go to exactly one mailbox (a list, a display name or a CRLF is refused with `email_invalid_recipient`), and a message is capped at `maxRecipients`. Any other bad address surfaces as `email_send_failed` from the provider.

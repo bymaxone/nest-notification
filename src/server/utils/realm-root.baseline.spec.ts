@@ -223,6 +223,11 @@ const PROMISE_EXEMPT: Readonly<Record<string, { count: number; reason: string }>
     reason:
       'The executable contract of a consumer store, run by the consumer in a spec; it reaches no production bundle and decides no verdict of the library.'
   },
+  'src/admin/admin-deadline.ts': {
+    count: 2,
+    reason:
+      'The one `new Promise` that rejects on the read own timer and the one `Promise.race` against the read; both promises are made in this file, and a late answer starts no further step, so neither decides a verdict.'
+  },
   'src/server/utils/observe.ts': {
     count: 1,
     reason:

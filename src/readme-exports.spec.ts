@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 
 const ROOT = join(__dirname, '..')
-const SUBPATHS = ['server', 'shared', 'react', 'testing', 'observability'] as const
+const SUBPATHS = ['server', 'shared', 'react', 'testing', 'observability', 'admin'] as const
 
 /** The names an entry point exports, types included, as the compiler resolves them. */
 function exportsOf(subpath: string): string[] {

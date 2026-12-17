@@ -142,10 +142,40 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
     reason:
       'The executable contract of a consumer store: it awaits the store under test in a spec run by the consumer, and reaches no production bundle.'
   },
-  'observability/notification-health.indicator.ts': {
-    count: 6,
+  'server/utils/transport-verification.ts': {
+    count: 4,
     reason:
-      'Each await of a promise follows promisesIntact() in the same expression, and the one await of a value the host returned that is not a promise (`await started`) follows the promisesIntact() check made just before it; the answer is checked again before the result is built; absorbRejection awaits a promise no handler could be attached to; the verification promise itself is heard with the load-time then. The check is best-effort: a clock or timer replaced by same-process code is outside it (SECURITY.md, threat model).'
+      'Each await of a promise follows promisesIntact() in the same expression, and the one await of a value the host returned that is not a promise (`await started`) follows the promisesIntact() check made just before it; absorbRejection awaits a promise no handler could be attached to; the verification promise itself is heard with the load-time then. The check is best-effort: a clock or timer replaced by same-process code is outside it (SECURITY.md, threat model).'
+  },
+  'admin/admin-config.ts': {
+    count: 2,
+    reason:
+      'An admin read decides no access and no delivery: the reachability answer comes from the shared verification, which checks the realm, and the section is copied by name into a fresh object.'
+  },
+  'admin/admin-deadline.ts': {
+    count: 2,
+    reason:
+      'Awaits the race between the read and its own timer, and the one step a read hands to step(); the race promises are created in this file, and step() refuses a late answer before any further step starts.'
+  },
+  'admin/admin-templates.ts': {
+    count: 9,
+    reason:
+      'Awaits of the host renderer in an admin preview, which decides no access and no delivery; each answer is copied field by field into a fresh object and the preview variables are escaped before they are embedded.'
+  },
+  'admin/bymax-notification-admin.module.ts': {
+    count: 1,
+    reason:
+      'The host factory runs once at startup, before any operation; its answer is validated by resolveAdminOptions.'
+  },
+  'admin/notification-admin.service.ts': {
+    count: 1,
+    reason:
+      'Awaits the host log reader in an admin read, which decides no access and no delivery; the page is copied field by field into a fresh object.'
+  },
+  'observability/notification-health.indicator.ts': {
+    count: 2,
+    reason:
+      'Each await of the verification answer follows promisesIntact() in the same expression; the verification itself lives in server/utils/transport-verification.ts, where its awaits are listed. The check is best-effort: a clock or timer replaced by same-process code is outside it (SECURITY.md, threat model).'
   },
   'observability/notification-tracing.ts': {
     count: 1,

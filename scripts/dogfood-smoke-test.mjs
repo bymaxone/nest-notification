@@ -44,6 +44,8 @@ const EXPECTED_DIST_FILES = [
   'dist/testing/index.d.ts',
   'dist/observability/index.mjs',
   'dist/observability/index.d.ts',
+  'dist/admin/index.mjs',
+  'dist/admin/index.d.ts',
   'dist/push/index.mjs',
   'dist/push/index.d.ts',
   'dist/push/fcm/index.mjs',
@@ -71,6 +73,11 @@ const EXPECTED_SERVER_EXPORTS = [
 
 const EXPECTED_SHARED_EXPORTS = ['NOTIFICATION_ERROR_CODES', 'DEFAULT_TTLS']
 const EXPECTED_TESTING_EXPORTS = ['otpStorageContract']
+const EXPECTED_ADMIN_EXPORTS = [
+  'BymaxNotificationAdminModule',
+  'NotificationAdminService',
+  'PREVIEW_CONTENT_SECURITY_POLICY'
+]
 // The observability entry needs optional peers a bare tarball does not carry, so it is read as text
 // and its export list is checked, not imported.
 const EXPECTED_OBSERVABILITY_EXPORTS = [
@@ -82,7 +89,16 @@ const EXPECTED_OBSERVABILITY_EXPORTS = [
 ]
 
 // `./observability` is left out of the bare consumer for the same reason; 4b loads it both ways.
-const PUBLIC_SUBPATHS = ['', '/shared', '/react', '/testing', '/push', '/push/fcm', '/push/apns']
+const PUBLIC_SUBPATHS = [
+  '',
+  '/shared',
+  '/react',
+  '/testing',
+  '/admin',
+  '/push',
+  '/push/fcm',
+  '/push/apns'
+]
 
 const ALLOWED_TARBALL_PATHS = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'dist/']
 
@@ -124,6 +140,24 @@ const testingEsmExports = await import(resolve(PACKAGE.root, 'dist/testing/index
 for (const name of EXPECTED_TESTING_EXPORTS) {
   name in testingEsmExports ? pass(`export ${name}`) : fail(`Missing export: ${name}`)
 }
+// The admin entry imports the package by its own name, which a bare tarball resolves only after
+// install; its export list is read as text, and the consumer probe below imports it.
+const adminEsm = readFileSync(resolve(PACKAGE.root, 'dist/admin/index.mjs'), 'utf8')
+const adminExportList = adminEsm.match(/export\s*\{([^}]*)\}\s*;?\s*$/)?.[1] ?? ''
+for (const name of EXPECTED_ADMIN_EXPORTS) {
+  adminExportList.split(',').some((entry) => entry.trim() === name)
+    ? pass(`admin ${name}`)
+    : fail(`Missing export (admin): ${name}`)
+}
+// The admin entry never reaches a provider SDK, and the server entry never reaches the admin one.
+for (const sdk of ['nodemailer', 'resend', 'firebase-admin', 'ioredis']) {
+  new RegExp(`from\\s*["']${sdk}["']`).test(adminEsm)
+    ? fail(`dist/admin imports ${sdk}`)
+    : pass(`dist/admin does not import ${sdk}`)
+}
+;/\/admin["']/.test(readFileSync(resolve(PACKAGE.root, 'dist/server/index.mjs'), 'utf8'))
+  ? fail('dist/server imports the admin entry')
+  : pass('dist/server does not import the admin entry')
 
 // -- 4. Observability export list ---------------------------------------------
 section('4. Observability exports')
@@ -263,6 +297,8 @@ try {
       ".then((f) => { if (typeof f.FcmPushProvider !== 'function') process.exit(8) })",
       ".then(() => import('@bymax-one/nest-notification/push/apns'))",
       ".then((a) => { if (typeof a.ApnsPushProvider !== 'function') process.exit(9) })",
+      ".then(() => import('@bymax-one/nest-notification/admin'))",
+      ".then((d) => { if (typeof d.BymaxNotificationAdminModule !== 'function') process.exit(10) })",
       ".then(() => import('@bymax-one/nest-notification/react'))",
       ".then(() => import('@bymax-one/nest-notification/testing'))",
       ".then((t) => { if (typeof t.otpStorageContract !== 'function') process.exit(6) })",

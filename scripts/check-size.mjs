@@ -39,10 +39,11 @@ const PACKAGE = openPackage(ROOT)
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
 // Budgets: server 80_200 B, testing 11_982 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
-// observability 3_523 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
+// observability 3_734 B, admin 7_370 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
-// Observability 3_523 B is 30 B over 3_493 B: the metrics client has a longer import specifier.
+// Observability 3_734 B is 30 B over 3_704 B: the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both.
+// Admin 7_370 B is the measured 7_340 B plus 30 B.
 // Server 80_200 B is the measured 80_170 B plus 30 B: the refusal of an ill-formed tenant id on a log write, the guard on a reply to a Redis read, the resend instant, the template metadata with its descriptor listing, and the credential observation of the push service.
 // Testing 11_982 B is the measured 11_952 B plus 30 B: the log reader contract cases, the exact message each broken reader must produce, a walk that survives a cyclic value and stops at a depth, and the cases for equal timestamps, a blank tenant id and a cursor taken to another list.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
@@ -58,8 +59,9 @@ const BUDGETS = [
   {
     name: 'observability (metrics, spans, health)',
     path: 'dist/observability/index.mjs',
-    brotli: 3_523
-  }
+    brotli: 3_734
+  },
+  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 7_370 }
 ]
 
 const fmt = (n) => `${(n / 1024).toFixed(2)} kB`

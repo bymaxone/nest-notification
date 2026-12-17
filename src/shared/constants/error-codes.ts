@@ -66,6 +66,8 @@ export const NOTIFICATION_ERROR_CODES = {
   PUSH_DEVICES_NOT_CONFIGURED: 'notification.push_devices_not_configured',
   PUSH_DEVICE_STORE_UNAVAILABLE: 'notification.push_device_store_unavailable',
   PUSH_INVALID_DEVICE: 'notification.push_invalid_device',
+  DELIVERY_LOG_NOT_CONFIGURED: 'notification.delivery_log_not_configured',
+  STORE_UNAVAILABLE: 'notification.store_unavailable',
   NOTIFICATION_AUDIT_FAILED: 'notification.audit_failed'
 } as const
 
