@@ -44,8 +44,7 @@ const PACKAGE = openPackage(ROOT)
 // A budget changes only with the owner's approval.
 // Observability 3_734 B is 30 B over 3_704 B: the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both.
 // Admin 9_355 B is the measured 9_325 B plus 30 B: the test send, its two slot stores, the throttle key and the dispatch gate with its unknown-outcome mapping.
-// Server 80_804 B is the measured 80_774 B plus 30 B: the test marks of a template send, the dispatch hook of a template send, the audit purpose of a template send and the three error codes;
-// before them, 80_200 B was the measured 80_170 B plus 30 B: the refusal of an ill-formed tenant id on a log write, the guard on a reply to a Redis read, the resend instant, the template metadata with its descriptor listing, and the credential observation of the push service.
+// Server 80_804 B is the measured 80_774 B plus 30 B: the test marks of a template send, the dispatch hook of a template send, the audit purpose of a template send and the three error codes.
 // Testing 11_982 B is the measured 11_952 B plus 30 B: the log reader contract cases, the exact message each broken reader must produce, a walk that survives a cyclic value and stops at a depth, and the cases for equal timestamps, a blank tenant id and a cursor taken to another list.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.

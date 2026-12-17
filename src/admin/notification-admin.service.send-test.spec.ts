@@ -40,7 +40,8 @@ const relay = {
 
 const templates = {
   'welcome::en': { subject: 'Welcome {{name}}', html: '<p>Hi {{name}}</p>', text: 'Hi {{name}}' },
-  'already::en': { subject: '[TEST] Already', html: '<p>x</p>' }
+  'already::en': { subject: '[TEST] Already', html: '<p>x</p>' },
+  'nested::en': { subject: 'Hi {{user.name}}', html: '<p>{{user.name}}</p>' }
 }
 
 const never = (): Promise<never> => new Promise<never>(() => undefined)
@@ -100,7 +101,7 @@ async function build(
     (extra.repository as InMemoryNotificationLogRepository | undefined) ??
     new InMemoryNotificationLogRepository({ now: () => clock.now })
   const throttle = extra.throttle ?? new InMemoryTestSendThrottle({ now: () => clock.now })
-  const renderer = new DefaultTemplateRenderer({ templates })
+  const renderer = new DefaultTemplateRenderer({ templates, enableNestedPaths: true })
   const created: NotificationLogEntry[] = []
   const write = repository.create.bind(repository)
   repository.create = async (entry: NotificationLogEntry): Promise<void> => {
@@ -441,6 +442,18 @@ describe('NotificationAdminService.sendTest', () => {
 
       expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
       expect(relay.send).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('the variables of a send', () => {
+    it('should hand a dotted variable to the renderer as a nested path, as the preview does', async () => {
+      const { service } = await build()
+
+      await service.sendTest(input({ key: 'nested', variables: { 'user.name': 'Jane' } }))
+
+      expect(relay.send).toHaveBeenCalledWith(
+        expect.objectContaining({ subject: '[TEST] Hi Jane', html: '<p>Jane</p>' })
+      )
     })
   })
 

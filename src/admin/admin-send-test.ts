@@ -11,6 +11,7 @@ import { assertSingleMailbox } from '../server/utils/recipient-list'
 import { withDeadline } from './admin-deadline'
 import type { Deadline } from './admin-deadline'
 import type { ResolvedAdminOptions } from './admin-options'
+import { renderData } from './admin-render-data'
 import {
   assertActorUserId,
   assertKey,
@@ -39,7 +40,7 @@ interface CheckedSend {
   readonly to: string
   readonly key: string
   readonly locale: string
-  readonly data: Record<string, string>
+  readonly data: Record<string, unknown>
 }
 
 /** Reads each field once, then checks them in the order of the contract. */
@@ -66,7 +67,7 @@ function checkInput(raw: unknown, defaultLocale: string): CheckedSend {
     to: address,
     key: assertKey('key', key),
     locale: resolveLocale(locale, defaultLocale),
-    data: Object.fromEntries(checkVariables(variables))
+    data: renderData(checkVariables(variables))
   }
 }
 

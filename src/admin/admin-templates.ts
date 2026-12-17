@@ -7,10 +7,10 @@
 import { NotificationException } from '@bymax-one/nest-notification'
 import type { IEmailTemplateRenderer, TemplateDescriptor } from '@bymax-one/nest-notification'
 
-import { nullProto } from '../server/utils/read-options'
 import type { Deadline } from './admin-deadline'
 import type { ResolvedAdminOptions } from './admin-options'
 import { buildPreviewDocument } from './admin-preview'
+import { renderData } from './admin-render-data'
 import { assertKey, checkVariables, invalidField, resolveLocale } from './admin-validation'
 import { PREVIEW_CONTENT_SECURITY_POLICY } from './admin.constants'
 import type {
@@ -40,35 +40,6 @@ export async function listTemplates(
     return { items: [], isSupported: false }
   }
   return { items: (await renderer.listTemplates()).map(toTemplate), isSupported: true }
-}
-
-/** Defines an own, enumerable value; a name such as `__proto__` is data here, not a setter. */
-function define(target: object, name: string, value: unknown): void {
-  Object.defineProperty(
-    target,
-    name,
-    nullProto({ value, enumerable: true, writable: true, configurable: true })
-  )
-}
-
-/** Sets `name` on `data` flat, and as a nested path when it has dots, without replacing a value. */
-function setVariable(data: object, name: string, value: string): void {
-  define(data, name, value)
-  const path = name.split('.')
-  let cursor: object = data
-  for (const part of path.slice(0, -1)) {
-    const next: unknown = Reflect.get(cursor, part)
-    if (next === undefined) {
-      const created = nullProto({})
-      define(cursor, part, created)
-      cursor = created
-    } else if (typeof next === 'object' && next !== null) {
-      cursor = next
-    } else {
-      return
-    }
-  }
-  define(cursor, name.slice(name.lastIndexOf('.') + 1), value)
 }
 
 /** The descriptor of `key`, `null` when the renderer lists none for it. */
@@ -129,10 +100,7 @@ export async function previewTemplate(
     throw new NotificationException('TEMPLATE_NOT_FOUND', { field: 'key' })
   }
   const used = variablesShown(declared, variables)
-  const data = nullProto<Record<string, unknown>>({})
-  for (const [name, value] of used) {
-    setVariable(data, name, value)
-  }
+  const data = renderData(used)
   const rendered = await deadline.step(() => renderOnce(renderer, key, data, shown))
   const html = buildPreviewDocument(rendered.html, rendered.subject, shown)
   if (Buffer.byteLength(html, 'utf8') > options.maxPreviewBytes) {

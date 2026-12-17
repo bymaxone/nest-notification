@@ -253,7 +253,7 @@ export class EmailService {
     const input = isRead ? raw : this.readInput(raw, progress, SEND_KEYS)
     assertIdentifies('EmailService', 'tenantId', input.tenantId)
     if (!isRead && input.auditMetadata !== undefined) {
-      assertAuditMark(input.auditMetadata)
+      input.auditMetadata = assertAuditMark(input.auditMetadata)
     }
     assertBodyParts(input.html, input.text)
     this.guardAttachmentSize(input.attachments, email.maxAttachmentBytes)
@@ -459,8 +459,10 @@ export class EmailService {
       assertSubjectPrefix(input.subjectPrefix)
     }
     if (input.auditMetadata !== undefined) {
-      assertAuditMark(input.auditMetadata)
+      input.auditMetadata = assertAuditMark(input.auditMetadata)
     }
+    // The data is read once, here: what the caller changes while the send awaits does not reach the render.
+    input.data = { ...input.data }
     const beforeDispatch =
       input.beforeDispatch === undefined ? undefined : assertDispatchHook(input.beforeDispatch)
     // Refused before rendering: a template is not rendered to be thrown away.

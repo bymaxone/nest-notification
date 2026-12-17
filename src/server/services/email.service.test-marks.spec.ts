@@ -219,6 +219,43 @@ describe('EmailService.sendTemplate marks', () => {
       )
     })
 
+    it('should record the mark it checked, not what the caller does to the object after', async () => {
+      const { service, audit, renderer } = build()
+      const mark: Record<string, unknown> = { isTest: true }
+      renderer.render.mockImplementation(async () => {
+        mark.body = 'planted'
+        return { subject: 'Hi', html: '<p>Hi</p>' }
+      })
+
+      await service.sendTemplate(input({ auditMetadata: mark }))
+
+      expect(audit.create).toHaveBeenCalledWith(
+        expect.objectContaining({ verb: 'sent', metadata: { isTest: true } })
+      )
+    })
+
+    it('should record the mark it checked on a raw send too', async () => {
+      const { service, audit, provider } = build()
+      const mark: Record<string, unknown> = { isTest: true }
+      provider.send.mockImplementation(async () => {
+        mark.body = 'planted'
+        return { messageId: 'm1' }
+      })
+
+      await service.send({
+        tenantId: 'acme',
+        to: 'jane@acme.com',
+        subject: 'S',
+        html: '<p>B</p>',
+        userId: 'admin_1',
+        auditMetadata: mark as never
+      })
+
+      expect(audit.create).toHaveBeenCalledWith(
+        expect.objectContaining({ verb: 'sent', metadata: { isTest: true } })
+      )
+    })
+
     it('should write no metadata key when none is given', async () => {
       const { service, audit } = build()
 
@@ -289,6 +326,21 @@ describe('EmailService.sendTemplate marks', () => {
       await service.sendTemplate(input({ auditMetadata: mark }))
 
       expect(audit.create.mock.calls[0]?.[0].metadata).not.toBe(mark)
+    })
+  })
+
+  describe('the data of a template send', () => {
+    it('should render the data as it was when the send began, not as the caller changes it meanwhile', async () => {
+      const { service, renderer } = build()
+      const data: Record<string, unknown> = { name: 'Jane' }
+      renderer.hasTemplate.mockImplementation(async () => {
+        data.name = 'Mallory'
+        return true
+      })
+
+      await service.sendTemplate(input({ data }))
+
+      expect(renderer.render).toHaveBeenCalledWith('welcome', { name: 'Jane' }, expect.any(String))
     })
   })
 
