@@ -38,18 +38,18 @@ const PACKAGE = openPackage(ROOT)
 // The .mjs ships unminified with JSDoc, so every line of runtime code and every contract case
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
-// Budgets: server 80_804 B, testing 11_982 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
+// Budgets: server 80_873 B, testing 11_982 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
 // observability 3_734 B, admin 9_355 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
 // Observability 3_734 B is 30 B over 3_704 B: the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both.
 // Admin 9_355 B is the measured 9_325 B plus 30 B: the test send, its two slot stores, the throttle key and the dispatch gate with its unknown-outcome mapping.
-// Server 80_804 B is the measured 80_774 B plus 30 B: the test marks of a template send, the dispatch hook of a template send, the audit purpose of a template send and the three error codes.
+// Server 80_873 B is the measured 80_843 B plus 30 B: the test marks of a template send, its dispatch hook, its audit purpose and the purpose check of a caller-rendered send, the subject of a template send, and the three error codes.
 // Testing 11_982 B is the measured 11_952 B plus 30 B: the log reader contract cases, the exact message each broken reader must produce, a walk that survives a cyclic value and stops at a depth, and the cases for equal timestamps, a blank tenant id and a cursor taken to another list.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
 const BUDGETS = [
-  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 80_804 },
+  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 80_873 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
   { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 11_982 },
