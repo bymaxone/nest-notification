@@ -59,22 +59,27 @@ const refusalMessage = async (call: () => unknown): Promise<string | null> => {
   }
 }
 
-const options = resolveOptions({
-  inbox: { store: new InMemoryInboxStore(), maxItemsPerUser: 10, retentionSeconds: 60 },
-  push: {
-    provider: {
-      name: 'fake',
-      isConfigured: () => true,
-      send: async () => ({ results: [] }),
-      fetchReceipts: async () => []
-    },
-    devices: {
-      store: new InMemoryPushDeviceStore(),
-      idSecret: 'k'.repeat(32),
-      maxDevicesPerUser: 5
+let options: ReturnType<typeof resolveOptions>
+
+beforeAll(() => {
+  options = resolveOptions({
+    inbox: { store: new InMemoryInboxStore(), maxItemsPerUser: 10, retentionSeconds: 60 },
+    push: {
+      provider: {
+        name: 'fake',
+        isConfigured: () => true,
+        send: async () => ({ results: [] }),
+        fetchReceipts: async () => []
+      },
+      devices: {
+        store: new InMemoryPushDeviceStore(),
+        idSecret: 'k'.repeat(32),
+        maxDevicesPerUser: 5
+      }
     }
-  }
+  })
 })
+
 const noAudit: INotificationLogRepository = { name: 'none', create: () => Promise.resolve() }
 
 const entry: OtpEntry = {

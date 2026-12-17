@@ -10,8 +10,13 @@ import type { ResolvedNotificationOptions } from '@bymax-one/nest-notification'
 import { buildConfig, domainOf } from './admin-config'
 import type { AdminSources } from './admin-config'
 import { resolveAdminOptions } from './admin-options'
+import type { ResolvedAdminOptions } from './admin-options'
 
-const OPTIONS = resolveAdminOptions()
+let OPTIONS: ResolvedAdminOptions
+
+beforeAll(() => {
+  OPTIONS = resolveAdminOptions()
+})
 
 const bare = (patch: Partial<AdminSources> = {}): AdminSources => ({
   resolved: { global: { defaultLocale: 'en' } } as unknown as ResolvedNotificationOptions,
