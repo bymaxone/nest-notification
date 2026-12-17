@@ -428,7 +428,8 @@ export class EmailService {
   /**
    * Renders a template (with an `en` fallback) and sends the result.
    *
-   * @param input - The template name, data, and envelope.
+   * @param input - The template name, data, and envelope. `data` is read when the template renders:
+   * values the caller changes before then are rendered.
    * @returns The provider's message id.
    * @throws NotificationException `TEMPLATE_NOT_FOUND` (no template for the locale nor `en`),
    * `TEMPLATE_RENDER_FAILED` (the renderer threw), plus anything {@link EmailService.send} throws.
@@ -461,8 +462,6 @@ export class EmailService {
     if (input.auditMetadata !== undefined) {
       input.auditMetadata = assertAuditMark(input.auditMetadata)
     }
-    // The data is read once, here: what the caller changes while the send awaits does not reach the render.
-    input.data = { ...input.data }
     const beforeDispatch =
       input.beforeDispatch === undefined ? undefined : assertDispatchHook(input.beforeDispatch)
     // Refused before rendering: a template is not rendered to be thrown away.

@@ -329,21 +329,6 @@ describe('EmailService.sendTemplate marks', () => {
     })
   })
 
-  describe('the data of a template send', () => {
-    it('should render the data as it was when the send began, not as the caller changes it meanwhile', async () => {
-      const { service, renderer } = build()
-      const data: Record<string, unknown> = { name: 'Jane' }
-      renderer.hasTemplate.mockImplementation(async () => {
-        data.name = 'Mallory'
-        return true
-      })
-
-      await service.sendTemplate(input({ data }))
-
-      expect(renderer.render).toHaveBeenCalledWith('welcome', { name: 'Jane' }, expect.any(String))
-    })
-  })
-
   describe('the purpose of a template send entry', () => {
     it('should be the template key on the sent entry', async () => {
       const { service, audit } = build()
