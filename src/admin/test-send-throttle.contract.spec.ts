@@ -13,44 +13,76 @@ import { RedisTestSendThrottle, RELEASE_SCRIPT } from './redis-test-send-throttl
 import type { ITestSendThrottle } from './test-send-throttle'
 
 /** A Redis that knows `SET NX EX`, the release script, and a clock it is told. */
-function fakeRedis(clock: { now: number }): RedisLike & { calls: string[] } {
-  const held = new Map<string, { value: string; expiresAt: number }>()
-  const live = (key: string): { value: string; expiresAt: number } | undefined => {
-    const slot = held.get(key)
-    return slot !== undefined && slot.expiresAt > clock.now ? slot : undefined
+class FakeRedis implements RedisLike {
+  readonly calls: string[] = []
+  private readonly held = new Map<string, { value: string; expiresAt: number }>()
+
+  constructor(private readonly clock: { now: number }) {}
+
+  private live(key: string): { value: string; expiresAt: number } | undefined {
+    const slot = this.held.get(key)
+    return slot !== undefined && slot.expiresAt > this.clock.now ? slot : undefined
   }
-  const calls: string[] = []
-  const redis = {
-    calls,
-    set: jest.fn(async (key: string, value: string, _ex: string, seconds: number) => {
-      calls.push('set')
-      if (live(key) !== undefined) {
-        return null
-      }
-      held.set(key, { value, expiresAt: clock.now + seconds * 1000 })
-      return 'OK' as const
-    }),
-    eval: jest.fn(async (script: string, _keys: number, key: string, token: string) => {
-      calls.push('eval')
-      if (script !== RELEASE_SCRIPT) {
-        throw new Error('unexpected script')
-      }
-      if (live(key)?.value === token) {
-        held.delete(key)
-        return 1
-      }
-      return 0
-    }),
-    del: jest.fn(async () => {
-      calls.push('del')
+
+  set(
+    key: string,
+    value: string,
+    expiry: 'EX',
+    seconds: number,
+    condition: 'NX'
+  ): Promise<'OK' | null>
+  set(key: string, value: string, keepTtl: 'KEEPTTL', condition: 'XX'): Promise<'OK' | null>
+  async set(
+    key: string,
+    value: string,
+    _mode: 'EX' | 'KEEPTTL',
+    secondsOrCondition: number | 'XX',
+    _condition?: 'NX'
+  ): Promise<'OK' | null> {
+    this.calls.push('set')
+    if (typeof secondsOrCondition !== 'number') {
+      throw new Error('unexpected command')
+    }
+    if (this.live(key) !== undefined) {
+      return null
+    }
+    this.held.set(key, { value, expiresAt: this.clock.now + secondsOrCondition * 1000 })
+    return 'OK'
+  }
+
+  async eval(script: string, _numKeys: number, ...args: Array<string | number>): Promise<unknown> {
+    this.calls.push('eval')
+    if (script !== RELEASE_SCRIPT) {
+      throw new Error('unexpected script')
+    }
+    const [key, token] = args
+    if (typeof key === 'string' && this.live(key)?.value === token) {
+      this.held.delete(key)
       return 1
-    }),
-    get: jest.fn(),
-    setex: jest.fn(),
-    ttl: jest.fn(),
-    pttl: jest.fn()
+    }
+    return 0
   }
-  return redis as unknown as RedisLike & { calls: string[] }
+
+  async del(): Promise<number> {
+    this.calls.push('del')
+    return 1
+  }
+
+  async get(): Promise<string | null> {
+    return null
+  }
+
+  async setex(): Promise<'OK'> {
+    return 'OK'
+  }
+
+  async ttl(): Promise<number> {
+    return -2
+  }
+
+  async pttl(): Promise<number> {
+    return -2
+  }
 }
 
 const makers: ReadonlyArray<
@@ -63,7 +95,7 @@ const makers: ReadonlyArray<
   [
     'RedisTestSendThrottle',
     (clock) => {
-      const redis = fakeRedis(clock)
+      const redis = new FakeRedis(clock)
       return { throttle: new RedisTestSendThrottle(redis), calls: redis.calls }
     }
   ]
@@ -148,14 +180,16 @@ describe.each(makers)('%s', (_name, make) => {
 
 describe('RedisTestSendThrottle commands', () => {
   it('should send SET key token EX ttl NX, and the release script with the key and token', async () => {
-    const redis = fakeRedis({ now: 0 })
+    const redis = new FakeRedis({ now: 0 })
+    const set = jest.spyOn(redis, 'set')
+    const evaluate = jest.spyOn(redis, 'eval')
     const throttle = new RedisTestSendThrottle(redis)
 
     const token = (await throttle.tryAcquire('slot', 30)) as string
     await throttle.release('slot', token)
 
-    expect(redis.set).toHaveBeenCalledWith('slot', token, 'EX', 30, 'NX')
-    expect(redis.eval).toHaveBeenCalledWith(RELEASE_SCRIPT, 1, 'slot', token)
+    expect(set).toHaveBeenCalledWith('slot', token, 'EX', 30, 'NX')
+    expect(evaluate).toHaveBeenCalledWith(RELEASE_SCRIPT, 1, 'slot', token)
   })
 
   it('should compare the stored value to the token before it deletes', () => {
