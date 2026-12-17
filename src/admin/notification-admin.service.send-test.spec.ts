@@ -357,7 +357,7 @@ describe('NotificationAdminService.sendTest', () => {
       ])
     })
 
-    it('should reach the provider only through the email service, in the tenant given', async () => {
+    it('should write the audit entry in the tenant given', async () => {
       const { service, created } = await build()
 
       await service.sendTest(input({ tenantId: 'globex' }))
@@ -383,14 +383,16 @@ describe('NotificationAdminService.sendTest', () => {
     })
 
     it('should reject a second send inside the cooldown with the retry-after, and render nothing', async () => {
-      const { service } = await build()
+      const { service, renderer } = await build()
       await service.sendTest(input())
       relay.send.mockClear()
+      const render = jest.spyOn(renderer, 'render')
 
       const error = await failure(service.sendTest(input({ to: 'other@acme.com' })))
 
       expect(error.code).toBe('notification.test_send_cooldown_active')
       expect(detailsOf(error)).toEqual({ retryAfterSeconds: 60 })
+      expect(render).not.toHaveBeenCalled()
       expect(relay.send).not.toHaveBeenCalled()
     })
 
@@ -446,7 +448,7 @@ describe('NotificationAdminService.sendTest', () => {
   })
 
   describe('the variables of a send', () => {
-    it('should hand a dotted variable to the renderer as a nested path, as the preview does', async () => {
+    it('should render a dotted variable as a nested path', async () => {
       const { service } = await build()
 
       await service.sendTest(input({ key: 'nested', variables: { 'user.name': 'Jane' } }))
@@ -630,7 +632,7 @@ describe('NotificationAdminService.sendTest', () => {
       expect((await service.sendTest(input())).messageId).toBe('m1')
     })
 
-    it('should start no step once the time is up', async () => {
+    it('should send nothing when the throttle answers after the time is up', async () => {
       const slow = new InMemoryTestSendThrottle({ now: () => NOW })
       const original = slow.tryAcquire.bind(slow)
       jest.spyOn(slow, 'tryAcquire').mockImplementation(async (key, ttl) => {
