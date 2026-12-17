@@ -244,6 +244,11 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.TOO_MANY_REQUESTS,
     message: 'A test send was made too recently'
   },
+  TEST_SEND_TIMED_OUT: {
+    code: NOTIFICATION_ERROR_CODES.TEST_SEND_TIMED_OUT,
+    status: HttpStatus.GATEWAY_TIMEOUT,
+    message: 'A test send did not answer in time; the message may still be delivered'
+  },
   STORE_UNAVAILABLE: {
     code: NOTIFICATION_ERROR_CODES.STORE_UNAVAILABLE,
     status: HttpStatus.SERVICE_UNAVAILABLE,

@@ -95,15 +95,13 @@ function isAuditing(repository: INotificationLogRepository | null): boolean {
   return repository !== null && !(repository instanceof NoOpNotificationLogRepository)
 }
 
-/** Gives the slot back; a failure here must not hide the refusal that caused it. */
-async function giveBack(
-  deadline: Deadline,
-  store: ITestSendThrottle,
-  key: string,
-  token: string
-): Promise<void> {
+/**
+ * Gives the slot back; a failure here must not hide the refusal that caused it. It runs outside the
+ * deadline: a send refused after the time ran out has left nothing, and its slot goes back too.
+ */
+async function giveBack(store: ITestSendThrottle, key: string, token: string): Promise<void> {
   try {
-    await deadline.step(() => store.release(key, token))
+    await store.release(key, token)
   } catch {
     // The slot lapses with its ttl; the caller is told the refusal, not this.
   }
@@ -127,12 +125,69 @@ async function takeSlot(
   return holder
 }
 
+/** How far a test send got: whether the message was handed to the provider. */
+interface Progress {
+  isDispatching: boolean
+}
+
+/** What a send under a slot works on. */
+interface SlotWork {
+  readonly email: EmailService
+  readonly store: ITestSendThrottle
+  readonly key: string
+  readonly send: CheckedSend
+}
+
+/** Whether nothing left the library, so the slot can be given back. */
+function isRefusedBeforeDispatch(error: unknown, progress: Progress): boolean {
+  return (
+    error instanceof NotificationException &&
+    (REFUSED_BEFORE_DISPATCH.has(error.code) ||
+      (error.code === 'notification.store_unavailable' && !progress.isDispatching))
+  )
+}
+
+/** Takes the slot, sends, and gives the slot back when the send was refused before dispatch. */
+async function sendUnderSlot(
+  deadline: Deadline,
+  work: SlotWork,
+  progress: Progress,
+  testSend: NonNullable<ResolvedAdminOptions['testSend']>
+): Promise<AdminSendTestResult> {
+  const { email, send } = work
+  const token = await takeSlot(deadline, testSend, work.key)
+  try {
+    const result = await deadline.step(() =>
+      email.sendTemplate({
+        tenantId: send.tenantId,
+        to: send.to,
+        template: send.key,
+        data: send.data,
+        locale: send.locale,
+        userId: send.actorUserId,
+        subjectPrefix: TEST_SUBJECT_PREFIX,
+        auditMetadata: { isTest: true },
+        beforeDispatch: () => {
+          deadline.assertOpen()
+          progress.isDispatching = true
+        }
+      })
+    )
+    return { messageId: result.messageId }
+  } catch (error) {
+    if (isRefusedBeforeDispatch(error, progress)) {
+      await giveBack(work.store, work.key, token)
+    }
+    throw error
+  }
+}
+
 /**
  * Sends one template to one address as a test.
  * @param sources - The module's pieces.
  * @param raw - The caller's input; each field is read once.
  * @throws NotificationException `TEST_SEND_NOT_CONFIGURED`, `INVALID_QUERY`, `LIMIT_EXCEEDED`,
- *   `EMAIL_INVALID_RECIPIENT`, `TEST_SEND_COOLDOWN_ACTIVE`, `STORE_UNAVAILABLE`, and whatever
+ *   `EMAIL_INVALID_RECIPIENT`, `TEST_SEND_COOLDOWN_ACTIVE`, `TEST_SEND_TIMED_OUT`, `STORE_UNAVAILABLE`, and whatever
  *   `EmailService.sendTemplate` throws.
  */
 export async function sendTest(
@@ -149,27 +204,20 @@ export async function sendTest(
   }
   const send = checkInput(raw, sources.defaultLocale)
   const slot = testSendKey(send.tenantId, send.actorUserId)
-  return withDeadline(sources.options.timeoutMs, async (deadline) => {
-    const token = await takeSlot(deadline, testSend, slot)
-    try {
-      const result = await deadline.step(() =>
-        email.sendTemplate({
-          tenantId: send.tenantId,
-          to: send.to,
-          template: send.key,
-          data: send.data,
-          locale: send.locale,
-          userId: send.actorUserId,
-          subjectPrefix: TEST_SUBJECT_PREFIX,
-          auditMetadata: { isTest: true }
-        })
-      )
-      return { messageId: result.messageId }
-    } catch (error) {
-      if (error instanceof NotificationException && REFUSED_BEFORE_DISPATCH.has(error.code)) {
-        await giveBack(deadline, testSend.store, slot, token)
-      }
-      throw error
+  const progress: Progress = { isDispatching: false }
+  try {
+    return await withDeadline(sources.options.timeoutMs, (deadline) =>
+      sendUnderSlot(deadline, { email, store: testSend.store, key: slot, send }, progress, testSend)
+    )
+  } catch (error) {
+    // The relay call was handed over and the time ran out: nothing says whether the mail left.
+    if (
+      progress.isDispatching &&
+      error instanceof NotificationException &&
+      error.code === 'notification.store_unavailable'
+    ) {
+      throw new NotificationException('TEST_SEND_TIMED_OUT')
     }
-  })
+    throw error
+  }
 }

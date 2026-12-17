@@ -69,6 +69,7 @@ export const NOTIFICATION_ERROR_CODES = {
   DELIVERY_LOG_NOT_CONFIGURED: 'notification.delivery_log_not_configured',
   TEST_SEND_NOT_CONFIGURED: 'notification.test_send_not_configured',
   TEST_SEND_COOLDOWN_ACTIVE: 'notification.test_send_cooldown_active',
+  TEST_SEND_TIMED_OUT: 'notification.test_send_timed_out',
   STORE_UNAVAILABLE: 'notification.store_unavailable',
   NOTIFICATION_AUDIT_FAILED: 'notification.audit_failed'
 } as const

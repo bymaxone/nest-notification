@@ -48,7 +48,8 @@ describe('email send key lists', () => {
       'publishProviderText',
       'preference',
       'auditMetadata',
-      'subjectPrefix'
+      'subjectPrefix',
+      'beforeDispatch'
     ])
   })
 })

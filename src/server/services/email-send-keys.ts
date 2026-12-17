@@ -51,7 +51,8 @@ export const TEMPLATE_KEYS = [
   'publishProviderText',
   'preference',
   'auditMetadata',
-  'subjectPrefix'
+  'subjectPrefix',
+  'beforeDispatch'
 ] as const satisfies readonly (keyof EmailSendTemplateInput)[]
 
 /** The fields of {@link EmailSendTemplateInput} that {@link TEMPLATE_KEYS} leaves out; `never` while it lists them all. */

@@ -43,6 +43,20 @@ export function assertSubjectPrefix(value: unknown): string {
 }
 
 /**
+ * Asserts a dispatch hook: a function.
+ *
+ * @param value - What the caller gave.
+ * @returns The hook.
+ * @throws NotificationException `INVALID_QUERY` naming `beforeDispatch`.
+ */
+export function assertDispatchHook(value: unknown): () => void {
+  if (typeof value !== 'function') {
+    throw refuse('beforeDispatch')
+  }
+  return value as () => void
+}
+
+/**
  * Asserts an audit mark: an object with the one own data property `isTest` equal to `true`.
  *
  * @param value - What the caller gave.

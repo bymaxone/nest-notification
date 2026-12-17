@@ -483,14 +483,14 @@ describe('NotificationAdminService.sendTest', () => {
       expect(error.code).toBe('notification.test_send_cooldown_active')
     })
 
-    it('should keep the slot when the send does not answer in time', async () => {
+    it('should answer test_send_timed_out and keep the slot when the relay call is in flight at the time', async () => {
       relay.send.mockImplementationOnce(never)
       const { service, throttle } = await build({ timeoutMs: 50 })
       const release = jest.spyOn(throttle, 'release')
 
       const error = await failure(service.sendTest(input()))
 
-      expect(error.code).toBe('notification.store_unavailable')
+      expect(error.code).toBe('notification.test_send_timed_out')
       expect(release).not.toHaveBeenCalled()
       expect((await failure(service.sendTest(input()))).code).toBe(
         'notification.test_send_cooldown_active'
@@ -553,7 +553,7 @@ describe('NotificationAdminService.sendTest', () => {
       expect(relay.send).not.toHaveBeenCalled()
     })
 
-    it('should answer store_unavailable when the log store does not answer in time, keeping the slot', async () => {
+    it('should answer test_send_timed_out when the log store does not answer after the relay took the mail, keeping the slot', async () => {
       const repository = new InMemoryNotificationLogRepository({ now: () => NOW })
       jest.spyOn(repository, 'create').mockImplementation(never)
       const { service, throttle } = await build({ timeoutMs: 50 }, { repository })
@@ -561,14 +561,14 @@ describe('NotificationAdminService.sendTest', () => {
 
       const error = await failure(service.sendTest(input()))
 
-      expect(error.code).toBe('notification.store_unavailable')
+      expect(error.code).toBe('notification.test_send_timed_out')
       expect(release).not.toHaveBeenCalled()
     })
 
-    it('should not stop a render that outlasts the time: the mail leaves late and the slot stays', async () => {
+    it('should dispatch nothing for a render that outlasts the time, and give the slot back', async () => {
       const { service, renderer, created } = await build({ timeoutMs: 50 })
       const render = renderer.render.bind(renderer)
-      jest.spyOn(renderer, 'render').mockImplementation(async (name, data, locale) => {
+      const slow = jest.spyOn(renderer, 'render').mockImplementation(async (name, data, locale) => {
         await new Promise((resolve) => setTimeout(resolve, 120))
         return render(name, data, locale)
       })
@@ -577,11 +577,10 @@ describe('NotificationAdminService.sendTest', () => {
       await new Promise((resolve) => setTimeout(resolve, 150))
 
       expect(error.code).toBe('notification.store_unavailable')
-      expect(relay.send).toHaveBeenCalledTimes(1)
-      expect(created).toHaveLength(1)
-      expect((await failure(service.sendTest(input()))).code).toBe(
-        'notification.test_send_cooldown_active'
-      )
+      expect(relay.send).not.toHaveBeenCalled()
+      expect(created).toHaveLength(0)
+      slow.mockRestore()
+      expect((await service.sendTest(input())).messageId).toBe('m1')
     })
 
     it('should start no step once the time is up', async () => {

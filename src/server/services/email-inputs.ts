@@ -107,6 +107,11 @@ export interface EmailSendTemplateInput {
    * control character. The subject is otherwise passed whole, with no length bound added.
    */
   subjectPrefix?: string
+  /**
+   * Called once, after the render and immediately before the provider is handed the message. A
+   * hook that throws stops the send: nothing reaches the provider and no entry is written.
+   */
+  beforeDispatch?: () => void
 }
 
 /** What a send resolves with: a refused one has an empty `messageId` and `isSkipped`. */

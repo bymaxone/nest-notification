@@ -70,7 +70,7 @@ import type {
 import { SEND_KEYS, TEMPLATE_KEYS } from './email-send-keys'
 import { findTemplateLocale, renderTemplate, resolveTemplateLocale } from './email-template'
 import { templateSendInput } from './email-template-input'
-import { assertAuditMark, assertSubjectPrefix } from './email-test-marks'
+import { assertAuditMark, assertDispatchHook, assertSubjectPrefix } from './email-test-marks'
 
 export type {
   EmailAuditMark,
@@ -456,6 +456,8 @@ export class EmailService {
     if (input.auditMetadata !== undefined) {
       assertAuditMark(input.auditMetadata)
     }
+    const beforeDispatch =
+      input.beforeDispatch === undefined ? undefined : assertDispatchHook(input.beforeDispatch)
     // Refused before rendering: a template is not rendered to be thrown away.
     if (this.options.email) {
       this.guardRecipientCount(input, this.options.email.maxRecipients)
@@ -479,6 +481,7 @@ export class EmailService {
       'EmailService'
     )
     const tags: EmailTag[] = [...(input.tags ?? []), { name: 'template', value: input.template }]
+    beforeDispatch?.()
     return await own(
       this.sendUnobserved(templateSendInput(input, rendered, tags), progress, true),
       'EmailService'

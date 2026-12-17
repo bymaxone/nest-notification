@@ -28,16 +28,19 @@ locale?, variables? })` sends one template to one mailbox through `EmailService.
   repository is the no-op one. One administrator sends one test per `cooldownSeconds` (default 60, at
   most 3600), taken before the template is rendered; a second call inside it is refused with
   `notification.test_send_cooldown_active` and `details.retryAfterSeconds`, the configured cooldown.
-  The slot is given back only when the refusal came before anything could reach the provider, and
-  kept after a provider failure or a timeout. The library caps nothing per tenant and does not
-  restrict `to`: authorization is yours.
+  The slot is given back only when the refusal came before anything could reach the provider (a
+  render that outlasts `timeoutMs` dispatches nothing and gives it back), and kept after a provider
+  failure or a timeout of the relay call, which rejects `notification.test_send_timed_out` because the
+  mail may still arrive. The library caps nothing per tenant and does not restrict `to`:
+  authorization is yours.
 - `ITestSendThrottle` with `RedisTestSendThrottle` and `InMemoryTestSendThrottle`,
   `NotificationAdminTestSendOptions`, `AdminSendTestInput`, `AdminSendTestResult`, and
   `describeConfig().testSendCooldownSeconds` (`null` while not configured).
-- `EmailSendTemplateInput` accepts `subjectPrefix` (at most 32 characters, no control character) and,
-  as `EmailSendInput` does, `auditMetadata` (`{ isTest: true }` only).
-- The error codes `notification.test_send_not_configured` (409) and
-  `notification.test_send_cooldown_active` (429).
+- `EmailSendTemplateInput` accepts `subjectPrefix` (at most 32 characters, no control character),
+  `beforeDispatch` (a function called after the render and before the provider; one that throws stops
+  the send) and, as `EmailSendInput` does, `auditMetadata` (`{ isTest: true }` only).
+- The error codes `notification.test_send_not_configured` (409),
+  `notification.test_send_cooldown_active` (429) and `notification.test_send_timed_out` (504).
 - The error codes `notification.delivery_log_not_configured` (409) and
   `notification.store_unavailable` (503).
 - The readiness check of `./observability` and the email status of `./admin` share one cached

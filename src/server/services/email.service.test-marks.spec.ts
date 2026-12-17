@@ -129,6 +129,57 @@ describe('EmailService.sendTemplate marks', () => {
     })
   })
 
+  describe('beforeDispatch', () => {
+    it('should be called once, after the render and before the provider', async () => {
+      const { service, provider, renderer } = build()
+      const seen: string[] = []
+      renderer.render.mockImplementation(async () => {
+        seen.push('render')
+        return { subject: 'Hi', html: '<p>Hi</p>' }
+      })
+      provider.send.mockImplementation(async () => {
+        seen.push('send')
+        return { messageId: 'm1' }
+      })
+
+      await service.sendTemplate(input({ beforeDispatch: () => seen.push('gate') }))
+
+      expect(seen).toEqual(['render', 'gate', 'send'])
+    })
+
+    it('should stop a send whose hook throws, with nothing handed to the provider or the audit', async () => {
+      const { service, provider, audit } = build()
+      const refusal = new Error('closed')
+
+      await expect(
+        service.sendTemplate(
+          input({
+            beforeDispatch: () => {
+              throw refusal
+            }
+          })
+        )
+      ).rejects.toBeDefined()
+      expect(provider.send).not.toHaveBeenCalled()
+      expect(audit.create).not.toHaveBeenCalled()
+    })
+
+    it.each<[string, unknown]>([
+      ['a string', 'now'],
+      ['null', null],
+      ['an object', {}]
+    ])('should refuse a hook that is %s, before anything runs', async (_label, hook) => {
+      const { service, provider, renderer } = build()
+
+      await expect(service.sendTemplate(input({ beforeDispatch: hook }))).rejects.toMatchObject({
+        code: 'notification.invalid_query',
+        response: { error: expect.objectContaining({ details: { field: 'beforeDispatch' } }) }
+      })
+      expect(renderer.render).not.toHaveBeenCalled()
+      expect(provider.send).not.toHaveBeenCalled()
+    })
+  })
+
   describe('auditMetadata', () => {
     it('should record { isTest: true } on the sent entry', async () => {
       const { service, audit } = build()

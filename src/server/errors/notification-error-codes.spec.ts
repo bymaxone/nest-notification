@@ -200,6 +200,11 @@ const EXPECTED_CATALOG = {
     status: HttpStatus.TOO_MANY_REQUESTS,
     message: 'A test send was made too recently'
   },
+  TEST_SEND_TIMED_OUT: {
+    code: 'notification.test_send_timed_out',
+    status: HttpStatus.GATEWAY_TIMEOUT,
+    message: 'A test send did not answer in time; the message may still be delivered'
+  },
   STORE_UNAVAILABLE: {
     code: 'notification.store_unavailable',
     status: HttpStatus.SERVICE_UNAVAILABLE,
