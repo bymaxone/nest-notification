@@ -94,7 +94,17 @@ async function takeSlot(
   options: NonNullable<ResolvedAdminOptions['testSend']>,
   key: string
 ): Promise<string> {
-  const holder = await deadline.step(() => options.store.tryAcquire(key, options.cooldownSeconds))
+  deadline.assertOpen()
+  const holder = await options.store.tryAcquire(key, options.cooldownSeconds)
+  try {
+    deadline.assertOpen()
+  } catch (late) {
+    // Granted after the time ran out: nothing was sent, so the slot goes back with the refusal.
+    if (typeof holder === 'string' && holder !== '') {
+      await giveBack(options.store, key, holder)
+    }
+    throw late
+  }
   if (holder === null) {
     throw new NotificationException('TEST_SEND_COOLDOWN_ACTIVE', {
       retryAfterSeconds: options.cooldownSeconds

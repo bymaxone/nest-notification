@@ -645,6 +645,28 @@ describe('NotificationAdminService.sendTest', () => {
       expect(error.code).toBe('notification.store_unavailable')
       expect(relay.send).not.toHaveBeenCalled()
     })
+
+    it('should give back a slot that was granted after the time ran out, and let the next send through', async () => {
+      const late = new InMemoryTestSendThrottle({ now: () => NOW })
+      const original = late.tryAcquire.bind(late)
+      let isSlow = true
+      jest.spyOn(late, 'tryAcquire').mockImplementation(async (key, ttl) => {
+        if (isSlow) {
+          await new Promise((resolve) => setTimeout(resolve, 120))
+        }
+        return original(key, ttl)
+      })
+      const release = jest.spyOn(late, 'release')
+      const { service } = await build({ timeoutMs: 50 }, { throttle: late })
+
+      const error = await failure(service.sendTest(input()))
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      isSlow = false
+
+      expect(error.code).toBe('notification.store_unavailable')
+      expect(release).toHaveBeenCalledTimes(1)
+      expect((await service.sendTest(input())).messageId).toBe('m1')
+    })
   })
 
   describe('describeConfig', () => {
