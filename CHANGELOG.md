@@ -34,8 +34,8 @@ locale?, variables? })` sends one template to one mailbox through `EmailService.
 - `ITestSendThrottle` with `RedisTestSendThrottle` and `InMemoryTestSendThrottle`,
   `NotificationAdminTestSendOptions`, `AdminSendTestInput`, `AdminSendTestResult`, and
   `describeConfig().testSendCooldownSeconds` (`null` while not configured).
-- `EmailSendTemplateInput` and `EmailSendInput` accept `subjectPrefix` (at most 32 characters, no
-  control character; template sends only) and `auditMetadata` (`{ isTest: true }` only).
+- `EmailSendTemplateInput` accepts `subjectPrefix` (at most 32 characters, no control character) and,
+  as `EmailSendInput` does, `auditMetadata` (`{ isTest: true }` only).
 - The error codes `notification.test_send_not_configured` (409) and
   `notification.test_send_cooldown_active` (429).
 - The error codes `notification.delivery_log_not_configured` (409) and
