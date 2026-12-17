@@ -76,7 +76,9 @@ const EXPECTED_TESTING_EXPORTS = ['otpStorageContract']
 const EXPECTED_ADMIN_EXPORTS = [
   'BymaxNotificationAdminModule',
   'NotificationAdminService',
-  'PREVIEW_CONTENT_SECURITY_POLICY'
+  'PREVIEW_CONTENT_SECURITY_POLICY',
+  'InMemoryTestSendThrottle',
+  'RedisTestSendThrottle'
 ]
 // The observability entry needs optional peers a bare tarball does not carry, so it is read as text
 // and its export list is checked, not imported.

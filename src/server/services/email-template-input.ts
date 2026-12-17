@@ -29,14 +29,16 @@ export function templateSendInput(
   return nullProto({
     tenantId: input.tenantId,
     to: input.to,
-    subject: readTyped<string>(rendered, 'subject'),
+    subject: `${input.subjectPrefix ?? ''}${readTyped<string>(rendered, 'subject')}`,
     html: readTyped<string>(rendered, 'html'),
     tags,
+    auditPurpose: input.template,
     ...(text !== undefined ? { text } : {}),
     ...(input.from !== undefined ? { from: input.from } : {}),
     ...(input.fromName !== undefined ? { fromName: input.fromName } : {}),
     ...(input.replyTo !== undefined ? { replyTo: input.replyTo } : {}),
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    ...(input.auditMetadata !== undefined ? { auditMetadata: input.auditMetadata } : {}),
     ...(input.auditRedactValues !== undefined
       ? { auditRedactValues: input.auditRedactValues }
       : {}),

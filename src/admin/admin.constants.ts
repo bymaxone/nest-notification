@@ -17,8 +17,16 @@ export const ADMIN_DEFAULTS = {
   /** The largest preview document, in bytes. */
   maxPreviewBytes: 262_144,
   /** How long any one read may take before it is answered `notification.store_unavailable`. */
-  timeoutMs: 5_000
+  timeoutMs: 5_000,
+  /** How long one administrator waits between two test sends. */
+  testSendCooldownSeconds: 60
 } as const
+
+/** The longest cooldown a test send accepts: one hour. */
+export const MAX_TEST_SEND_COOLDOWN_SECONDS = 3_600
+
+/** The prefix every test send puts before the subject. */
+export const TEST_SUBJECT_PREFIX = '[TEST] '
 
 /**
  * The policy embedded in every preview document and repeated for the response header: no script,

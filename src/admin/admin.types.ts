@@ -6,6 +6,7 @@
 import type { DynamicModule, FactoryProvider } from '@nestjs/common'
 
 import type { NotificationHealthOptions } from '../observability/notification-health.indicator'
+import type { ITestSendThrottle } from './test-send-throttle'
 
 /** The channels a delivery list covers. */
 export type AdminDeliveryChannel = 'email' | 'push' | 'otp'
@@ -29,6 +30,19 @@ export interface NotificationAdminOptions {
   readonly timeoutMs?: number
   /** How long a reachability answer is kept, shared with the health indicator. */
   readonly health?: NotificationHealthOptions
+  /**
+   * Turns `sendTest` on. Without it, `sendTest` throws `notification.test_send_not_configured` and
+   * sends nothing.
+   */
+  readonly testSend?: NotificationAdminTestSendOptions
+}
+
+/** The `testSend` option: where the per-administrator slot lives, and for how long it is held. */
+export interface NotificationAdminTestSendOptions {
+  /** `RedisTestSendThrottle` or `InMemoryTestSendThrottle`, or the host's own. */
+  readonly store: ITestSendThrottle
+  /** Seconds between two test sends of one administrator, 1 to 3,600. Default 60. */
+  readonly cooldownSeconds?: number
 }
 
 /** Options of {@link BymaxNotificationAdminModule.forRootAsync}. */
@@ -96,6 +110,8 @@ export interface NotificationAdminConfig {
     readonly retentionSeconds: number | null
     readonly maxEntriesPerTenant: number | null
   }
+  /** Seconds one administrator waits between test sends; `null` while `sendTest` is not configured. */
+  readonly testSendCooldownSeconds: number | null
   readonly bounds: {
     readonly maxWindowMs: number
     readonly defaultLimit: number
@@ -170,6 +186,28 @@ export interface AdminPreviewInput {
   readonly key: string
   readonly locale?: string
   readonly variables?: Readonly<Record<string, string>>
+}
+
+/** The argument of {@link NotificationAdminService.sendTest}. */
+export interface AdminSendTestInput {
+  /** The tenant, from the authenticated principal. */
+  readonly tenantId: string
+  /** The administrator acting, from the authenticated principal; audited and rate-limited. */
+  readonly actorUserId: string
+  /**
+   * Exactly one mailbox: the administrator's own verified address, from the authenticated
+   * principal, never from the request body.
+   */
+  readonly to: string
+  /** The template key. */
+  readonly key: string
+  readonly locale?: string
+  readonly variables?: Readonly<Record<string, string>>
+}
+
+/** What the provider answered to a test send. */
+export interface AdminSendTestResult {
+  readonly messageId: string
 }
 
 /** A rendered template for an operator to look at; nothing was sent. */

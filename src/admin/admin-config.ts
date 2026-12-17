@@ -159,6 +159,7 @@ export async function buildConfig(
       retentionSeconds: null,
       maxEntriesPerTenant: null
     },
+    testSendCooldownSeconds: options.testSend?.cooldownSeconds ?? null,
     bounds: {
       maxWindowMs: options.maxWindowMs,
       defaultLimit: options.defaultLimit,

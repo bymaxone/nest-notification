@@ -20,6 +20,27 @@ the entries that carry one, is the compatibility contract — read it, not the n
   names and numbers, never a credential; a list cursor is bound to its query (its position is not signed, so an edited one moves within that query only); the configurable limits
   are listed in `describeConfig().bounds`. A preview is a document for a sandboxed iframe
   (`requiredSandbox: ''`) with a pinned content security policy, written in a head the library owns: the template is placed in the body, never searched for a head, so its own head children render in the body and its title does not replace ours.
+- **Admin test send.** `NotificationAdminService.sendTest({ tenantId, actorUserId, to, key,
+locale?, variables? })` sends one template to one mailbox through `EmailService.sendTemplate`, with
+  the subject prefixed `[TEST] ` and one audit entry carrying `userId: actorUserId` and
+  `metadata: { isTest: true }`. It is off until the `testSend: { store, cooldownSeconds? }` option of
+  the admin module is set, and refuses with `notification.test_send_not_configured` while the audit
+  repository is the no-op one. One administrator sends one test per `cooldownSeconds` (default 60, at
+  most 3600), taken before the template is rendered; a second call inside it is refused with
+  `notification.test_send_cooldown_active` and `details.retryAfterSeconds`, the configured cooldown.
+  The slot is given back only when the refusal came before anything could reach the provider (a
+  render that outlasts `timeoutMs` dispatches nothing and gives it back), and kept after a provider
+  failure or a timeout of the relay call, which rejects `notification.test_send_timed_out` because the
+  mail may still arrive. The library caps nothing per tenant and does not restrict `to`:
+  authorization is yours.
+- `ITestSendThrottle` with `RedisTestSendThrottle` and `InMemoryTestSendThrottle`,
+  `NotificationAdminTestSendOptions`, `AdminSendTestInput`, `AdminSendTestResult`, and
+  `describeConfig().testSendCooldownSeconds` (`null` while not configured).
+- `EmailSendTemplateInput` accepts `subjectPrefix` (at most 32 characters, no control character),
+  `beforeDispatch` (a function called after the render and before the provider; one that throws stops
+  the send) and, as `EmailSendInput` does, `auditMetadata` (`{ isTest: true }` only).
+- The error codes `notification.test_send_not_configured` (409),
+  `notification.test_send_cooldown_active` (429) and `notification.test_send_timed_out` (504).
 - The error codes `notification.delivery_log_not_configured` (409) and
   `notification.store_unavailable` (503).
 - The readiness check of `./observability` and the email status of `./admin` share one cached
@@ -128,6 +149,8 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 
 ### Changed
 
+- An audit entry of a template send now records the template key as its
+  `purpose`.
 - Where the library checks a `tenantId`, `userId` or `recipient`, one that is not well-formed
   UTF-16 (it holds an unpaired surrogate) is refused with `notification.invalid_scope_identifier`.
   It was accepted before. U+FFFD and surrogate pairs are accepted as before. The audit interceptor
@@ -145,7 +168,13 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 
 #### Apply to a derived backend
 
-- Add the new codes to any exhaustive `switch` over `NotificationErrorCode`.
+- Add the new codes to any exhaustive `switch` over `NotificationErrorCode`, among them
+  `notification.test_send_not_configured` and `notification.test_send_cooldown_active`.
+- Add `testSendCooldownSeconds` to a type that mirrors `NotificationAdminConfig`, and a `sendTest`
+  route (guarded, with `tenantId`, `actorUserId` and `to` taken from the authenticated principal) only
+  if you want test sends.
+- An entry of an e-mail template send now has a `purpose` (the template key): a column or a filter
+  that assumed none for e-mail needs the value.
 - Add the new verbs to any exhaustive `switch` over `NotificationLogVerb`, and to a database enum
   or check constraint of the audit table.
 - An inbox write is audited as the device writes are: handle `notification.audit_failed` where you

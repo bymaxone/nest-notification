@@ -24,9 +24,11 @@ describe('email send key lists', () => {
       'tags',
       'attachments',
       'userId',
+      'auditPurpose',
       'auditRedactValues',
       'publishProviderText',
-      'preference'
+      'preference',
+      'auditMetadata'
     ])
   })
 
@@ -44,7 +46,10 @@ describe('email send key lists', () => {
       'userId',
       'auditRedactValues',
       'publishProviderText',
-      'preference'
+      'preference',
+      'auditMetadata',
+      'subjectPrefix',
+      'beforeDispatch'
     ])
   })
 })

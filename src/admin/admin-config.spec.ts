@@ -99,6 +99,7 @@ describe('buildConfig', () => {
         retentionSeconds: null,
         maxEntriesPerTenant: null
       },
+      testSendCooldownSeconds: null,
       bounds: {
         maxWindowMs: 604_800_000,
         defaultLimit: 50,

@@ -11,8 +11,9 @@ import {
   DEFAULT_TIMEOUT_MS,
   type TransportVerificationOptions
 } from '../server/utils/transport-verification'
-import { ADMIN_DEFAULTS } from './admin.constants'
+import { ADMIN_DEFAULTS, MAX_TEST_SEND_COOLDOWN_SECONDS } from './admin.constants'
 import type { NotificationAdminOptions } from './admin.types'
+import type { ITestSendThrottle } from './test-send-throttle'
 
 /** The options with every default applied. */
 export interface ResolvedAdminOptions {
@@ -22,6 +23,8 @@ export interface ResolvedAdminOptions {
   readonly maxPreviewBytes: number
   readonly timeoutMs: number
   readonly verification: TransportVerificationOptions
+  /** `null` when `sendTest` is not configured. */
+  readonly testSend: { readonly store: ITestSendThrottle; readonly cooldownSeconds: number } | null
 }
 
 /** A refusal that names the option and never its value. */
@@ -38,6 +41,34 @@ function positive(value: unknown, fallback: number, option: string): number {
     throw refuse(option, 'must be a positive integer')
   }
   return value
+}
+
+/** Resolves the `testSend` option: an object holding a throttle, and a bounded cooldown. */
+function resolveTestSend(value: unknown): ResolvedAdminOptions['testSend'] {
+  if (value === undefined) {
+    return null
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw refuse('testSend', 'must be an object')
+  }
+  const store: unknown = Reflect.get(value, 'store')
+  if (
+    typeof store !== 'object' ||
+    store === null ||
+    typeof Reflect.get(store, 'tryAcquire') !== 'function' ||
+    typeof Reflect.get(store, 'release') !== 'function'
+  ) {
+    throw refuse('testSend.store', 'must implement tryAcquire and release')
+  }
+  const cooldownSeconds = positive(
+    Reflect.get(value, 'cooldownSeconds'),
+    ADMIN_DEFAULTS.testSendCooldownSeconds,
+    'testSend.cooldownSeconds'
+  )
+  if (cooldownSeconds > MAX_TEST_SEND_COOLDOWN_SECONDS) {
+    throw refuse('testSend.cooldownSeconds', 'must not exceed 3600')
+  }
+  return { store: store as ITestSendThrottle, cooldownSeconds }
 }
 
 /**
@@ -71,6 +102,7 @@ export function resolveAdminOptions(options: NotificationAdminOptions = {}): Res
       successTtlMs: positive(health?.successTtlMs, DEFAULT_SUCCESS_TTL_MS, 'health.successTtlMs'),
       failureTtlMs: positive(health?.failureTtlMs, DEFAULT_FAILURE_TTL_MS, 'health.failureTtlMs'),
       timeoutMs: positive(health?.timeoutMs, DEFAULT_TIMEOUT_MS, 'health.timeoutMs')
-    }
+    },
+    testSend: resolveTestSend(options.testSend)
   }
 }

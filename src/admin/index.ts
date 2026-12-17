@@ -2,13 +2,17 @@
  * @fileoverview Public entry point of the admin subpath (`@bymax-one/nest-notification/admin`).
  * @layer api
  *
- * Reads for an operator console: configuration, delivery lists, templates and previews. The main
+ * An operator console's service: configuration, delivery lists, templates, previews and a test send. The main
  * entry never imports this one, so a host that does not use it loads none of it.
  */
 
 export { BymaxNotificationAdminModule } from './bymax-notification-admin.module'
 export { NotificationAdminService } from './notification-admin.service'
 export { PREVIEW_CONTENT_SECURITY_POLICY } from './admin.constants'
+export { InMemoryTestSendThrottle } from './in-memory-test-send-throttle'
+export type { InMemoryTestSendThrottleOptions } from './in-memory-test-send-throttle'
+export { RedisTestSendThrottle } from './redis-test-send-throttle'
+export type { ITestSendThrottle } from './test-send-throttle'
 export type {
   AdminCredentialState,
   AdminDeliveryChannel,
@@ -17,6 +21,8 @@ export type {
   AdminListDeliveriesInput,
   AdminOtpPurpose,
   AdminPreviewInput,
+  AdminSendTestInput,
+  AdminSendTestResult,
   AdminTemplate,
   AdminTemplateList,
   DeliveryPage,
@@ -24,5 +30,6 @@ export type {
   NotificationAdminAsyncOptions,
   NotificationAdminConfig,
   NotificationAdminOptions,
+  NotificationAdminTestSendOptions,
   TemplatePreview
 } from './admin.types'

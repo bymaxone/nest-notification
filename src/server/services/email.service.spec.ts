@@ -740,7 +740,15 @@ describe('EmailService.sendTemplate', () => {
       []
     )
 
-    for (const key of ['text', 'from', 'fromName', 'replyTo', 'userId', 'auditRedactValues']) {
+    for (const key of [
+      'text',
+      'from',
+      'fromName',
+      'replyTo',
+      'userId',
+      'auditMetadata',
+      'auditRedactValues'
+    ]) {
       expect(key in input).toBe(false)
     }
   })

@@ -1,6 +1,7 @@
 /**
- * @fileoverview The read side of the notification module for an operator console: configuration,
- * delivery lists, templates and previews. It writes nothing, authorizes nothing and sends nothing.
+ * @fileoverview The notification module for an operator console: configuration, delivery lists,
+ * templates and previews, which write and send nothing, and `sendTest`, which sends one test
+ * message. It authorizes nothing.
  * @layer admin
  */
 
@@ -13,6 +14,7 @@ import {
   BYMAX_NOTIFICATION_OTP_STORAGE,
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
+  EmailService,
   NoOpNotificationLogRepository,
   NotificationException,
   PushService
@@ -34,6 +36,7 @@ import type { CursorScope } from './admin-cursor'
 import { withDeadline } from './admin-deadline'
 import { toDeliveryRecord, verbsFor } from './admin-delivery'
 import type { ResolvedAdminOptions } from './admin-options'
+import { sendTest } from './admin-send-test'
 import { listTemplates, previewTemplate } from './admin-templates'
 import { assertTenantId, checkDeliveryFilters } from './admin-validation'
 import { BYMAX_NOTIFICATION_ADMIN_OPTIONS } from './admin.constants'
@@ -41,6 +44,8 @@ import type {
   AdminDeliveryFilters,
   AdminListDeliveriesInput,
   AdminPreviewInput,
+  AdminSendTestInput,
+  AdminSendTestResult,
   AdminTemplateList,
   DeliveryPage,
   NotificationAdminConfig,
@@ -64,8 +69,9 @@ function isReader(
 }
 
 /**
- * Reads of the notification module for an operator. The library ships no authorization: guard
- * every route that calls this service, and guard `listDeliveriesPlatform` as a platform route.
+ * The notification module for an operator. The library ships no authorization: guard every route
+ * that calls this service, guard `listDeliveriesPlatform` as a platform route, and know that
+ * `sendTest` sends mail.
  */
 @Injectable()
 export class NotificationAdminService {
@@ -88,7 +94,8 @@ export class NotificationAdminService {
     @Optional()
     @Inject(BYMAX_NOTIFICATION_TEMPLATE_RENDERER)
     private readonly renderer: IEmailTemplateRenderer | null,
-    @Optional() @Inject(PushService) private readonly pushService: PushService | null
+    @Optional() @Inject(PushService) private readonly pushService: PushService | null,
+    @Optional() @Inject(EmailService) private readonly emailService: EmailService | null
   ) {}
 
   /** What the module is configured with: presence, names and numbers, never a credential. */
@@ -129,6 +136,29 @@ export class NotificationAdminService {
         this.options,
         deadline
       )
+    )
+  }
+
+  /**
+   * Sends one template to one address as a test: the subject is prefixed `[TEST] `, the send is
+   * audited with `actorUserId` and `metadata.isTest`, and one administrator sends one test per
+   * `testSend.cooldownSeconds`. The cooldown is the only bound this library puts on it.
+   *
+   * Authorization is the host's: guard the route, take `tenantId` and `actorUserId` from the
+   * authenticated principal, and pass the administrator's own verified address as `to`.
+   * @throws NotificationException `TEST_SEND_NOT_CONFIGURED`, `INVALID_QUERY`, `LIMIT_EXCEEDED`,
+   *   `EMAIL_INVALID_RECIPIENT`, `TEST_SEND_COOLDOWN_ACTIVE`, `STORE_UNAVAILABLE`, and the refusals
+   *   of `EmailService.sendTemplate`.
+   */
+  sendTest(input: AdminSendTestInput): Promise<AdminSendTestResult> {
+    return sendTest(
+      {
+        options: this.options,
+        email: orNull(this.emailService),
+        logRepository: orNull(this.logRepository),
+        defaultLocale: this.resolved.global.defaultLocale
+      },
+      input
     )
   }
 

@@ -61,6 +61,7 @@ import {
   WITHHELD_PROVIDER_TEXT
 } from './email-failure'
 import type {
+  EmailAuditMark,
   EmailSendInput,
   EmailDeliveryResult,
   EmailSendTemplateInput,
@@ -69,8 +70,14 @@ import type {
 import { SEND_KEYS, TEMPLATE_KEYS } from './email-send-keys'
 import { findTemplateLocale, renderTemplate, resolveTemplateLocale } from './email-template'
 import { templateSendInput } from './email-template-input'
+import { assertAuditMark, assertDispatchHook, assertSubjectPrefix } from './email-test-marks'
 
-export type { EmailSendInput, EmailDeliveryResult, EmailSendTemplateInput } from './email-inputs'
+export type {
+  EmailAuditMark,
+  EmailSendInput,
+  EmailDeliveryResult,
+  EmailSendTemplateInput
+} from './email-inputs'
 
 /** Nanoseconds in a second, to turn a high-resolution timer into the seconds a metric holds. */
 const NANOSECONDS_PER_SECOND = 1_000_000_000
@@ -230,18 +237,24 @@ export class EmailService {
    *
    * @param input - The message envelope and rendered body.
    * @param progress - Where the send records how far it gets.
+   * @param isRead - Whether the input has been read already, as a template send's has.
+   * @param beforeDispatch - Called once, after the last refusal and just before the provider call.
    * @returns The provider's message id.
    */
   private async sendUnobserved(
     raw: EmailSendInput,
     progress: SendProgress,
-    isRead = false
+    isRead = false,
+    beforeDispatch?: () => void
   ): Promise<EmailDeliveryResult> {
     const email = this.requireEmailOptions()
     // A template send has read its input already, and adds a tag of its own to the list; the bound
     // is the caller's, so the list is not read again with that tag in it.
     const input = isRead ? raw : this.readInput(raw, progress, SEND_KEYS)
     assertIdentifies('EmailService', 'tenantId', input.tenantId)
+    if (!isRead && input.auditMetadata !== undefined) {
+      input.auditMetadata = assertAuditMark(input.auditMetadata)
+    }
     assertBodyParts(input.html, input.text)
     this.guardAttachmentSize(input.attachments, email.maxAttachmentBytes)
     this.guardRecipientCount(input, email.maxRecipients)
@@ -254,6 +267,8 @@ export class EmailService {
     }
     const sendOptions = this.buildSendOptions(input, email)
     const recipient = this.maskRecipients(input.to)
+    // Every refusal above leaves nothing handed over, so the hook runs after the last of them.
+    beforeDispatch?.()
     const { messageId, durationMs } = await own(
       this.deliver(sendOptions, input, recipient, progress),
       'EmailService'
@@ -264,7 +279,7 @@ export class EmailService {
       input.tenantId,
       recipient,
       input.userId,
-      { messageId, durationMs }
+      { messageId, durationMs, metadata: input.auditMetadata, purpose: input.auditPurpose }
     )
     const warn = (error: unknown): void => this.auditWarning.warn(error)
     await own(auditAfterAcceptance(this.audit(row), warn, 'EmailService'), 'EmailService')
@@ -304,7 +319,7 @@ export class EmailService {
       input.tenantId,
       recipient,
       refused.userId,
-      {}
+      { purpose: 'template' in input ? input.template : input.auditPurpose }
     )
     await own(this.audit({ ...row, metadata: { event: refused.event } }), 'EmailService')
     // Only now: a refusal whose audit write rejects the send is `rejected`, not `skipped`.
@@ -385,7 +400,9 @@ export class EmailService {
         this.auditEntry('failed', providerName, input.tenantId, recipient, input.userId, {
           errorMessage: text,
           errorCode: NOTIFICATION_ERROR_CODES.EMAIL_SEND_FAILED,
-          durationMs
+          durationMs,
+          metadata: input.auditMetadata,
+          purpose: input.auditPurpose
         })
       ),
       'EmailService'
@@ -411,7 +428,8 @@ export class EmailService {
   /**
    * Renders a template (with an `en` fallback) and sends the result.
    *
-   * @param input - The template name, data, and envelope.
+   * @param input - The template name, data, and envelope. `data` is read when the template renders:
+   * values the caller changes before then are rendered.
    * @returns The provider's message id.
    * @throws NotificationException `TEMPLATE_NOT_FOUND` (no template for the locale nor `en`),
    * `TEMPLATE_RENDER_FAILED` (the renderer threw), plus anything {@link EmailService.send} throws.
@@ -437,6 +455,15 @@ export class EmailService {
     // Read first, so nothing below touches the caller's own lists or getters.
     const input = this.readInput(raw, progress, TEMPLATE_KEYS)
     assertIdentifies('EmailService', 'tenantId', input.tenantId)
+    // Both marks are checked here, before a template is rendered for a send that will be refused.
+    if (input.subjectPrefix !== undefined) {
+      assertSubjectPrefix(input.subjectPrefix)
+    }
+    if (input.auditMetadata !== undefined) {
+      input.auditMetadata = assertAuditMark(input.auditMetadata)
+    }
+    const beforeDispatch =
+      input.beforeDispatch === undefined ? undefined : assertDispatchHook(input.beforeDispatch)
     // Refused before rendering: a template is not rendered to be thrown away.
     if (this.options.email) {
       this.guardRecipientCount(input, this.options.email.maxRecipients)
@@ -461,7 +488,7 @@ export class EmailService {
     )
     const tags: EmailTag[] = [...(input.tags ?? []), { name: 'template', value: input.template }]
     return await own(
-      this.sendUnobserved(templateSendInput(input, rendered, tags), progress, true),
+      this.sendUnobserved(templateSendInput(input, rendered, tags), progress, true, beforeDispatch),
       'EmailService'
     )
   }
@@ -592,6 +619,8 @@ export class EmailService {
       durationMs?: number
       status?: number
       enhanced?: string
+      metadata?: EmailAuditMark | undefined
+      purpose?: string | undefined
     }
   ): NotificationLogEntry {
     return {
@@ -607,7 +636,9 @@ export class EmailService {
       ...(extra.durationMs !== undefined ? { durationMs: extra.durationMs } : {}),
       ...(extra.status !== undefined ? { deliveryStatus: extra.status } : {}),
       ...(extra.enhanced !== undefined ? { deliveryEnhancedStatus: extra.enhanced } : {}),
-      ...(userId !== undefined ? { userId } : {})
+      ...(userId !== undefined ? { userId } : {}),
+      ...(extra.purpose !== undefined ? { purpose: extra.purpose } : {}),
+      ...(extra.metadata !== undefined ? { metadata: { ...extra.metadata } } : {})
     }
   }
 
@@ -663,6 +694,8 @@ export class EmailService {
           errorMessage: WITHHELD_PROVIDER_TEXT,
           errorCode: NOTIFICATION_ERROR_CODES.EMAIL_SEND_FAILED,
           durationMs,
+          metadata: input.auditMetadata,
+          purpose: input.auditPurpose,
           ...status
         })
       ),
