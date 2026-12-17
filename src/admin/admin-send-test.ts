@@ -88,6 +88,11 @@ async function giveBack(store: ITestSendThrottle, key: string, token: string): P
   }
 }
 
+/** Whether the throttle answered with a token: a non-empty string. */
+function isToken(answer: unknown): answer is string {
+  return typeof answer === 'string' && answer !== ''
+}
+
 /** Takes the slot of one administrator, or says how long to wait. */
 async function takeSlot(
   deadline: Deadline,
@@ -100,7 +105,7 @@ async function takeSlot(
     deadline.assertOpen()
   } catch (late) {
     // Granted after the time ran out: nothing was sent, so the slot goes back with the refusal.
-    if (typeof holder === 'string' && holder !== '') {
+    if (isToken(holder)) {
       await giveBack(options.store, key, holder)
     }
     throw late
@@ -110,7 +115,7 @@ async function takeSlot(
       retryAfterSeconds: options.cooldownSeconds
     })
   }
-  if (typeof holder !== 'string' || holder === '') {
+  if (!isToken(holder)) {
     throw new NotificationException('STORE_UNAVAILABLE', { reason: 'invalid_answer' })
   }
   return holder
