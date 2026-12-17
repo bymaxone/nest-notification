@@ -24,6 +24,7 @@ describe('email send key lists', () => {
       'tags',
       'attachments',
       'userId',
+      'auditPurpose',
       'auditRedactValues',
       'publishProviderText',
       'preference',

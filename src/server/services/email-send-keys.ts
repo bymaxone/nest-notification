@@ -25,6 +25,7 @@ export const SEND_KEYS = [
   'tags',
   'attachments',
   'userId',
+  'auditPurpose',
   'auditRedactValues',
   'publishProviderText',
   'preference',

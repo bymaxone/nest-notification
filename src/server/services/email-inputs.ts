@@ -33,6 +33,12 @@ export interface EmailSendInput {
   /** Associated user id, recorded in the audit entry. */
   userId?: string
   /**
+   * Recorded as the `purpose` of the audit entry. A template send sets it to the template key, so a
+   * caller of `sendTemplate` has no way to name another; a send whose body the caller rendered
+   * records none unless it names one here.
+   */
+  auditPurpose?: string
+  /**
    * Secret values (e.g. an OTP code the body carries) redacted from the audit
    * entry's `errorMessage` when a provider failure echoes them back.
    *

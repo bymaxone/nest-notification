@@ -274,7 +274,7 @@ export class EmailService {
       input.tenantId,
       recipient,
       input.userId,
-      { messageId, durationMs, metadata: input.auditMetadata }
+      { messageId, durationMs, metadata: input.auditMetadata, purpose: input.auditPurpose }
     )
     const warn = (error: unknown): void => this.auditWarning.warn(error)
     await own(auditAfterAcceptance(this.audit(row), warn, 'EmailService'), 'EmailService')
@@ -314,7 +314,7 @@ export class EmailService {
       input.tenantId,
       recipient,
       refused.userId,
-      {}
+      { purpose: 'template' in input ? input.template : input.auditPurpose }
     )
     await own(this.audit({ ...row, metadata: { event: refused.event } }), 'EmailService')
     // Only now: a refusal whose audit write rejects the send is `rejected`, not `skipped`.
@@ -396,7 +396,8 @@ export class EmailService {
           errorMessage: text,
           errorCode: NOTIFICATION_ERROR_CODES.EMAIL_SEND_FAILED,
           durationMs,
-          metadata: input.auditMetadata
+          metadata: input.auditMetadata,
+          purpose: input.auditPurpose
         })
       ),
       'EmailService'
@@ -611,6 +612,7 @@ export class EmailService {
       status?: number
       enhanced?: string
       metadata?: EmailAuditMark | undefined
+      purpose?: string | undefined
     }
   ): NotificationLogEntry {
     return {
@@ -627,6 +629,7 @@ export class EmailService {
       ...(extra.status !== undefined ? { deliveryStatus: extra.status } : {}),
       ...(extra.enhanced !== undefined ? { deliveryEnhancedStatus: extra.enhanced } : {}),
       ...(userId !== undefined ? { userId } : {}),
+      ...(extra.purpose !== undefined ? { purpose: extra.purpose } : {}),
       ...(extra.metadata !== undefined ? { metadata: { ...extra.metadata } } : {})
     }
   }
@@ -684,6 +687,7 @@ export class EmailService {
           errorCode: NOTIFICATION_ERROR_CODES.EMAIL_SEND_FAILED,
           durationMs,
           metadata: input.auditMetadata,
+          purpose: input.auditPurpose,
           ...status
         })
       ),

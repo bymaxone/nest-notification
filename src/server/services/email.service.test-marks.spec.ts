@@ -181,6 +181,39 @@ describe('EmailService.sendTemplate marks', () => {
       expect(audit.create).not.toHaveBeenCalled()
     })
 
+    it('should hold a caller-rendered send to the same mark, before the provider', async () => {
+      const { service, provider, audit } = build()
+
+      await expect(
+        service.send({
+          tenantId: 'acme',
+          to: 'jane@acme.com',
+          subject: 'Hi',
+          html: '<p>Hi</p>',
+          auditMetadata: { isTest: false }
+        } as never)
+      ).rejects.toMatchObject({
+        code: 'notification.invalid_query',
+        response: { error: expect.objectContaining({ details: { field: 'auditMetadata' } }) }
+      })
+      expect(provider.send).not.toHaveBeenCalled()
+      expect(audit.create).not.toHaveBeenCalled()
+    })
+
+    it('should record the mark of a caller-rendered send that carries it', async () => {
+      const { service, audit } = build()
+
+      await service.send({
+        tenantId: 'acme',
+        to: 'jane@acme.com',
+        subject: 'Hi',
+        html: '<p>Hi</p>',
+        auditMetadata: { isTest: true }
+      })
+
+      expect(audit.create.mock.calls[0]?.[0].metadata).toEqual({ isTest: true })
+    })
+
     it('should copy the mark, so a later change by the caller does not reach the entry', async () => {
       const { service, audit } = build()
       const mark = { isTest: true as const }
@@ -188,6 +221,55 @@ describe('EmailService.sendTemplate marks', () => {
       await service.sendTemplate(input({ auditMetadata: mark }))
 
       expect(audit.create.mock.calls[0]?.[0].metadata).not.toBe(mark)
+    })
+  })
+
+  describe('the purpose of a template send entry', () => {
+    it('should be the template key on the sent entry', async () => {
+      const { service, audit } = build()
+
+      await service.sendTemplate(input())
+
+      expect(audit.create).toHaveBeenCalledWith(
+        expect.objectContaining({ verb: 'sent', purpose: 'welcome' })
+      )
+    })
+
+    it('should be the template key on the failed entry, whether or not provider text is withheld', async () => {
+      const { service, audit, provider } = build()
+      provider.send.mockRejectedValue(new Error('relay down'))
+
+      await expect(service.sendTemplate(input())).rejects.toBeDefined()
+      await expect(
+        service.sendTemplate(input({ publishProviderText: false }))
+      ).rejects.toBeDefined()
+
+      expect(audit.create.mock.calls.map(([entry]) => [entry.verb, entry.purpose])).toStrictEqual([
+        ['failed', 'welcome'],
+        ['failed', 'welcome']
+      ])
+    })
+
+    it('should not be set on an entry of a send the caller rendered', async () => {
+      const { service, audit } = build()
+
+      await service.send({ tenantId: 'acme', to: 'jane@acme.com', subject: 'S', html: '<p>B</p>' })
+
+      expect(audit.create.mock.calls[0]?.[0]).not.toHaveProperty('purpose')
+    })
+
+    it('should be a purpose the caller of send named, when it names one', async () => {
+      const { service, audit } = build()
+
+      await service.send({
+        tenantId: 'acme',
+        to: 'jane@acme.com',
+        subject: 'S',
+        html: '<p>B</p>',
+        auditPurpose: 'otp.login'
+      })
+
+      expect(audit.create).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'otp.login' }))
     })
   })
 })

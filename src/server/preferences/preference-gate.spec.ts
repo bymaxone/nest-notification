@@ -151,6 +151,7 @@ describe('a send its preference refuses', () => {
     ])
     expect(entries()[0]?.recipient).toBe('masked')
     expect('durationMs' in (entries()[0] ?? {})).toBe(false)
+    expect(entries()[0]).not.toHaveProperty('purpose')
   })
 
   it('renders nothing for a template', async () => {
@@ -163,6 +164,7 @@ describe('a send its preference refuses', () => {
     expect(renderer.render).not.toHaveBeenCalled()
     expect(provider.send).not.toHaveBeenCalled()
     expect(entries()).toHaveLength(1)
+    expect(entries()[0]).toHaveProperty('purpose', 'welcome')
   })
 
   it('reaches no provider, answers no results and audits the device count (push)', async () => {

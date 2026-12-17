@@ -32,6 +32,7 @@ export function templateSendInput(
     subject: `${input.subjectPrefix ?? ''}${readTyped<string>(rendered, 'subject')}`,
     html: readTyped<string>(rendered, 'html'),
     tags,
+    auditPurpose: input.template,
     ...(text !== undefined ? { text } : {}),
     ...(input.from !== undefined ? { from: input.from } : {}),
     ...(input.fromName !== undefined ? { fromName: input.fromName } : {}),
