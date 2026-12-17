@@ -190,6 +190,16 @@ const EXPECTED_CATALOG = {
     status: HttpStatus.CONFLICT,
     message: 'The delivery log is not configured or cannot be read'
   },
+  TEST_SEND_NOT_CONFIGURED: {
+    code: 'notification.test_send_not_configured',
+    status: HttpStatus.CONFLICT,
+    message: 'Test sends are not configured'
+  },
+  TEST_SEND_COOLDOWN_ACTIVE: {
+    code: 'notification.test_send_cooldown_active',
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    message: 'A test send was made too recently'
+  },
   STORE_UNAVAILABLE: {
     code: 'notification.store_unavailable',
     status: HttpStatus.SERVICE_UNAVAILABLE,

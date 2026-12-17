@@ -234,6 +234,16 @@ export const NOTIFICATION_ERROR_DEFINITIONS = {
     status: HttpStatus.CONFLICT,
     message: 'The delivery log is not configured or cannot be read'
   },
+  TEST_SEND_NOT_CONFIGURED: {
+    code: NOTIFICATION_ERROR_CODES.TEST_SEND_NOT_CONFIGURED,
+    status: HttpStatus.CONFLICT,
+    message: 'Test sends are not configured'
+  },
+  TEST_SEND_COOLDOWN_ACTIVE: {
+    code: NOTIFICATION_ERROR_CODES.TEST_SEND_COOLDOWN_ACTIVE,
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    message: 'A test send was made too recently'
+  },
   STORE_UNAVAILABLE: {
     code: NOTIFICATION_ERROR_CODES.STORE_UNAVAILABLE,
     status: HttpStatus.SERVICE_UNAVAILABLE,

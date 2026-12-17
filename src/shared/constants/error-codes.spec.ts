@@ -11,8 +11,8 @@ import { NOTIFICATION_ERROR_CODES } from './error-codes'
 describe('NOTIFICATION_ERROR_CODES', () => {
   // The catalog is a fixed public contract; a count drift means a code was
   // added/removed without updating the server definitions or this gate.
-  it('should declare exactly 44 error codes', () => {
-    expect(Object.keys(NOTIFICATION_ERROR_CODES)).toHaveLength(44)
+  it('should declare exactly 46 error codes', () => {
+    expect(Object.keys(NOTIFICATION_ERROR_CODES)).toHaveLength(46)
   })
 
   // Every value must be namespaced under `notification.` so consumer code can

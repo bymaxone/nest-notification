@@ -16,7 +16,8 @@ describe('resolveAdminOptions', () => {
       maxLimit: 100,
       maxPreviewBytes: 262_144,
       timeoutMs: 5_000,
-      verification: { successTtlMs: 300_000, failureTtlMs: 30_000, timeoutMs: 4_000 }
+      verification: { successTtlMs: 300_000, failureTtlMs: 30_000, timeoutMs: 4_000 },
+      testSend: null
     })
   })
 
@@ -36,7 +37,8 @@ describe('resolveAdminOptions', () => {
       maxLimit: 3,
       maxPreviewBytes: 4,
       timeoutMs: 5,
-      verification: { successTtlMs: 6, failureTtlMs: 7, timeoutMs: 8 }
+      verification: { successTtlMs: 6, failureTtlMs: 7, timeoutMs: 8 },
+      testSend: null
     })
   })
 
@@ -82,5 +84,60 @@ describe('resolveAdminOptions', () => {
       'defaultLimit must not exceed maxLimit'
     )
     expect(resolveAdminOptions({ defaultLimit: 10, maxLimit: 10 }).defaultLimit).toBe(10)
+  })
+
+  describe('testSend', () => {
+    const store = {
+      tryAcquire: jest.fn(),
+      release: jest.fn()
+    }
+
+    it('should default the cooldown to 60 seconds and keep the store', () => {
+      expect(resolveAdminOptions({ testSend: { store } }).testSend).toStrictEqual({
+        store,
+        cooldownSeconds: 60
+      })
+    })
+
+    it('should keep a cooldown that is given, up to an hour', () => {
+      expect(
+        resolveAdminOptions({ testSend: { store, cooldownSeconds: 3_600 } }).testSend
+          ?.cooldownSeconds
+      ).toBe(3_600)
+      expect(
+        resolveAdminOptions({ testSend: { store, cooldownSeconds: 1 } }).testSend?.cooldownSeconds
+      ).toBe(1)
+    })
+
+    it.each([0, -1, 1.5, Number.NaN, '60', 3_601])(
+      'should refuse the cooldown %p without quoting it',
+      (value) => {
+        const attempt = (): unknown =>
+          resolveAdminOptions({ testSend: { store, cooldownSeconds: value as number } })
+
+        expect(attempt).toThrow(
+          /^BymaxNotificationAdminModule: testSend\.cooldownSeconds must (be|not)/
+        )
+        expect(() => attempt()).toThrow(expect.not.stringContaining(String(value)))
+      }
+    )
+
+    it.each([
+      ['missing', {}],
+      ['null', { store: null }],
+      ['without release', { store: { tryAcquire: jest.fn() } }],
+      ['without tryAcquire', { store: { release: jest.fn() } }],
+      ['string members', { store: { tryAcquire: 'x', release: 'y' } }]
+    ])('should refuse a store that is %s', (_name, testSend) => {
+      expect(() => resolveAdminOptions({ testSend } as never)).toThrow(
+        'BymaxNotificationAdminModule: testSend.store must implement tryAcquire and release'
+      )
+    })
+
+    it.each([null, 'on', 3, []])('should refuse the option %p that is not an object', (value) => {
+      expect(() => resolveAdminOptions({ testSend: value } as never)).toThrow(
+        'BymaxNotificationAdminModule: testSend must be an object'
+      )
+    })
   })
 })

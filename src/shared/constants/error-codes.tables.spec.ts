@@ -54,6 +54,8 @@ describe('NOTIFICATION_ERROR_CODES', () => {
       PUSH_DEVICE_STORE_UNAVAILABLE: 'notification.push_device_store_unavailable',
       PUSH_INVALID_DEVICE: 'notification.push_invalid_device',
       DELIVERY_LOG_NOT_CONFIGURED: 'notification.delivery_log_not_configured',
+      TEST_SEND_NOT_CONFIGURED: 'notification.test_send_not_configured',
+      TEST_SEND_COOLDOWN_ACTIVE: 'notification.test_send_cooldown_active',
       STORE_UNAVAILABLE: 'notification.store_unavailable',
       NOTIFICATION_AUDIT_FAILED: 'notification.audit_failed'
     })
