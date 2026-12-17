@@ -24,6 +24,13 @@ const input = (extra: Record<string, unknown> = {}): EmailSendTemplateInput =>
     ...extra
   }) as EmailSendTemplateInput
 
+const base = () => ({
+  tenantId: 'acme',
+  to: 'jane@acme.com',
+  subject: 'S',
+  html: '<p>B</p>'
+})
+
 const build = () => {
   const provider = makeProvider()
   const renderer = makeRenderer()
@@ -76,6 +83,45 @@ describe('EmailService.sendTemplate marks', () => {
 
       expect(provider.send).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Hi' }))
     })
+
+    it.each<[string, unknown]>([
+      ['undefined', undefined],
+      ['a number', 42],
+      ['null', null]
+    ])(
+      'should not turn a subject that is %s into text when no prefix is given',
+      async (_name, subject) => {
+        const { service, provider, renderer } = build()
+        renderer.render.mockResolvedValue({ subject, html: '<p>Hi</p>' } as never)
+
+        await service.sendTemplate(input()).catch(() => undefined)
+
+        for (const [options] of provider.send.mock.calls) {
+          expect(options.subject).not.toBe(String(subject))
+        }
+      }
+    )
+
+    it.each<[string, unknown]>([
+      ['undefined', undefined],
+      ['a number', 42],
+      ['null', null]
+    ])(
+      'should refuse a subject that is %s when a prefix is given, before anything is sent',
+      async (_name, subject) => {
+        const { service, provider, renderer, audit } = build()
+        renderer.render.mockResolvedValue({ subject, html: '<p>Hi</p>' } as never)
+
+        const refused = service.sendTemplate(input({ subjectPrefix: '[TEST] ' }))
+
+        await expect(refused).rejects.toMatchObject({
+          code: 'notification.template_render_failed',
+          response: { error: expect.objectContaining({ details: { template: 'welcome' } }) }
+        })
+        expect(provider.send).not.toHaveBeenCalled()
+        expect(audit.create).not.toHaveBeenCalled()
+      }
+    )
 
     it.each<[string, string]>([
       ['the first character after the C1 controls', '\u00a0'],
@@ -371,10 +417,80 @@ describe('EmailService.sendTemplate marks', () => {
         to: 'jane@acme.com',
         subject: 'S',
         html: '<p>B</p>',
-        auditPurpose: 'otp.login'
+        auditPurpose: 'otp_login'
       })
 
-      expect(audit.create).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'otp.login' }))
+      expect(audit.create).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'otp_login' }))
+    })
+
+    it('should accept a purpose of the longest length', async () => {
+      const { service, audit } = build()
+      const longest = 'a'.repeat(64)
+
+      await service.send({ ...base(), auditPurpose: longest })
+
+      expect(audit.create).toHaveBeenCalledWith(expect.objectContaining({ purpose: longest }))
+    })
+
+    it.each<[string, unknown]>([
+      ['longer than 64 characters', 'a'.repeat(65)],
+      ['empty', ''],
+      ['not a string', 42],
+      ['null', null],
+      ['a dot', 'otp.login'],
+      ['a space', 'otp login'],
+      ['a line break', 'otp\nlogin'],
+      ['a glob character', 'otp*']
+    ])(
+      'should refuse a purpose of a caller-rendered send that is %s, before anything is sent',
+      async (_name, value) => {
+        const { service, provider, audit } = build()
+
+        const refused = service.send({ ...base(), auditPurpose: value as string })
+
+        await expect(refused).rejects.toMatchObject({
+          code: 'notification.invalid_scope_identifier',
+          response: {
+            error: expect.objectContaining({
+              details: expect.objectContaining({ boundary: 'EmailService', parameter: 'purpose' })
+            })
+          }
+        })
+        expect(provider.send).not.toHaveBeenCalled()
+        expect(audit.create).not.toHaveBeenCalled()
+      }
+    )
+
+    it('should not carry the refused purpose in the error', async () => {
+      const { service } = build()
+
+      const error: unknown = await service
+        .send({ ...base(), auditPurpose: 'secret.value' })
+        .catch((e: unknown) => e)
+
+      expect(JSON.stringify(error)).not.toContain('secret.value')
+    })
+
+    it('should refuse the purpose before the preference is asked', async () => {
+      const { service, provider, audit } = build()
+
+      await expect(
+        service.send({
+          ...base(),
+          auditPurpose: 'bad purpose',
+          preference: { userId: 'u1', event: 'x' }
+        })
+      ).rejects.toMatchObject({ code: 'notification.invalid_scope_identifier' })
+      expect(provider.send).not.toHaveBeenCalled()
+      expect(audit.create).not.toHaveBeenCalled()
+    })
+
+    it('should record a template key outside the purpose set as it always did', async () => {
+      const { service, audit } = build()
+
+      await service.sendTemplate(input({ template: 'welcome.v2' }))
+
+      expect(audit.create).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'welcome.v2' }))
     })
   })
 })

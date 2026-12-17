@@ -53,7 +53,7 @@ import { nullProto } from '../utils/read-options'
 import { assertStandardRealmRoot, checkedAwait, own, ownChecked } from '../utils/realm-root'
 import { countRecipients } from '../utils/recipient-list'
 import { collectErrorChainMessages, inspectErrorChain, readRedactedMessage } from '../utils/redact'
-import { assertIdentifies } from '../utils/tenant-scope'
+import { assertIdentifies, assertPurpose } from '../utils/tenant-scope'
 import {
   gatherRedactionValues,
   readAttachedStatus,
@@ -252,6 +252,11 @@ export class EmailService {
     // is the caller's, so the list is not read again with that tag in it.
     const input = isRead ? raw : this.readInput(raw, progress, SEND_KEYS)
     assertIdentifies('EmailService', 'tenantId', input.tenantId)
+    // A template send sets the purpose to its own template key, which is bounded where the entry is
+    // recorded; the one a caller names is held to the rule every other purpose is held to.
+    if (!isRead && input.auditPurpose !== undefined) {
+      assertPurpose('EmailService', input.auditPurpose)
+    }
     if (!isRead && input.auditMetadata !== undefined) {
       input.auditMetadata = assertAuditMark(input.auditMetadata)
     }

@@ -39,6 +39,13 @@ locale?, variables? })` sends one template to one mailbox through `EmailService.
 - `EmailSendTemplateInput` accepts `subjectPrefix` (at most 32 characters, no control character),
   `beforeDispatch` (a function called after the render and before the provider; one that throws stops
   the send) and, as `EmailSendInput` does, `auditMetadata` (`{ isTest: true }` only).
+- `EmailSendInput.auditPurpose`: the `purpose` of the audit entry of a send whose body the caller
+  rendered. It is held to the rule of every other purpose, 1 to 64 characters from `A-Z a-z 0-9 : _ -`;
+  anything else is refused with `notification.invalid_scope_identifier`, never carrying the value, before
+  the preference is asked or anything is sent. A template send records its template key as before.
+- A template send with no `subjectPrefix` hands the send the subject the renderer answered, unchanged.
+  With a prefix, a subject that is not text is refused as `notification.template_render_failed` before
+  the provider is called, instead of being joined as the word `undefined`.
 - The error codes `notification.test_send_not_configured` (409),
   `notification.test_send_cooldown_active` (429) and `notification.test_send_timed_out` (504).
 - The error codes `notification.delivery_log_not_configured` (409) and
