@@ -237,12 +237,15 @@ export class EmailService {
    *
    * @param input - The message envelope and rendered body.
    * @param progress - Where the send records how far it gets.
+   * @param isRead - Whether the input has been read already, as a template send's has.
+   * @param beforeDispatch - Called once, after the last refusal and just before the provider call.
    * @returns The provider's message id.
    */
   private async sendUnobserved(
     raw: EmailSendInput,
     progress: SendProgress,
-    isRead = false
+    isRead = false,
+    beforeDispatch?: () => void
   ): Promise<EmailDeliveryResult> {
     const email = this.requireEmailOptions()
     // A template send has read its input already, and adds a tag of its own to the list; the bound
@@ -264,6 +267,8 @@ export class EmailService {
     }
     const sendOptions = this.buildSendOptions(input, email)
     const recipient = this.maskRecipients(input.to)
+    // Every refusal above leaves nothing handed over, so the hook runs after the last of them.
+    beforeDispatch?.()
     const { messageId, durationMs } = await own(
       this.deliver(sendOptions, input, recipient, progress),
       'EmailService'
@@ -481,9 +486,8 @@ export class EmailService {
       'EmailService'
     )
     const tags: EmailTag[] = [...(input.tags ?? []), { name: 'template', value: input.template }]
-    beforeDispatch?.()
     return await own(
-      this.sendUnobserved(templateSendInput(input, rendered, tags), progress, true),
+      this.sendUnobserved(templateSendInput(input, rendered, tags), progress, true, beforeDispatch),
       'EmailService'
     )
   }

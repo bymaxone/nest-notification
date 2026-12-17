@@ -45,6 +45,12 @@ const templates = {
 
 const never = (): Promise<never> => new Promise<never>(() => undefined)
 
+/** A value of the wrong kind where a body part is expected, as a renderer that misbehaves gives. */
+function notText(): string {
+  const value: unknown = 5
+  return value as string
+}
+
 interface Built {
   service: NotificationAdminService
   repository: InMemoryNotificationLogRepository
@@ -460,6 +466,34 @@ describe('NotificationAdminService.sendTest', () => {
 
       expect(error.code).toBe('notification.template_render_failed')
       expect(release).toHaveBeenCalledTimes(1)
+    })
+
+    it('should release it when the renderer returns a body that is not text, and let the next send through', async () => {
+      const { service, throttle, renderer } = await build()
+      jest.spyOn(renderer, 'render').mockResolvedValueOnce({ subject: 's', html: notText() })
+      const release = jest.spyOn(throttle, 'release')
+
+      const error = await failure(service.sendTest(input()))
+
+      expect(error.code).toBe('notification.email_missing_body')
+      expect(release).toHaveBeenCalledTimes(1)
+      expect(relay.send).not.toHaveBeenCalled()
+      await service.sendTest(input())
+      expect(relay.send).toHaveBeenCalledTimes(1)
+    })
+
+    it('should release it when the provider reports it is not configured at send time', async () => {
+      const { service, throttle } = await build()
+      jest.spyOn(relay, 'isConfigured').mockReturnValueOnce(false)
+      const release = jest.spyOn(throttle, 'release')
+
+      const error = await failure(service.sendTest(input()))
+
+      expect(error.code).toBe('notification.email_provider_not_configured')
+      expect(release).toHaveBeenCalledTimes(1)
+      expect(relay.send).not.toHaveBeenCalled()
+      await service.sendTest(input())
+      expect(relay.send).toHaveBeenCalledTimes(1)
     })
 
     it('should give the original refusal when the release itself fails', async () => {
