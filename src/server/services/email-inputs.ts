@@ -9,6 +9,13 @@ import type { NotificationPreferenceRef } from '../interfaces/notification-prefe
 /** An email tag pair. */
 export type EmailTag = { name: string; value: string }
 
+/**
+ * The only mark an audit entry may carry from a send: the message was a test the host sent on an
+ * administrator's behalf. Any other key or value is refused at runtime, so a JavaScript caller
+ * cannot use it to put data into the delivery log.
+ */
+export type EmailAuditMark = { readonly isTest: true }
+
 /** Input for `EmailService.send` — the caller supplies the rendered body. */
 export interface EmailSendInput {
   tenantId: string
@@ -51,6 +58,11 @@ export interface EmailSendInput {
   publishProviderText?: boolean
   /** Send only if this user's preferences allow this event. Never on OTP or security mail. */
   preference?: NotificationPreferenceRef
+  /**
+   * Marks the audit entry of this send, the sent one and the failed one alike, with `metadata:
+   * { isTest: true }`. Only that value is accepted; anything else is refused before the send.
+   */
+  auditMetadata?: EmailAuditMark
 }
 
 /** Input for `EmailService.sendTemplate` — the renderer produces the body. */
@@ -79,6 +91,16 @@ export interface EmailSendTemplateInput {
   publishProviderText?: boolean
   /** Send only if this user's preferences allow this event. Never on OTP or security mail. */
   preference?: NotificationPreferenceRef
+  /**
+   * Marks the audit entry of this send, the sent one and the failed one alike, with `metadata:
+   * { isTest: true }`. Only that value is accepted; anything else is refused before the send.
+   */
+  auditMetadata?: EmailAuditMark
+  /**
+   * Text put before the rendered subject, once, after the render: at most 32 characters, no
+   * control character. The subject is otherwise passed whole, with no length bound added.
+   */
+  subjectPrefix?: string
 }
 
 /** What a send resolves with: a refused one has an empty `messageId` and `isSkipped`. */

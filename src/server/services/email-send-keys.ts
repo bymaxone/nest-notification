@@ -27,7 +27,8 @@ export const SEND_KEYS = [
   'userId',
   'auditRedactValues',
   'publishProviderText',
-  'preference'
+  'preference',
+  'auditMetadata'
 ] as const satisfies readonly (keyof EmailSendInput)[]
 
 /** The fields of {@link EmailSendInput} that {@link SEND_KEYS} leaves out; `never` while it lists them all. */
@@ -47,7 +48,9 @@ export const TEMPLATE_KEYS = [
   'userId',
   'auditRedactValues',
   'publishProviderText',
-  'preference'
+  'preference',
+  'auditMetadata',
+  'subjectPrefix'
 ] as const satisfies readonly (keyof EmailSendTemplateInput)[]
 
 /** The fields of {@link EmailSendTemplateInput} that {@link TEMPLATE_KEYS} leaves out; `never` while it lists them all. */

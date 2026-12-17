@@ -14,6 +14,7 @@ export { BymaxNotificationModule } from './bymax-notification.module'
 // Services
 export {
   EmailService,
+  type EmailAuditMark,
   type EmailDeliveryResult,
   type EmailSendInput,
   type EmailSendTemplateInput
