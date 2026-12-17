@@ -529,6 +529,25 @@ describe('NotificationAdminService.sendTest', () => {
       expect(release).not.toHaveBeenCalled()
     })
 
+    it('should not stop a render that outlasts the time: the mail leaves late and the slot stays', async () => {
+      const { service, renderer, created } = await build({ timeoutMs: 50 })
+      const render = renderer.render.bind(renderer)
+      jest.spyOn(renderer, 'render').mockImplementation(async (name, data, locale) => {
+        await new Promise((resolve) => setTimeout(resolve, 120))
+        return render(name, data, locale)
+      })
+
+      const error = await failure(service.sendTest(input()))
+      await new Promise((resolve) => setTimeout(resolve, 150))
+
+      expect(error.code).toBe('notification.store_unavailable')
+      expect(relay.send).toHaveBeenCalledTimes(1)
+      expect(created).toHaveLength(1)
+      expect((await failure(service.sendTest(input()))).code).toBe(
+        'notification.test_send_cooldown_active'
+      )
+    })
+
     it('should start no step once the time is up', async () => {
       const slow = new InMemoryTestSendThrottle({ now: () => NOW })
       const original = slow.tryAcquire.bind(slow)
