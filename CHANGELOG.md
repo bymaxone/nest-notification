@@ -11,6 +11,14 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-18
+
+**Behavior change:** `successTtlMs`, `failureTtlMs` and `timeoutMs` of `NotificationHealthIndicator`
+set to `0`, `NaN`, `Infinity`, a fraction or a non-number now throw at construction, and a
+`timeoutMs` above `2147483647` throws too. A push token with a C1 or bidirectional control is now
+answered `PUSH_INVALID_DEVICE` instead of `PUSH_DEVICE_STORE_UNAVAILABLE`. See "Apply to a derived
+backend" below.
+
 ### Fixed
 
 - **Push device tokens.** `register` refused a smaller set of characters than the device store, so a
@@ -37,9 +45,16 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 #### Apply to a derived backend
 
-Add `NOTIFICATION_SMTP_TLS_OFF` to any exhaustive map over `NotificationLogEvent`. A host that passes a readiness window of `0`, `Infinity`, `NaN` or a fraction to
-`NotificationHealthIndicator` must pass a positive integer instead. A client that registered a token with a
-C1 or bidirectional control now receives `PUSH_INVALID_DEVICE` (400) where it received a store error.
+Add `NOTIFICATION_SMTP_TLS_OFF` to any exhaustive map over `NotificationLogEvent`. A host that passes a
+readiness window of `0`, `Infinity`, `NaN` or a fraction to `NotificationHealthIndicator` must pass a
+positive integer instead, and a `timeoutMs` above `2147483647` must be lowered to that bound. A client
+that registered a token with a C1 or bidirectional control now receives `PUSH_INVALID_DEVICE` (400)
+where it received a store error.
+
+#### Apply to a consumer
+
+Replace a readiness option of `0` with `1`, or leave the option out for its default. A client that
+branched on `PUSH_DEVICE_STORE_UNAVAILABLE` for a rejected token now sees `PUSH_INVALID_DEVICE`.
 
 ### Documentation
 
@@ -2793,7 +2808,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/bymaxone/nest-notification/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bymaxone/nest-notification/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/bymaxone/nest-notification/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/bymaxone/nest-notification/compare/v1.5.20...v1.6.0
