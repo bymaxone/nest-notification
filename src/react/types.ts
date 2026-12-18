@@ -69,7 +69,10 @@ export interface UseOtpCountdownOptions {
   /** Unix epoch milliseconds of expiry. `null`, or a value that is not finite, disables it. */
   expiresAt: number | null
 
-  /** Recompute interval in milliseconds. Default: `1000`. */
+  /**
+   * Recompute interval in milliseconds. Default: `1000`, which is also what a value that is not a
+   * positive integer takes; a value above `2147483647`, the longest a timer holds, is held to it.
+   */
   tickIntervalMs?: number
 
   /** Invoked once when the countdown first reaches zero. */

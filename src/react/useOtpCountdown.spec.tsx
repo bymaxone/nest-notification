@@ -186,4 +186,31 @@ describe('useOtpCountdown', () => {
     expect(result.current.remainingSeconds).toBe(0)
     expect(result.current.expired).toBe(true)
   })
+
+  describe('tickIntervalMs a timer cannot hold', () => {
+    const CEILING = 2_147_483_647
+
+    function intervalDelays(tickIntervalMs: number): unknown[] {
+      const spy = jest.spyOn(globalThis, 'setInterval')
+      renderHook(() => useOtpCountdown({ expiresAt: 60_000, tickIntervalMs }))
+      const delays = spy.mock.calls.map((call) => call[1])
+      spy.mockRestore()
+      return delays
+    }
+
+    it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -5, 0, 1.5])(
+      'should tick every second when tickIntervalMs is %p',
+      (value) => {
+        expect(intervalDelays(value)).toEqual([1000])
+      }
+    )
+
+    it('should hold a tickIntervalMs above the ceiling to the ceiling', () => {
+      expect(intervalDelays(CEILING + 1)).toEqual([CEILING])
+    })
+
+    it.each([1, 500, CEILING])('should keep a tickIntervalMs of %p', (value) => {
+      expect(intervalDelays(value)).toEqual([value])
+    })
+  })
 })

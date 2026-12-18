@@ -5,6 +5,7 @@
 
 import { MAX_LOG_PAGE_SIZE } from '@bymax-one/nest-notification'
 
+import { assertTimerMs } from '../server/utils/timer-option'
 import {
   DEFAULT_FAILURE_TTL_MS,
   DEFAULT_SUCCESS_TTL_MS,
@@ -43,6 +44,13 @@ function positive(value: unknown, fallback: number, option: string): number {
   return value
 }
 
+/** Reads one positive integer option that ends in a timer, so a timer must be able to hold it. */
+function timer(value: unknown, fallback: number, option: string): number {
+  const resolved = positive(value, fallback, option)
+  assertTimerMs('BymaxNotificationAdminModule', option, resolved)
+  return resolved
+}
+
 /** Resolves the `testSend` option: an object holding a throttle, and a bounded cooldown. */
 function resolveTestSend(value: unknown): ResolvedAdminOptions['testSend'] {
   if (value === undefined) {
@@ -75,8 +83,8 @@ function resolveTestSend(value: unknown): ResolvedAdminOptions['testSend'] {
  * Resolves the admin options.
  * @param options - What the host passed, or nothing.
  * @returns The options with each default applied.
- * @throws Error naming the option (never its value) when one is not a positive integer, when
- *   `maxLimit` is above `MAX_LOG_PAGE_SIZE`, or when `defaultLimit` is above `maxLimit`.
+ * @throws Error naming the option (never its value) when one is not a positive integer, when a
+ *   timeout is above what a timer holds, when `maxLimit` is above `MAX_LOG_PAGE_SIZE`, or when `defaultLimit` is above `maxLimit`.
  */
 export function resolveAdminOptions(options: NotificationAdminOptions = {}): ResolvedAdminOptions {
   const maxLimit = positive(options.maxLimit, ADMIN_DEFAULTS.maxLimit, 'maxLimit')
@@ -97,11 +105,11 @@ export function resolveAdminOptions(options: NotificationAdminOptions = {}): Res
       ADMIN_DEFAULTS.maxPreviewBytes,
       'maxPreviewBytes'
     ),
-    timeoutMs: positive(options.timeoutMs, ADMIN_DEFAULTS.timeoutMs, 'timeoutMs'),
+    timeoutMs: timer(options.timeoutMs, ADMIN_DEFAULTS.timeoutMs, 'timeoutMs'),
     verification: {
       successTtlMs: positive(health?.successTtlMs, DEFAULT_SUCCESS_TTL_MS, 'health.successTtlMs'),
       failureTtlMs: positive(health?.failureTtlMs, DEFAULT_FAILURE_TTL_MS, 'health.failureTtlMs'),
-      timeoutMs: positive(health?.timeoutMs, DEFAULT_TIMEOUT_MS, 'health.timeoutMs')
+      timeoutMs: timer(health?.timeoutMs, DEFAULT_TIMEOUT_MS, 'health.timeoutMs')
     },
     testSend: resolveTestSend(options.testSend)
   }

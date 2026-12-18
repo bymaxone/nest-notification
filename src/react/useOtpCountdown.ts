@@ -18,11 +18,25 @@ const MS_PER_SECOND = 1000
 /** Default recompute cadence when the caller does not specify one. */
 const DEFAULT_TICK_MS = MS_PER_SECOND
 
+/** The longest delay a timer holds, in milliseconds. */
+const MAX_TICK_MS = 2_147_483_647
+
 /** Seconds in one minute. */
 const SECONDS_PER_MINUTE = 60
 
 /** Seconds in one hour. */
 const SECONDS_PER_HOUR = 3600
+
+/**
+ * The cadence to tick at: the caller's when a timer can hold it, the default when it is not a
+ * positive integer, and the longest a timer holds when it is above that.
+ */
+function toTickMs(tickIntervalMs: number): number {
+  if (!Number.isInteger(tickIntervalMs) || tickIntervalMs < 1) {
+    return DEFAULT_TICK_MS
+  }
+  return Math.min(tickIntervalMs, MAX_TICK_MS)
+}
 
 /** The expiry to count down to, or `null` when there is none or the value is not finite. */
 function toTarget(expiresAt: number | null): number | null {
@@ -60,7 +74,8 @@ function formatTime(totalSeconds: number): string {
  * @returns Remaining seconds, an `expired` flag, and the formatted remainder.
  */
 export function useOtpCountdown(options: UseOtpCountdownOptions): UseOtpCountdownState {
-  const { tickIntervalMs = DEFAULT_TICK_MS, onExpired } = options
+  const { onExpired } = options
+  const tickIntervalMs = toTickMs(options.tickIntervalMs ?? DEFAULT_TICK_MS)
   const expiresAt = toTarget(options.expiresAt)
 
   const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
