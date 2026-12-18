@@ -30,6 +30,24 @@ const assignTo = Object.assign
 const defineOwn = Object.defineProperty
 const createBare = Object.create
 
+/**
+ * Reads one window of the options, or its default.
+ *
+ * @param value - What the host passed.
+ * @param fallback - The default, used when nothing was passed.
+ * @param option - The option's name, quoted in the refusal.
+ * @returns The window, a positive safe integer.
+ * @throws Error naming the option, never its value, when it is not a positive safe integer: an
+ *   infinite window would trust one answer for good, and `NaN` would trust none.
+ */
+function windowOf(value: unknown, fallback: number, option: string): number {
+  // `Number.isSafeInteger` is false for every value that is not a number.
+  if (value !== undefined && !(Number.isSafeInteger(value) && (value as number) > 0)) {
+    throw new Error(`NotificationHealthIndicator: ${option} must be a positive integer`)
+  }
+  return (value as number | undefined) ?? fallback
+}
+
 /** Injection token of the options of {@link NotificationHealthIndicator}. */
 export const NOTIFICATION_HEALTH_OPTIONS = Symbol('NOTIFICATION_HEALTH_OPTIONS')
 
@@ -72,9 +90,9 @@ export class NotificationHealthIndicator implements IHealthIndicator {
     options?: NotificationHealthOptions
   ) {
     this.#options = {
-      successTtlMs: options?.successTtlMs ?? DEFAULT_SUCCESS_TTL_MS,
-      failureTtlMs: options?.failureTtlMs ?? DEFAULT_FAILURE_TTL_MS,
-      timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
+      successTtlMs: windowOf(options?.successTtlMs, DEFAULT_SUCCESS_TTL_MS, 'successTtlMs'),
+      failureTtlMs: windowOf(options?.failureTtlMs, DEFAULT_FAILURE_TTL_MS, 'failureTtlMs'),
+      timeoutMs: windowOf(options?.timeoutMs, DEFAULT_TIMEOUT_MS, 'timeoutMs')
     }
     // This indicator's cache is the one the admin status reads for the same provider.
     if (provider instanceof Object) {

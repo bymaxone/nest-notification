@@ -41,7 +41,9 @@ export const NOTIFICATION_LOG_EVENTS = {
   /** A send carried `preference` and the module has no `preferences` option; it was sent. */
   PREFERENCES_NOT_CONFIGURED: 'NOTIFICATION_PREFERENCES_NOT_CONFIGURED',
   /** An inbox announcement failed, timed out or could not be made; the write stands. */
-  INBOX_ANNOUNCE_FAILED: 'NOTIFICATION_INBOX_ANNOUNCE_FAILED'
+  INBOX_ANNOUNCE_FAILED: 'NOTIFICATION_INBOX_ANNOUNCE_FAILED',
+  /** The SMTP provider was built with certificate verification off. */
+  SMTP_TLS_OFF: 'NOTIFICATION_SMTP_TLS_OFF'
 } as const
 
 /** One of the values of {@link NOTIFICATION_LOG_EVENTS}. */

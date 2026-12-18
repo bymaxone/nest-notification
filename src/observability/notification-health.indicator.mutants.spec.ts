@@ -23,6 +23,7 @@ function unplantThen(): void {
 }
 
 afterEach(() => {
+  jest.restoreAllMocks()
   unplantThen()
   Object.defineProperty(PROTOTYPE, 'constructor', CONSTRUCTOR)
   globalThis.clearTimeout = REAL_CLEAR_TIMEOUT
@@ -144,9 +145,12 @@ describe('NotificationHealthIndicator when callers resume around a finished veri
       verifications += 1
       return new Promise<void>((resolve) => answers.push(resolve))
     })
-    // A zero window: every answer is stale at once, so only the shared promise decides who verifies.
+    // A clock that moves on at every read, against the smallest window: every answer is stale at
+    // once, so only the shared promise decides who verifies.
+    let now = 0
+    jest.spyOn(Date, 'now').mockImplementation(() => (now += 5))
     const indicator = new NotificationHealthIndicator(provider, {
-      successTtlMs: 0,
+      successTtlMs: 1,
       timeoutMs: 60_000
     })
     const checks: Array<Promise<unknown>> = [indicator.check()]
