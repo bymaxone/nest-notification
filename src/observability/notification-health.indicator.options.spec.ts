@@ -1,6 +1,7 @@
 /**
- * @fileoverview Holds the readiness check's options to the rule the admin console holds the same
- * options to: each window is a positive safe integer, and a refusal names the option, never the value.
+ * @fileoverview Holds the readiness check's options to one rule each: a cache window is a positive
+ * safe integer, the verification timeout an integer a timer holds, and a refusal names the option,
+ * never the value.
  * @layer observability
  */
 
@@ -26,19 +27,31 @@ function build(options: unknown): NotificationHealthIndicator {
   return new NotificationHealthIndicator(undefined, options as NotificationHealthOptions)
 }
 
+const WINDOW_NAMES = ['successTtlMs', 'failureTtlMs'] as const
+const TIMER_CEILING = 2_147_483_647
+
+function refusal(options: unknown): string {
+  try {
+    build(options)
+  } catch (error) {
+    return (error as Error).message
+  }
+  return ''
+}
+
 describe('NotificationHealthIndicator options', () => {
   describe.each(OPTION_NAMES)('%s', (name) => {
     it.each(REFUSED)('should refuse %s, naming the option and never the value', (_label, value) => {
-      let message = ''
-      try {
-        build({ [name]: value })
-      } catch (error) {
-        message = (error as Error).message
-      }
-      expect(message).toBe(`NotificationHealthIndicator: ${name} must be a positive integer`)
+      const bound =
+        name === 'timeoutMs'
+          ? `a positive integer of at most ${TIMER_CEILING}`
+          : 'a positive integer'
+      expect(refusal({ [name]: value })).toBe(
+        `NotificationHealthIndicator: ${name} must be ${bound}`
+      )
     })
 
-    it.each([1, 4000, Number.MAX_SAFE_INTEGER])('should accept %i', (value) => {
+    it.each([1, 4000, TIMER_CEILING])('should accept %i', (value) => {
       expect(() => build({ [name]: value })).not.toThrow()
     })
 
@@ -46,6 +59,23 @@ describe('NotificationHealthIndicator options', () => {
       expect(() => build({})).not.toThrow()
       expect(() => build(undefined)).not.toThrow()
     })
+  })
+
+  describe.each(WINDOW_NAMES)('%s above a timer', (name) => {
+    it('should accept the largest safe integer, since a window is only compared with the clock', () => {
+      expect(() => build({ [name]: Number.MAX_SAFE_INTEGER })).not.toThrow()
+    })
+  })
+
+  describe('timeoutMs above a timer', () => {
+    it.each([TIMER_CEILING + 1, Number.MAX_SAFE_INTEGER])(
+      'should refuse %i, which a timer turns into one millisecond',
+      (value) => {
+        expect(refusal({ timeoutMs: value })).toBe(
+          `NotificationHealthIndicator: timeoutMs must be a positive integer of at most ${TIMER_CEILING}`
+        )
+      }
+    )
   })
 
   it('should refuse the first option that is wrong when several are', () => {

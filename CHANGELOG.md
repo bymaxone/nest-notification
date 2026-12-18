@@ -22,10 +22,11 @@ the entries that carry one, is the compatibility contract — read it, not the n
 ### Changed
 
 - **Readiness check options.** `successTtlMs`, `failureTtlMs` and `timeoutMs` of
-  `NotificationHealthIndicator` must each be a positive safe
-  integer. `Infinity` pinned one answer for good and `NaN` re-probed on every call; both, and `0`, a
-  fraction or a non-number, now stop the indicator at construction, naming the option and never the
-  value.
+  `NotificationHealthIndicator` must each be a positive safe integer, and `timeoutMs` an integer
+  from `1` to `2147483647`, the longest a timer holds: a larger one became a delay of 1 ms and the
+  check reported `down` on every probe. `Infinity` pinned one answer for good and `NaN` re-probed
+  on every call; both, and `0`, a fraction or a non-number, now stop the indicator at construction,
+  naming the option and never the value.
 
 ### Added
 
