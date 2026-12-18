@@ -5,6 +5,7 @@
 
 import type { PushPlatform } from '../../shared/types/push.types'
 import { NotificationException } from '../errors/notification-exception'
+import { hasEscapedCharacter } from '../utils/audit-escape'
 import { refuseInput } from '../utils/bounded-list'
 import { MAX_PUSH_TOKEN_LENGTH } from '../utils/push-send-input'
 import { readName } from '../utils/read-options'
@@ -69,7 +70,9 @@ function tokenOf(value: unknown): string {
       `must be ${String(MIN_DEVICE_TOKEN_LENGTH)} to ${String(MAX_DEVICE_TOKEN_LENGTH)} characters`
     )
   }
-  if (!isWellFormed(value) || /\s/u.test(value) || hasControl(value)) {
+  // The store refuses a token the audit log would rewrite (C1 controls, bidirectional controls), so
+  // the service refuses the same set here, as a client error before any entry is written.
+  if (!isWellFormed(value) || /\s/u.test(value) || hasEscapedCharacter(value)) {
     throw invalid('token', 'must be well-formed text without whitespace or control characters')
   }
   return value

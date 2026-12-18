@@ -111,7 +111,22 @@ describe('registrationOf', () => {
     expect(error.getStatus()).toBe(400)
   })
 
-  it.each(['planted~token0123456789', 'planted\u0080token0123456789'])(
+  it.each([
+    ['the first C1 control', 'planted\u0080token0123456789'],
+    ['NEL', 'planted\u0085token0123456789'],
+    ['the last C1 control', 'planted\u009ftoken0123456789'],
+    ['a right-to-left override', 'planted\u202etoken0123456789'],
+    ['a left-to-right mark', 'planted\u200etoken0123456789'],
+    ['a right-to-left mark', 'planted\u200ftoken0123456789'],
+    ['an isolate', 'planted\u2066token0123456789'],
+    ['an Arabic letter mark', 'planted\u061ctoken0123456789']
+  ])('should refuse a token with %s, as the store does', (_name, token) => {
+    const error = refusal(() => registrationOf({ ...valid, token }))
+    expect(error.code).toBe('notification.push_invalid_device')
+    expect(error.getStatus()).toBe(400)
+  })
+
+  it.each(['planted~token0123456789', 'planted\u00a1token0123456789'])(
     'should accept a token whose characters sit next to the controls: %j',
     (token) => {
       expect(registrationOf({ ...valid, token })).toMatchObject({ token })

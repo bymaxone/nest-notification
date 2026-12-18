@@ -279,6 +279,12 @@ const ROWS: Record<NotificationLogEvent, Row> = {
       })
     },
     errCarriesSentinel: false
+  },
+  NOTIFICATION_SMTP_TLS_OFF: {
+    provoke: () => {
+      new SmtpEmailProvider({ host: 'h', tls: { rejectUnauthorized: false } })
+    },
+    errCarriesSentinel: false
   }
 }
 

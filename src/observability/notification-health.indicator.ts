@@ -12,6 +12,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common'
 import { BYMAX_NOTIFICATION_EMAIL_PROVIDER } from '@bymax-one/nest-notification'
 import type { IEmailProvider } from '@bymax-one/nest-notification'
 
+import { assertTimerMs } from '../server/utils/timer-option'
 import {
   DEFAULT_FAILURE_TTL_MS,
   DEFAULT_SUCCESS_TTL_MS,
@@ -30,6 +31,24 @@ const assignTo = Object.assign
 const defineOwn = Object.defineProperty
 const createBare = Object.create
 
+/**
+ * Reads one cache window of the options, or its default.
+ *
+ * @param value - What the host passed.
+ * @param fallback - The default, used when nothing was passed.
+ * @param option - The option's name, quoted in the refusal.
+ * @returns The window, a positive safe integer.
+ * @throws Error naming the option, never its value, when it is not a positive safe integer: an
+ *   infinite window would trust one answer for good, and `NaN` would trust none.
+ */
+function windowOf(value: unknown, fallback: number, option: string): number {
+  // `Number.isSafeInteger` is false for every value that is not a number.
+  if (value !== undefined && !(Number.isSafeInteger(value) && (value as number) > 0)) {
+    throw new Error(`NotificationHealthIndicator: ${option} must be a positive integer`)
+  }
+  return (value as number | undefined) ?? fallback
+}
+
 /** Injection token of the options of {@link NotificationHealthIndicator}. */
 export const NOTIFICATION_HEALTH_OPTIONS = Symbol('NOTIFICATION_HEALTH_OPTIONS')
 
@@ -40,7 +59,8 @@ export interface NotificationHealthOptions {
   /** How long a failed verification is trusted before the relay is tried again. Default `30000`. */
   readonly failureTtlMs?: number
   /**
-   * The longest a verification may take. Keep it below the health indicator timeout of
+   * The longest a verification may take, an integer from `1` to `2147483647`: a timer holds no
+   * more. Keep it below the health indicator timeout of
    * `BymaxCoreModule` (`5000` by default), or the aggregator gives up first. Default `4000`.
    */
   readonly timeoutMs?: number
@@ -71,9 +91,12 @@ export class NotificationHealthIndicator implements IHealthIndicator {
     @Inject(NOTIFICATION_HEALTH_OPTIONS)
     options?: NotificationHealthOptions
   ) {
+    const successTtlMs = windowOf(options?.successTtlMs, DEFAULT_SUCCESS_TTL_MS, 'successTtlMs')
+    const failureTtlMs = windowOf(options?.failureTtlMs, DEFAULT_FAILURE_TTL_MS, 'failureTtlMs')
+    assertTimerMs('NotificationHealthIndicator', 'timeoutMs', options?.timeoutMs)
     this.#options = {
-      successTtlMs: options?.successTtlMs ?? DEFAULT_SUCCESS_TTL_MS,
-      failureTtlMs: options?.failureTtlMs ?? DEFAULT_FAILURE_TTL_MS,
+      successTtlMs,
+      failureTtlMs,
       timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
     }
     // This indicator's cache is the one the admin status reads for the same provider.

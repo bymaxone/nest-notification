@@ -11,6 +11,40 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Fixed
+
+- **Push device tokens.** `register` refused a smaller set of characters than the device store, so a
+  token holding a C1 control (such as U+0085) or a bidirectional control passed the service, wrote its
+  `requested` audit entry, and then failed in the store as `PUSH_DEVICE_STORE_UNAVAILABLE`, a client
+  error shown as a store outage. The service now refuses everything the store refuses, as
+  `PUSH_INVALID_DEVICE`, before anything is recorded.
+
+### Changed
+
+- **Readiness check options.** `successTtlMs`, `failureTtlMs` and `timeoutMs` of
+  `NotificationHealthIndicator` must each be a positive safe integer, and `timeoutMs` an integer
+  from `1` to `2147483647`, the longest a timer holds: a larger one became a delay of 1 ms and the
+  check reported `down` on every probe. `Infinity` pinned one answer for good and `NaN` re-probed
+  on every call; both, and `0`, a fraction or a non-number, now stop the indicator at construction,
+  naming the option and never the value.
+
+### Added
+
+- **TLS warning.** `SmtpEmailProvider` logs one warning when it is built if the certificate check is off:
+  `tls.rejectUnauthorized` is `false`, or it is unset and `NODE_TLS_REJECT_UNAUTHORIZED` is `0`. The
+  entry, `NOTIFICATION_SMTP_TLS_OFF`, names the condition and nothing else (no host, no
+  credential), and it never refuses.
+
+#### Apply to a derived backend
+
+Add `NOTIFICATION_SMTP_TLS_OFF` to any exhaustive map over `NotificationLogEvent`. A host that passes a readiness window of `0`, `Infinity`, `NaN` or a fraction to
+`NotificationHealthIndicator` must pass a positive integer instead. A client that registered a token with a
+C1 or bidirectional control now receives `PUSH_INVALID_DEVICE` (400) where it received a store error.
+
+### Documentation
+
+- A push token moves to another user of the same tenant when it is registered again; the README says so.
+
 ## [1.8.0] - 2026-12-18
 
 **Breaking inside 1.x (DEC-322):** see "Apply to a derived backend" below. `OtpGenerateResult` has a new

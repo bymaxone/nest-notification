@@ -66,6 +66,7 @@ import type {
 import { ownBody, ownRecipients } from './smtp-message-parts'
 import { readPool, readSmtpOptions } from './smtp-options'
 import { relayRefused } from './smtp-relay-refused'
+import { warnTlsVerificationOff } from './smtp-tls-warning'
 import { buildSmtpTransportConfig } from './smtp-transport-config'
 export type {
   SmtpCredentials,
@@ -217,6 +218,7 @@ export class SmtpEmailProvider implements IEmailProvider, OnModuleDestroy {
     }
     this.#pool = readPool(own.pool)
     this.#options = own
+    warnTlsVerificationOff(this.logger, own.tls)
   }
 
   /**
