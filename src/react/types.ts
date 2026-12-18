@@ -70,8 +70,9 @@ export interface UseOtpCountdownOptions {
   expiresAt: number | null
 
   /**
-   * Recompute interval in milliseconds. Default: `1000`, which is also what a value that is not a
-   * positive integer takes; a value above `2147483647`, the longest a timer holds, is held to it.
+   * Recompute interval in milliseconds. Default: `1000`, which is also what a value that is not
+   * finite or is below `1` takes; a fraction is truncated to whole milliseconds, and a value above
+   * `2147483647`, the longest a timer holds, is held to it.
    */
   tickIntervalMs?: number
 

@@ -198,7 +198,7 @@ describe('useOtpCountdown', () => {
       return delays
     }
 
-    it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -5, 0, 1.5])(
+    it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -5, 0, 0.5])(
       'should tick every second when tickIntervalMs is %p',
       (value) => {
         expect(intervalDelays(value)).toEqual([1000])
@@ -211,6 +211,13 @@ describe('useOtpCountdown', () => {
 
     it.each([1, 500, CEILING])('should keep a tickIntervalMs of %p', (value) => {
       expect(intervalDelays(value)).toEqual([value])
+    })
+
+    it.each([
+      [1.5, 1],
+      [250.9, 250]
+    ])('should truncate a fractional tickIntervalMs of %p to %p', (value, whole) => {
+      expect(intervalDelays(value)).toEqual([whole])
     })
   })
 })

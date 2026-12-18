@@ -23,16 +23,17 @@ throw when the module is built, and `useOtpCountdown` no longer hands an unusabl
   above `2147483647`, the longest a timer holds, made every admin read answer
   `notification.store_unavailable` after about a millisecond. Both are now refused when the module
   is built, naming the option and never its value.
-- **`useOtpCountdown`.** A `tickIntervalMs` that was `NaN`, infinite, zero, negative, a fraction or
+- **`useOtpCountdown`.** A `tickIntervalMs` that was `NaN`, infinite, zero, negative, below `1` or
   above `2147483647` went to `setInterval` unchecked, so the clock ticked in a tight loop or at the
-  wrong rate. A value that is not a positive integer now ticks every `1000`, and one above the
-  ceiling is held to it.
+  wrong rate. A value that is not finite or is below `1` now ticks every `1000`, and one above the
+  ceiling is held to it. A fraction of at least `1` is unchanged: it was always truncated to whole
+  milliseconds, and still is.
 
 #### Apply to a consumer
 
 A host that passes an admin `timeoutMs` or `health.timeoutMs` above `2147483647` must lower it, or
 the module stops at boot. A host that passed an unusable `tickIntervalMs` to `useOtpCountdown` now
-gets a tick every second.
+gets a tick every second; a usable one, fractions included, behaves as before.
 
 ## [1.9.0] - 2026-12-18
 

@@ -28,14 +28,15 @@ const SECONDS_PER_MINUTE = 60
 const SECONDS_PER_HOUR = 3600
 
 /**
- * The cadence to tick at: the caller's when a timer can hold it, the default when it is not a
- * positive integer, and the longest a timer holds when it is above that.
+ * The cadence to tick at: the caller's whole milliseconds when a timer can hold them (a timer
+ * truncates a fraction the same way), the default when it is not finite or is below one, and the
+ * longest a timer holds when it is above that.
  */
 function toTickMs(tickIntervalMs: number): number {
-  if (!Number.isInteger(tickIntervalMs) || tickIntervalMs < 1) {
+  if (!Number.isFinite(tickIntervalMs) || tickIntervalMs < 1) {
     return DEFAULT_TICK_MS
   }
-  return Math.min(tickIntervalMs, MAX_TICK_MS)
+  return Math.min(Math.floor(tickIntervalMs), MAX_TICK_MS)
 }
 
 /** The expiry to count down to, or `null` when there is none or the value is not finite. */
