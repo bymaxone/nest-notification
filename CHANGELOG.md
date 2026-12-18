@@ -22,7 +22,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
 ### Changed
 
 - **Readiness check options.** `successTtlMs`, `failureTtlMs` and `timeoutMs` of
-  `NotificationHealthIndicator` are held to the rule the admin console already applies: a positive safe
+  `NotificationHealthIndicator` must each be a positive safe
   integer. `Infinity` pinned one answer for good and `NaN` re-probed on every call; both, and `0`, a
   fraction or a non-number, now stop the indicator at construction, naming the option and never the
   value.
