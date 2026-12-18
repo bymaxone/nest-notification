@@ -16,7 +16,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - **Push device tokens.** `register` refused a smaller set of characters than the device store, so a
   token holding a C1 control (such as U+0085) or a bidirectional control passed the service, wrote its
   `requested` audit entry, and then failed in the store as `PUSH_DEVICE_STORE_UNAVAILABLE`, a client
-  error shown as a store outage. The service now refuses the same set as the store, as
+  error shown as a store outage. The service now refuses everything the store refuses, as
   `PUSH_INVALID_DEVICE`, before anything is recorded.
 
 ### Changed
