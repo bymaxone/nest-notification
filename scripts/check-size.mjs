@@ -39,10 +39,10 @@ const PACKAGE = openPackage(ROOT)
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
 // Budgets: server 81_025 B, testing 11_982 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
-// observability 3_817 B, admin 9_355 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
+// observability 3_956 B, admin 9_355 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
-// Observability 3_817 B is the measured 3_787 B plus 30 B: the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both, and it holds each window to a positive safe integer, the option named in the error.
+// Observability 3_956 B is the measured 3_926 B plus 30 B: the timer bound the readiness check shares with the providers, and the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both, and it holds each window to a positive safe integer, the option named in the error.
 // Admin 9_355 B is the measured 9_325 B plus 30 B: the test send, its two slot stores, the throttle key and the dispatch gate with its unknown-outcome mapping.
 // Server 81_025 B is the measured 80_995 B plus 30 B: the warning for a certificate check that is off, with its closed event, the push token check that refuses the characters the store refuses, the test marks of a template send, its dispatch hook, its audit purpose and the purpose check of a caller-rendered send, the subject of a template send, the three error codes, and the comments that state each constraint.
 // Testing 11_982 B is the measured 11_952 B plus 30 B: the log reader contract cases, the exact message each broken reader must produce, a walk that survives a cyclic value and stops at a depth, and the cases for equal timestamps, a blank tenant id and a cursor taken to another list.
@@ -59,7 +59,7 @@ const BUDGETS = [
   {
     name: 'observability (metrics, spans, health)',
     path: 'dist/observability/index.mjs',
-    brotli: 3_817
+    brotli: 3_956
   },
   { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 9_355 }
 ]
