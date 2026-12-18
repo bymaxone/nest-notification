@@ -11,6 +11,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-18
+
 **Behavior change:** `timeoutMs` and `health.timeoutMs` of the admin module above `2147483647` now
 throw when the module is built, and `useOtpCountdown` no longer hands an unusable `tickIntervalMs` to
 `setInterval`. See "Apply to a consumer" below.
@@ -2829,7 +2831,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/bymaxone/nest-notification/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/bymaxone/nest-notification/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bymaxone/nest-notification/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/bymaxone/nest-notification/compare/v1.6.0...v1.7.0
