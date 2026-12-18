@@ -192,17 +192,17 @@ preference?, ... })` reads the user's devices from the registry, sends once, and
 - An inbox write is audited as the device writes are: handle `notification.audit_failed` where you
   call `publish`, `markRead` and `markAllRead`, and make an audit repository accept an entry whose
   `outcome` is `requested`, `succeeded` or `failed`, or has none (`skipped`), on channel `in_app`. The inbox first appeared in
-  this unreleased version, so no earlier behavior changes.
+  1.8.0, so no earlier behavior changes.
 - A device store of your own must refuse what the contract now refuses (see above) and take at most
   500 tokens in `removeMany`; run `pushDeviceStoreContract` against it. The registry first appeared
-  in this unreleased version, so no stored device needs a migration.
+  in 1.8.0, so no stored device needs a migration.
 - An audit repository of your own keeps working. To read the log through the library, implement
   `INotificationLogReader` and run `notificationLogReaderContract` against it. Store `durationMs`
   and `errorCode` if you want them back; a column that is missing loses them without an error.
-  The reader is new in this unreleased version, so no earlier behavior changes.
+  The reader is new in 1.8.0, so no earlier behavior changes.
 - Add `NOTIFICATION_PUSH_PRUNE_FAILED` to any exhaustive map over `NotificationLogEvent`. A removal
   entry from `sendToUser` has the same verb as an unregister, so the audit repository needs no new
-  verb. `sendToUser` first appeared in this unreleased version, so no earlier behavior changes.
+  verb. `sendToUser` first appeared in 1.8.0, so no earlier behavior changes.
 - `OtpGenerateResult` has a new required `resendAvailableAt: number`: a hand-built value of that
   type, such as a test double, must carry it. A renderer of your own keeps working;
   `listTemplates()` is optional, so implement it only to list your templates.
