@@ -35,15 +35,17 @@ jobs:
     with:
       node-version: '26'
       # The ceiling is per shard job, and a run it cancels leaves no score and no baseline for the
-      # week. The slowest of the six shards took 221 minutes on a cold run, and twice that is past
-      # the 360 minute job cap, so the ceiling is the cap.
+      # week. On the cold run at 5ce6251 five of the six shards took 153, 322, 218, 222 and 246
+      # minutes, and the sixth was cancelled at the 360 minute job cap, so the ceiling is the cap
+      # and the way to stay under it is more shards. That run held about 25 hours of shard time in
+      # all (the capped shard counted at 360 minutes).
       timeout-minutes: 360
       # A unit test the cold run did not run fails the job: the score cannot notice a test the
       # related-test lookup never selected. The specs that run no mutated source are listed with
       # their reason in scripts/mutation-inventory.exempt.json.
       inventory: enforce
       inventory-node-options: '--experimental-vm-modules'
-      # Six shards of two workers each. The count and the concurrency are passed here, not written
+      # Ten shards of two workers each. The count and the concurrency are passed here, not written
       # into stryker.config.json, which the per-push incremental job and local runs share.
-      shards: 6
+      shards: 10
       concurrency: 2
