@@ -11,6 +11,11 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-18
+
+**Breaking inside 1.x (DEC-322):** see "Apply to a derived backend" below. `OtpGenerateResult` has a new
+required field, and identifiers the library used to accept are now refused.
+
 ### Added
 
 - **Admin reads, `./admin`.** A new subpath, `BymaxNotificationAdminModule.forRoot` and `forRootAsync`
@@ -2754,7 +2759,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/bymaxone/nest-notification/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/bymaxone/nest-notification/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/bymaxone/nest-notification/compare/v1.5.20...v1.6.0
 [1.5.20]: https://github.com/bymaxone/nest-notification/compare/v1.5.18...v1.5.20
