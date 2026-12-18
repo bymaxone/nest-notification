@@ -1964,7 +1964,7 @@ Every label value of the metrics and spans comes from one of these closed sets; 
 | `failureTtlMs`                    | `30000` (30 seconds) | How long a failed verification is trusted before the relay is tried again.                                                                                                                                                                                                                  |
 | `timeoutMs`                       | `4000`               | The longest a verification may take, an integer from `1` to `2147483647`. A verification that has not settled by then counts as failed, so the check reports `down`. Keep it below the health indicator timeout of `BymaxCoreModule` (`5000` by default), or the aggregator gives up first. |
 
-None of the three fields is range-checked. A verification that throws also counts as failed, and its answer is kept for `failureTtlMs`.
+A verification that throws also counts as failed, and its answer is kept for `failureTtlMs`.
 
 ---
 
