@@ -1,28 +1,11 @@
 /**
  * @fileoverview Every synchronous child process a spec, fixture or script starts is bounded.
  * @layer test
- *
- * The files the shared script templates own are left out: they are copies that must stay
- * byte-identical to `bymaxone/.github`, so bounding their child calls is a change to the templates,
- * made upstream and recopied; a local edit would make this repository drift from the family.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ROOT = join(__dirname, '..')
-/** The template-owned targets that start a synchronous child, as the templates declare them. */
-const TEMPLATE_OWNED: readonly string[] = [
-  'scripts/check-dist-fresh.test.mjs',
-  'scripts/check-file-length.mjs',
-  'scripts/check-function-length.mjs',
-  'scripts/check-mutation-directives.test.mjs',
-  'scripts/check-trufflehog-version.test.mjs',
-  'scripts/git-env-isolation.test.mjs',
-  'src/check-file-length.spec.ts',
-  'src/check-function-length.baseline.spec.ts',
-  'src/check-function-length.key.spec.ts',
-  'src/check-function-length.spec.ts'
-]
 const SYNC_CALLS = ['spawnSync', 'execFileSync', 'execSync']
 const CALL = new RegExp(`\\b(?:${SYNC_CALLS.join('|')})\\(`, 'g')
 
@@ -57,7 +40,7 @@ function callText(text: string, from: number): string {
 function unbounded(): string[] {
   const found: string[] = []
   for (const path of [...sources(join(ROOT, 'scripts')), ...sources(join(ROOT, 'src'))]) {
-    if (path === __filename || TEMPLATE_OWNED.includes(path.slice(ROOT.length + 1))) continue
+    if (path === __filename) continue
     const text = readFileSync(path, 'utf8')
     for (const match of text.matchAll(CALL)) {
       const call = callText(text, match.index + match[0].length)
@@ -73,16 +56,6 @@ function unbounded(): string[] {
 }
 
 describe('child process limits', () => {
-  it('should name only files that exist and start a synchronous child', () => {
-    // A stale entry would leave a renamed file unchecked without anyone noticing.
-    const once = new RegExp(CALL.source)
-    const stale = TEMPLATE_OWNED.filter(
-      (file) => !once.test(readFileSync(join(ROOT, file), 'utf8'))
-    )
-
-    expect(stale).toStrictEqual([])
-  })
-
   it('should bound every synchronous child process with a timeout and a kill signal', () => {
     // A child that outlives its limit must be killed, or a hung tool holds the whole run.
     expect(unbounded()).toStrictEqual([])
