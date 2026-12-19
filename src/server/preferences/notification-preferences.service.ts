@@ -54,6 +54,9 @@ const OWNER = 'NotificationPreferencesService'
 /** How many times an `update` with no `expectedVersion` reads again after another write won. */
 const MAX_RETRIES = 3
 
+/** What a removal answers when the row it read was no longer the row. */
+const LOST_RACE = Symbol('lost race')
+
 /** The refusal of a parameter; `field` names it and its value is not echoed. */
 function invalid(field: string): NotificationException {
   return new NotificationException('INVALID_QUERY', { field })
@@ -110,6 +113,23 @@ function isCode(error: unknown, code: string): boolean {
 
 function isStoreFailure(error: unknown): boolean {
   return isCode(error, NOTIFICATION_ERROR_CODES.PREFERENCE_STORE_UNAVAILABLE)
+}
+
+/** Whether a row holds exactly the overrides a write carried: the same events, channels and choices. */
+function holdsOverrides(row: PreferenceRow, overrides: PreferencesWrite['overrides']): boolean {
+  const wanted = Object.entries(overrides)
+  return (
+    wanted.length === row.carried.size &&
+    wanted.every(([event, choices]) => {
+      const held = row.carried.get(event)
+      const entries = Object.entries(choices)
+      return (
+        held !== undefined &&
+        held.size === entries.length &&
+        entries.every(([channel, isOn]) => held.get(channel as PreferenceChannel) === isOn)
+      )
+    })
+  )
 }
 
 /** Every channel some event lists, with no events named. */
@@ -271,7 +291,11 @@ export class NotificationPreferencesService {
       const { overrides, changed, isDirty } = applyChanges(catalogue, row, changes)
       const value = { overrides, updatedAt: Date.now() }
       const isStored =
-        !isDirty || (await checkedAwait(this.save(scope, value, row?.version ?? null), OWNER))
+        !isDirty ||
+        (await checkedAwait(
+          this.saved(scope, value, row?.version ?? null, catalogue.events),
+          OWNER
+        ))
       if (isStored) {
         await checkedAwait(this.audit(scope, changed), OWNER)
         // Nothing was written: the row just read is the answer.
@@ -304,6 +328,23 @@ export class NotificationPreferencesService {
     const catalogue = this.require()
     const fields = fieldsOf(input)
     const scope = scopeOf(fields.tenantId, fields.userId)
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+      const outcome = await checkedAwait(this.removal(scope, catalogue), OWNER)
+      if (outcome !== LOST_RACE) {
+        return viewOf(catalogue.events, undefined)
+      }
+    }
+    throw new NotificationException('PREFERENCE_CONFLICT')
+  }
+
+  /**
+   * One attempt to remove the row, and to audit what it held. A store that can delete under a
+   * version removes the row it read, so an update that landed since is read again, not lost.
+   */
+  private async removal(
+    scope: PreferenceScope,
+    catalogue: ResolvedPreferences
+  ): Promise<typeof LOST_RACE | undefined> {
     let row: PreferenceRow | undefined
     let isUnreadable = false
     try {
@@ -314,13 +355,17 @@ export class NotificationPreferencesService {
       }
       isUnreadable = true
     }
-    if (row !== undefined || isUnreadable) {
-      await checkedAwait(this.remove(scope), OWNER)
-      // What an unreadable row held is unknown: every channel of the catalogue is named, with no events.
-      const changed = row ? overriddenCells(catalogue, row) : everyChannel(catalogue)
-      await checkedAwait(this.audit(scope, changed), OWNER)
+    if (row === undefined && !isUnreadable) {
+      return undefined
     }
-    return viewOf(catalogue.events, undefined)
+    const isRemoved = await checkedAwait(this.remove(scope, row?.version), OWNER)
+    if (!isRemoved) {
+      return LOST_RACE
+    }
+    // What an unreadable row held is unknown: every channel of the catalogue is named, with no events.
+    const changed = row ? overriddenCells(catalogue, row) : everyChannel(catalogue)
+    await checkedAwait(this.audit(scope, changed), OWNER)
+    return undefined
   }
 
   private async view(input: PreferenceScope): Promise<PreferencesView> {
@@ -428,15 +473,77 @@ export class NotificationPreferencesService {
     return answer === true
   }
 
-  private async remove(scope: PreferenceScope): Promise<void> {
+  /**
+   * Removes the row the caller read, and answers whether it did. Under a version, when the store
+   * can delete under one and the row was readable; otherwise the row goes whatever it holds.
+   */
+  private async remove(scope: PreferenceScope, version: number | undefined): Promise<boolean> {
     const store = this.store as INotificationPreferenceStore
+    let isRemoved = true
     let failure: { cause: unknown } | undefined
     try {
-      await checkedAwait(store.delete(scope.tenantId, scope.userId), OWNER)
+      if (version !== undefined && typeof store.deleteIfVersion === 'function') {
+        const answer: unknown = await checkedAwait(
+          store.deleteIfVersion(scope.tenantId, scope.userId, version),
+          OWNER
+        )
+        if (typeof answer !== 'boolean') {
+          throw new TypeError('The preference store did not say whether it deleted')
+        }
+        isRemoved = answer
+      } else {
+        await checkedAwait(store.delete(scope.tenantId, scope.userId), OWNER)
+      }
     } catch (cause) {
       failure = { cause }
     }
     this.judge(failure)
+    return isRemoved
+  }
+
+  /**
+   * The store's compare-and-set. A write that fails may still have been applied, and its reply
+   * lost: the row is read once more, and one that holds exactly what was written, at the version
+   * that write gives, is the write.
+   */
+  private async saved(
+    scope: PreferenceScope,
+    value: PreferencesWrite,
+    expectedVersion: number | null,
+    events: readonly ResolvedPreferenceEvent[]
+  ): Promise<boolean> {
+    try {
+      return await checkedAwait(this.save(scope, value, expectedVersion), OWNER)
+    } catch (error) {
+      if (
+        !isStoreFailure(error) ||
+        !(await checkedAwait(this.isApplied(scope, value, expectedVersion, events), OWNER))
+      ) {
+        throw error
+      }
+      return true
+    }
+  }
+
+  private async isApplied(
+    scope: PreferenceScope,
+    value: PreferencesWrite,
+    expectedVersion: number | null,
+    events: readonly ResolvedPreferenceEvent[]
+  ): Promise<boolean> {
+    let row: PreferenceRow | undefined
+    try {
+      row = await checkedAwait(this.load(scope, events, true), OWNER)
+    } catch {
+      // A reload that fails leaves the row unknown, so the failure of the write is the one reported.
+    }
+    const isNext = expectedVersion === null || row?.version === expectedVersion + 1
+    return (
+      row !== undefined &&
+      isNext &&
+      row.updatedAt === value.updatedAt &&
+      holdsOverrides(row, value.overrides)
+    )
   }
 
   /**

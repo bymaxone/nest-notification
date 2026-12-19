@@ -75,6 +75,19 @@ export class InMemoryNotificationPreferenceStore implements INotificationPrefere
     this.rows.delete(this.key(tenantId, userId))
   }
 
+  /**
+   * Compare-and-delete with no await inside, which is what makes it atomic.
+   *
+   * @param tenantId - Tenant isolation scope.
+   * @param userId - The user the preferences belong to.
+   * @param version - The version the row must hold.
+   * @returns Whether the row was removed.
+   */
+  async deleteIfVersion(tenantId: string, userId: string, version: number): Promise<boolean> {
+    const key = this.key(tenantId, userId)
+    return this.rows.get(key)?.version === version && this.rows.delete(key)
+  }
+
   private key(tenantId: string, userId: string): string {
     assertIdentifies('InMemoryNotificationPreferenceStore', 'userId', userId)
     return hashTenantRecipient(tenantId, userId)

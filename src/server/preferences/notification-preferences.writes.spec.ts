@@ -508,7 +508,7 @@ describe('NotificationPreferencesService.reset', () => {
     const { service, store, sink } = build()
     await service.update({ ...SCOPE, changes: [OFF_PUSH] })
     sink.create.mockClear()
-    jest.spyOn(store, 'delete').mockRejectedValue(new Error('down'))
+    jest.spyOn(store, 'deleteIfVersion').mockRejectedValue(new Error('down'))
 
     const error = await rejectionOf(service.reset(SCOPE))
 
