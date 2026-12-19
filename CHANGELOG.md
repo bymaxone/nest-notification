@@ -11,6 +11,13 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-19
+
+**Breaking inside 1.x (DEC-322):** `EmailService.send` and `sendTemplate`, `OtpService`, `PushService.send`
+and the preferences service now refuse a `userId` they accepted before: one that is blank, longer than 128
+characters, not well-formed UTF-16, or holds a control character. See "Apply to a derived backend" and
+"Apply to a consumer" below.
+
 ### Added
 
 - **`deleteIfVersion` on the preference store port (optional).** It removes the row only when it
@@ -31,20 +38,23 @@ the entries that carry one, is the compatibility contract — read it, not the n
 #### Apply to a derived backend
 
 Implement `deleteIfVersion` in your preference store to close the reset race.
+Validate the `userId` before every call that carries one: the Changed entry below lists what is now refused.
 
 ### Changed
 
 - **Every audit entry holds `userId` to one bound.** `EmailService.send` and `sendTemplate`, `OtpService`, `PushService.send` and the preferences service copied `userId` into the entry as the host passed it, with no length limit. They now refuse a `userId` that is blank, longer than 128 characters, not well-formed UTF-16, or holds a character the audit log rewrites (a control character among them), with `notification.invalid_scope_identifier`, before anything is sent, stored or audited. A call with no `userId` is unchanged; inbox and push-device calls already held it to this rule.
-- **`pushDeviceStoreContract` holds two more rules.** A token that two users register at once must
+- **`pushDeviceStoreContract` holds more rules.** A token that two users register at once must
   end with one owner, and a token that is not well-formed text (an unpaired surrogate or a control
   character) must be refused, write nothing and leave the token out of the refusal. The shipped
   stores already do both; the contract now pins them for every store.
 
 #### Apply to a consumer
 
-A store of your own that passed the contract before may now fail one of the two new cases. Fix the
-store: the first needs a token to end with one owner whatever the order of the writes, the second
-needs the store to refuse before it writes.
+Take `userId` from the authenticated principal and validate it before the call; a `userId` the
+Changed entry above lists now throws `notification.invalid_scope_identifier` instead of being copied into
+the audit entry. A store of your own that passed the contract before may now fail a new case. Fix the
+store: a token must end with one owner whatever the order of the writes, and the store must refuse a
+token that is not well-formed text before it writes.
 
 ## [1.9.1] - 2026-12-18
 
@@ -2867,7 +2877,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/bymaxone/nest-notification/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/bymaxone/nest-notification/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/bymaxone/nest-notification/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bymaxone/nest-notification/compare/v1.7.0...v1.8.0
