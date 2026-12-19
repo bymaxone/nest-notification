@@ -45,6 +45,7 @@ const PACKAGE = openPackage(ROOT)
 // Observability 3_956 B is the measured 3_926 B plus 30 B: the timer bound the readiness check shares with the providers, and the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both, and it holds each window to a positive safe integer, the option named in the error.
 // Admin 9_355 B is the measured 9_325 B plus 30 B: the test send, its two slot stores, the throttle key and the dispatch gate with its unknown-outcome mapping.
 // Server 81_775 B is the measured 81_745 B plus 30 B: the whole-second cooldown for the Redis lock, the one upper bound on the four OTP duration options, and the line-break refusal for the Resend `fromName`.
+// Admin 10_019 B is the measured 9_989 B plus 30 B: the unknown-template refusal, the closed push reasons, the cooldown seconds left and the bounded wait for them.
 // Testing 12_825 B is the measured 12_795 B plus 30 B: the preference store contract cases for the conditional delete.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
@@ -61,7 +62,7 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_956
   },
-  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 9_921 }
+  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 10_019 }
 ]
 
 const fmt = (n) => `${(n / 1024).toFixed(2)} kB`

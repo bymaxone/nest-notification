@@ -18,7 +18,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
   under `unknown`. The admin read keeps only valid keys with positive integer counts.
 - **`ITestSendThrottle.remainingSeconds(key)` (optional).** The whole seconds left on a held slot,
   rounded up. Both bundled throttles implement it. A store without it, or one that answers a value
-  outside 1 to the cooldown, leaves `retryAfterSeconds` at the configured cooldown.
+  outside 1 to the cooldown, or does not answer within half of the time the deadline has left, leaves
+  `retryAfterSeconds` at the configured cooldown.
 - **`INotificationLogReader.limits` (optional).** `{ retentionSeconds, maxEntriesPerTenant }`,
   declared by both bundled repositories; `describeConfig().deliveryLog` reports them.
 - `BYMAX_NOTIFICATION_ADMIN_OPTIONS` is exported from `./admin`.

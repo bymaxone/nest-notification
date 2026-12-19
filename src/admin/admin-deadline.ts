@@ -9,6 +9,8 @@ import { NotificationException } from '@bymax-one/nest-notification'
 export interface Deadline {
   /** Throws `notification.store_unavailable` once the time is up, so no later step starts. */
   assertOpen(): void
+  /** The milliseconds left before the time is up; never below zero. */
+  remainingMs(): number
   /**
    * Runs one awaited step: it does not start once the time is up, and its answer is refused when
    * the time ran out while it was pending, so a late answer starts no further work.
@@ -28,6 +30,7 @@ export async function withDeadline<T>(
   timeoutMs: number,
   work: (deadline: Deadline) => Promise<T>
 ): Promise<T> {
+  const startedAt = Date.now()
   let isLate = false
   let timer: NodeJS.Timeout | undefined
   const expired = new Promise<never>((_resolve, reject) => {
@@ -43,6 +46,7 @@ export async function withDeadline<T>(
   }
   const deadline: Deadline = {
     assertOpen,
+    remainingMs: () => Math.max(0, timeoutMs - (Date.now() - startedAt)),
     step: async <T>(step: () => Promise<T>): Promise<T> => {
       assertOpen()
       const answer = await step()

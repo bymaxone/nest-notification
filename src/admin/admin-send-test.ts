@@ -96,15 +96,21 @@ async function giveBack(store: ITestSendThrottle, key: string, token: string): P
 
 /**
  * How long a refused caller waits: what the store says the slot has left, or the whole cooldown
- * when it cannot say or answers outside the cooldown, so a store never makes the answer wrong.
+ * when it cannot say, answers outside the cooldown, or does not answer within `waitMs`, so a store
+ * never makes the answer wrong or late. A late answer, or a late failure, is absorbed.
  */
 async function secondsLeft(
   options: NonNullable<ResolvedAdminOptions['testSend']>,
-  key: string
+  key: string,
+  waitMs: number
 ): Promise<number> {
   const whole = options.cooldownSeconds
+  const { store } = options
+  if (waitMs < 1 || typeof store.remainingSeconds !== 'function') {
+    return whole
+  }
   try {
-    const left = await options.store.remainingSeconds?.(key)
+    const left = await withDeadline(waitMs, async () => store.remainingSeconds?.(key))
     return typeof left === 'number' && Number.isInteger(left) && left >= 1 && left <= whole
       ? left
       : whole
@@ -116,14 +122,18 @@ async function secondsLeft(
 /** Takes the slot of one administrator, or says how long to wait. */
 async function takeSlot(
   options: NonNullable<ResolvedAdminOptions['testSend']>,
-  key: string
+  key: string,
+  deadline: Deadline
 ): Promise<string> {
   // Not a deadline step: a token granted after the time ran out must reach the caller, whose own
   // step then refuses it and gives the slot back.
   const holder = await options.store.tryAcquire(key, options.cooldownSeconds)
   if (holder === null) {
+    // Half of what is left: the other half stays for answering the refusal, so a store that never
+    // says how long is left is answered with the cooldown before the deadline answers for it.
+    const waitMs = Math.floor(deadline.remainingMs() / 2)
     throw new NotificationException('TEST_SEND_COOLDOWN_ACTIVE', {
-      retryAfterSeconds: await secondsLeft(options, key)
+      retryAfterSeconds: await secondsLeft(options, key, waitMs)
     })
   }
   if (typeof holder !== 'string' || holder === '') {
@@ -169,7 +179,7 @@ async function sendUnderSlot(
   testSend: NonNullable<ResolvedAdminOptions['testSend']>
 ): Promise<AdminSendTestResult> {
   const { email, send } = work
-  const token = await takeSlot(testSend, work.key)
+  const token = await takeSlot(testSend, work.key, deadline)
   try {
     const result = await deadline.step(() =>
       email.sendTemplate({
