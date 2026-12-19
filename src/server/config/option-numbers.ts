@@ -107,6 +107,27 @@ export function assertFiniteAtLeast(path: string, value: unknown, bound: number)
 }
 
 /**
+ * The longest duration, in seconds, whose milliseconds are still exact. A lock or an entry held
+ * for longer is refused by Redis on every write, so an option past it is refused at startup.
+ */
+export const MAX_DURATION_SECONDS = Math.floor(Number.MAX_SAFE_INTEGER / 1000)
+
+/**
+ * Throws unless `value` is absent or a finite number of at most {@link MAX_DURATION_SECONDS}.
+ * Only the upper end is held here: the lower end is the check of the option.
+ *
+ * @param path - The option, relative to `options`.
+ * @param value - The option as the host gave it, already known to be a finite number.
+ */
+export function assertDurationAtMost(path: string, value: unknown): void {
+  if (typeof value === 'number' && value > MAX_DURATION_SECONDS) {
+    throw new Error(
+      `${named(path)} must be at most ${String(MAX_DURATION_SECONDS)}, got ${received(value)}`
+    )
+  }
+}
+
+/**
  * Throws unless `value` is an object that is not an array.
  *
  * @param path - The option, relative to `options`.

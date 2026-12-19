@@ -23,6 +23,7 @@ import { isPlainOrClassInstance } from '../utils/read-options'
 import { purposeProblem } from '../utils/tenant-scope'
 import { OTP_MAX_LENGTH, OTP_MIN_LENGTH, VALID_CODE_TYPES } from './default-options'
 import {
+  assertDurationAtMost,
   assertFiniteAbove,
   assertFiniteAtLeast,
   assertIntegerAtLeast,
@@ -212,8 +213,10 @@ function assertCodeType(path: string, codeType: unknown): void {
 function validateOtpNumbers(otp: OtpChannelOptions): void {
   assertCodeLength('otp.defaultLength', otp.defaultLength)
   assertFiniteAbove('otp.defaultTtlSeconds', otp.defaultTtlSeconds, 0)
+  assertDurationAtMost('otp.defaultTtlSeconds', otp.defaultTtlSeconds)
   assertIntegerAtLeast('otp.defaultMaxAttempts', otp.defaultMaxAttempts, 1)
   assertFiniteAtLeast('otp.resendCooldownSeconds', otp.resendCooldownSeconds, 0)
+  assertDurationAtMost('otp.resendCooldownSeconds', otp.resendCooldownSeconds)
 }
 
 /** Validates each `perPurpose` entry: the key is a purpose, and every override is a usable number. */
@@ -238,8 +241,10 @@ function validatePerPurpose(perPurpose: OtpChannelOptions['perPurpose']): void {
     assertCodeType(`${path}.codeType`, entry.codeType)
     assertCodeLength(`${path}.length`, entry.length)
     assertFiniteAbove(`${path}.ttlSeconds`, entry.ttlSeconds, 0)
+    assertDurationAtMost(`${path}.ttlSeconds`, entry.ttlSeconds)
     assertIntegerAtLeast(`${path}.maxAttempts`, entry.maxAttempts, 1)
     assertFiniteAtLeast(`${path}.resendCooldownSeconds`, entry.resendCooldownSeconds, 0)
+    assertDurationAtMost(`${path}.resendCooldownSeconds`, entry.resendCooldownSeconds)
   }
 }
 
