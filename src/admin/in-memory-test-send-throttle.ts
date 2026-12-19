@@ -59,6 +59,13 @@ export class InMemoryTestSendThrottle implements ITestSendThrottle {
     }
   }
 
+  /** @inheritdoc */
+  async remainingSeconds(key: string): Promise<number | null> {
+    const slot = this.slots.get(key)
+    const left = slot === undefined ? 0 : slot.expiresAt - this.now()
+    return left > 0 ? Math.ceil(left / 1000) : null
+  }
+
   private prune(at: number): void {
     for (const [key, slot] of this.slots) {
       if (slot.expiresAt <= at) {

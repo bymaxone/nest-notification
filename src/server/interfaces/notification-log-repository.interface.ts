@@ -8,6 +8,7 @@
 
 import type { NotificationErrorCode } from '../../shared/constants/error-codes'
 import type { NotificationChannel } from '../../shared/types/notification-channel.types'
+import type { PushFailureReason } from '../../shared/types/push.types'
 
 /** Event verb recorded on a {@link NotificationLogEntry}. */
 export type NotificationLogVerb =
@@ -68,6 +69,12 @@ export interface NotificationLogEntry {
    * e-mail and push sends that failed.
    */
   errorCode?: NotificationErrorCode
+  /**
+   * How many tokens of a push send failed for each reason, counts only: no token and no provider
+   * text. Filled for a push send in which at least one token failed. Unlike `metadata`, a
+   * repository keeps it.
+   */
+  pushReasons?: Readonly<Partial<Record<PushFailureReason, number>>>
   /**
    * Tenant the event belongs to. `''` on an entry of `NotificationAuditInterceptor` that no
    * `tenantIdResolver` answered for; `metadata.claimedTenantId` then keeps the caller's value,
@@ -166,6 +173,12 @@ export interface NotificationLogPage {
  * so a repository written before it keeps compiling.
  */
 export interface INotificationLogReader {
+  /**
+   * What the repository keeps, so an operator can read the bounds off it: how long an entry is
+   * held and how many delivery entries one tenant holds. Read-only and optional: a reader that
+   * leaves it out is described with both bounds unknown.
+   */
+  readonly limits?: Readonly<{ retentionSeconds: number; maxEntriesPerTenant: number }>
   /**
    * Reads one page of entries, newest first.
    *

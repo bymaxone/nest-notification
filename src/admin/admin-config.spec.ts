@@ -207,6 +207,31 @@ describe('buildConfig', () => {
 
       expect(push.credentialState).toBe('missing')
     })
+
+    it.each([
+      ['says it is not configured', { name: 'expo', isConfigured: () => false, send: jest.fn() }],
+      [
+        'throws when asked',
+        {
+          name: 'expo',
+          isConfigured: (): boolean => {
+            throw new Error('boom')
+          },
+          send: jest.fn()
+        }
+      ],
+      ['is not wired', null]
+    ])(
+      'should answer missing for a configured channel whose provider %s',
+      async (_name, provider) => {
+        const sources = pushSources({ lastAcceptedAt: 5, lastRefusedAt: null })
+
+        const { push } = await buildConfig({ ...sources, pushProvider: provider }, OPTIONS)
+
+        expect(push.credentialState).toBe('missing')
+        expect(push.isConfigured).toBe(true)
+      }
+    )
   })
 
   describe('otp', () => {
@@ -289,6 +314,67 @@ describe('buildConfig', () => {
       repository: 'prisma',
       retentionSeconds: null,
       maxEntriesPerTenant: null
+    })
+  })
+
+  describe('delivery log limits', () => {
+    const readable = (limits: unknown): AdminSources =>
+      bare({ logRepository: { name: 'memory', limits } as never, isLogReadable: true })
+
+    it('should carry the limits a reader declares', async () => {
+      const { deliveryLog } = await buildConfig(
+        readable({ retentionSeconds: 3600, maxEntriesPerTenant: 50 }),
+        OPTIONS
+      )
+
+      expect(deliveryLog.retentionSeconds).toBe(3600)
+      expect(deliveryLog.maxEntriesPerTenant).toBe(50)
+    })
+
+    it.each([
+      ['a reader that declares none', undefined],
+      ['an empty declaration', {}],
+      ['a declaration that is not an object', 'x'],
+      ['a null declaration', null],
+      [
+        'limits that are not positive whole numbers',
+        { retentionSeconds: 0, maxEntriesPerTenant: 1.5 }
+      ],
+      ['limits that are text', { retentionSeconds: '60', maxEntriesPerTenant: '5' }]
+    ])('should answer null for both limits for %s', async (_name, limits) => {
+      const { deliveryLog } = await buildConfig(readable(limits), OPTIONS)
+
+      expect(deliveryLog.retentionSeconds).toBeNull()
+      expect(deliveryLog.maxEntriesPerTenant).toBeNull()
+    })
+
+    it('should keep describing when reading the limits throws', async () => {
+      const repository = {
+        name: 'memory',
+        get limits(): never {
+          throw new Error('boom')
+        }
+      }
+
+      const config = await buildConfig(
+        bare({ logRepository: repository as never, isLogReadable: true }),
+        OPTIONS
+      )
+
+      expect(config.deliveryLog).toEqual({
+        isReadable: true,
+        repository: 'memory',
+        retentionSeconds: null,
+        maxEntriesPerTenant: null
+      })
+      expect(config.bounds.maxLimit).toBe(OPTIONS.maxLimit)
+    })
+
+    it('should read each limit on its own', async () => {
+      const { deliveryLog } = await buildConfig(readable({ retentionSeconds: 60 }), OPTIONS)
+
+      expect(deliveryLog.retentionSeconds).toBe(60)
+      expect(deliveryLog.maxEntriesPerTenant).toBeNull()
     })
   })
 })

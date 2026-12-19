@@ -8,7 +8,10 @@
 
 export { BymaxNotificationAdminModule } from './bymax-notification-admin.module'
 export { NotificationAdminService } from './notification-admin.service'
-export { PREVIEW_CONTENT_SECURITY_POLICY } from './admin.constants'
+export {
+  BYMAX_NOTIFICATION_ADMIN_OPTIONS,
+  PREVIEW_CONTENT_SECURITY_POLICY
+} from './admin.constants'
 export { InMemoryTestSendThrottle } from './in-memory-test-send-throttle'
 export type { InMemoryTestSendThrottleOptions } from './in-memory-test-send-throttle'
 export { RedisTestSendThrottle } from './redis-test-send-throttle'

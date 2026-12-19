@@ -109,6 +109,13 @@ export class RedisNotificationLogRepository
   implements INotificationLogRepository, INotificationLogReader
 {
   readonly name = 'redis'
+  /** @inheritdoc */
+  get limits(): Readonly<{ retentionSeconds: number; maxEntriesPerTenant: number }> {
+    return {
+      retentionSeconds: this.#retentionSeconds,
+      maxEntriesPerTenant: this.#caps.tenant.delivery
+    }
+  }
   readonly #redis: RedisNotificationLogLike
   readonly #namespace: string
   readonly #caps: Readonly<

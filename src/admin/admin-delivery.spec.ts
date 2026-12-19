@@ -106,6 +106,54 @@ describe('toDeliveryRecord', () => {
     })
   })
 
+  it('should report the failed tokens of a push by reason, from counts only', () => {
+    const record = toDeliveryRecord(
+      entry({
+        channel: 'push',
+        recipient: 'devices:4',
+        pushReasons: { token_unregistered: 2, rate_limited: 1 }
+      }),
+      false
+    )
+
+    expect(record?.pushReasons).toEqual({ token_unregistered: 2, rate_limited: 1 })
+  })
+
+  it.each([
+    ['a reason outside the closed set', { 'provider words': 2 }],
+    ['a count that is not a whole number', { rate_limited: 1.5 }],
+    ['a negative count', { rate_limited: -1 }],
+    ['a count that is text', { rate_limited: '2' }],
+    ['a list', ['rate_limited']],
+    ['nothing countable', {}]
+  ])('should answer no reasons for %s', (_name, reasons) => {
+    const record = toDeliveryRecord(
+      entry({ channel: 'push', recipient: 'devices:1', pushReasons: reasons as never }),
+      false
+    )
+
+    expect(record?.pushReasons).toBeNull()
+  })
+
+  it('should keep a valid reason and drop an invalid one beside it', () => {
+    const record = toDeliveryRecord(
+      entry({
+        channel: 'push',
+        recipient: 'devices:2',
+        pushReasons: { credentials: 1, 'provider words': 1 } as never
+      }),
+      false
+    )
+
+    expect(record?.pushReasons).toEqual({ credentials: 1 })
+  })
+
+  it('should answer no reasons for an entry of another channel that carries some', () => {
+    const record = toDeliveryRecord(entry({ pushReasons: { credentials: 1 } }), false)
+
+    expect(record?.pushReasons).toBeNull()
+  })
+
   it('should carry the tenant on a platform record only', () => {
     expect(toDeliveryRecord(entry(), true)).toHaveProperty('tenantId', 'acme')
     expect(toDeliveryRecord(entry(), false)).not.toHaveProperty('tenantId')

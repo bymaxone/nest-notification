@@ -135,8 +135,8 @@ describe('NotificationAdminService', () => {
       expect(config.deliveryLog).toEqual({
         isReadable: true,
         repository: 'memory',
-        retentionSeconds: null,
-        maxEntriesPerTenant: null
+        retentionSeconds: 604_800,
+        maxEntriesPerTenant: 1000
       })
       expect(config.bounds).toEqual({
         maxWindowMs: 604_800_000,
@@ -188,6 +188,38 @@ describe('NotificationAdminService', () => {
       expect(text).toContain('"defaultFromDomain":"acme.com"')
     })
 
+    it('should never carry a push key or an SMTP credential, whatever the provider holds', async () => {
+      const secrets = ['fcm-private-key-0123', 'smtp-pass-4567', 'push-bearer-89ab']
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          BymaxNotificationModule.forRoot({
+            email: {
+              provider: { ...relay, auth: { user: 'u', pass: secrets[1] } } as never,
+              defaultFrom: 'a@acme.com'
+            },
+            push: {
+              provider: {
+                name: 'fcm',
+                isConfigured: () => true,
+                send: jest.fn(),
+                privateKey: secrets[0],
+                headers: { authorization: `Bearer ${secrets[2]}` }
+              } as never
+            }
+          }),
+          BymaxNotificationAdminModule.forRoot()
+        ]
+      }).compile()
+
+      const config = await moduleRef.get(NotificationAdminService).describeConfig()
+      const text = JSON.stringify(config)
+
+      for (const secret of secrets) {
+        expect(text).not.toContain(secret)
+      }
+      expect(config.push.provider).toBe('fcm')
+    })
+
     it('should report no reader and a null reachability when nothing can be verified', async () => {
       const moduleRef = await Test.createTestingModule({
         imports: [
@@ -234,6 +266,22 @@ describe('NotificationAdminService', () => {
       expect(text).not.toContain('jane.private')
       expect(text).not.toContain('5511999')
       expect(page.items.map((r) => r.maskedRecipient).sort()).toEqual(['998888', 'j***@acme.com'])
+    })
+
+    it('should never return a full device token, whatever a store kept', async () => {
+      const { service, repo } = await build()
+      await repo.create(
+        entry({
+          channel: 'push',
+          verb: 'sent',
+          recipient: 'ExponentPushToken[abcdef-secret-token]'
+        })
+      )
+
+      const page = await service.listDeliveries({ tenantId: 'acme', ...WINDOW })
+
+      expect(JSON.stringify(page)).not.toContain('secret-token')
+      expect(page.items).toHaveLength(1)
     })
 
     it('should filter by channel, result and template', async () => {
@@ -524,6 +572,7 @@ describe('NotificationAdminService', () => {
     it.each([
       ['</script><script>alert(1)</script>', '<script'],
       ['"><img src=x onerror=alert(1)>', '<img'],
+      ['<script>alert("x")</script>', '<script'],
       ['</title><script>alert(1)</script>', '</title><script']
     ])('should keep the variable %p from breaking out of the document', async (value, token) => {
       const { service } = await build()

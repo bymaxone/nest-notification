@@ -14,6 +14,9 @@ import type { ITestSendThrottle } from './test-send-throttle'
 export const RELEASE_SCRIPT =
   "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
 
+/** The milliseconds a key has left: `-2` when it does not exist, `-1` when it has no expiry. */
+export const REMAINING_SCRIPT = "return redis.call('pttl', KEYS[1])"
+
 /** The bundled Redis {@link ITestSendThrottle}; the client is the host's (ioredis fits). */
 export class RedisTestSendThrottle implements ITestSendThrottle {
   /** @param redis - A client with `set` (`EX`, `NX`) and `eval`. */
@@ -29,5 +32,11 @@ export class RedisTestSendThrottle implements ITestSendThrottle {
   /** @inheritdoc */
   async release(key: string, token: string): Promise<void> {
     await this.redis.eval(RELEASE_SCRIPT, 1, key, token)
+  }
+
+  /** @inheritdoc */
+  async remainingSeconds(key: string): Promise<number | null> {
+    const left = await this.redis.eval(REMAINING_SCRIPT, 1, key)
+    return typeof left === 'number' && left > 0 ? Math.ceil(left / 1000) : null
   }
 }

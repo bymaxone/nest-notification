@@ -250,3 +250,40 @@ describe('PushService and the answer of a host provider', () => {
     })
   })
 })
+
+describe('PushService audit reasons', () => {
+  it('should tally the failed tokens by closed reason in the audit entry, and name no token', async () => {
+    const { entries, audit } = recorder()
+    const provider = answering({
+      results: [
+        { token: TOKEN_A, messageId: 'a' },
+        { token: TOKEN_B, reason: 'token_unregistered', retryable: false },
+        { token: 'ExponentPushToken[secret-device-token-c]', reason: 'token_unregistered' },
+        { token: 'ExponentPushToken[secret-device-token-d]', reason: 'provider words', error: 'x' }
+      ]
+    })
+
+    await new PushService(options, provider, audit).send({
+      ...input,
+      tokens: [
+        TOKEN_A,
+        TOKEN_B,
+        'ExponentPushToken[secret-device-token-c]',
+        'ExponentPushToken[secret-device-token-d]'
+      ]
+    })
+
+    expect(entries[0]?.pushReasons).toEqual({ token_unregistered: 2, unknown: 1 })
+    expect(JSON.stringify(entries[0])).not.toContain('secret-device-token')
+    expect(JSON.stringify(entries[0])).not.toContain('provider words')
+  })
+
+  it('should carry no reasons on a send nothing failed in', async () => {
+    const { entries, audit } = recorder()
+    const provider = answering({ results: [{ token: TOKEN_A, messageId: 'a' }] })
+
+    await new PushService(options, provider, audit).send({ ...input, tokens: [TOKEN_A] })
+
+    expect(entries[0]).not.toHaveProperty('pushReasons')
+  })
+})

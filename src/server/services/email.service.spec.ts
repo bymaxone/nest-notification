@@ -689,7 +689,7 @@ describe('EmailService.sendTemplate', () => {
     renderer.hasTemplate.mockResolvedValue(false)
     const service = new EmailService(makeOptions(), makeProvider(), renderer, makeAudit())
 
-    expect.assertions(3)
+    expect.assertions(4)
     try {
       await service.sendTemplate({
         tenantId: 't',
@@ -700,6 +700,8 @@ describe('EmailService.sendTemplate', () => {
       })
     } catch (error) {
       expect((error as NotificationException).code).toBe('notification.template_not_found')
+      // A template the host configured is the host's to fix, not an unknown name the caller sent.
+      expect((error as NotificationException).getStatus()).toBe(500)
       const details = (
         error as { getResponse: () => { error: { details: Record<string, unknown> } } }
       ).getResponse().error.details

@@ -49,7 +49,7 @@ const PACKAGE = openPackage(ROOT)
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
 const BUDGETS = [
-  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 81_775 },
+  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 81_874 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
   { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 12_825 },
@@ -61,7 +61,7 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_956
   },
-  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 9_355 }
+  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 9_921 }
 ]
 
 const fmt = (n) => `${(n / 1024).toFixed(2)} kB`
