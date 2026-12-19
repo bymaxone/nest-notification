@@ -6,23 +6,72 @@
 
 import type {
   IPushDeviceStore,
+  PushDevice,
   PushDeviceUpsert
 } from '../../server/interfaces/push-device-store.interface'
 import { broken } from './broken-push-device-stores'
 
 const WRITE = 'refuses a write it could not read back, and writes nothing'
 const BATCH = 'takes at most 500 tokens in one removeMany'
+const OWNER = 'leaves one owner of a token two users register at once'
+const TOKEN = 'refuses a token that is not well-formed text, writes nothing and does not name it'
+
+const UNPAIRED = /\p{Cs}/u
+const CONTROL = /\p{Cc}/u
+
+/** A device whose token a store must refuse: an unpaired surrogate or a control character. */
+const isIllFormed = (device: PushDevice): boolean =>
+  UNPAIRED.test(device.token) || CONTROL.test(device.token)
+
+/**
+ * A store that checks and then acts: while a registration of a token is under way, one by another
+ * user leaves the first user listing a token the second now owns, or removes it for both.
+ */
+const racing = (settle: 'keeps both' | 'drops both'): (() => IPushDeviceStore) =>
+  broken((inner) => {
+    const pending = new Map<string, PushDevice[]>()
+    const ghosts = new Map<string, PushDevice[]>()
+    const owner = (device: PushDevice): string => JSON.stringify([device.tenantId, device.userId])
+    return {
+      upsert: async (device, max): Promise<PushDeviceUpsert> => {
+        const rivals = (pending.get(device.token) ?? []).filter((r) => r.userId !== device.userId)
+        for (const rival of rivals) {
+          ghosts.set(owner(rival), [...(ghosts.get(owner(rival)) ?? []), rival])
+        }
+        pending.set(device.token, [...(pending.get(device.token) ?? []), device])
+        const answer = await inner.upsert(device, max)
+        pending.set(
+          device.token,
+          (pending.get(device.token) ?? []).filter((held) => held !== device)
+        )
+        if (settle === 'drops both' && rivals.length > 0) {
+          await inner.removeMany(device.tenantId, [device.token])
+        }
+        return answer
+      },
+      listByUser: async (tenantId, userId): Promise<PushDevice[]> => {
+        const held = await inner.listByUser(tenantId, userId)
+        const kept = ghosts.get(JSON.stringify([tenantId, userId])) ?? []
+        return settle === 'keeps both'
+          ? [...held, ...kept.filter((k) => !held.some((h) => h.token === k.token))]
+          : held
+      }
+    }
+  })
 
 /** One broken store per write rule: what it does, the store, the only case it fails and why. */
 export const WRITE_CASES: Array<[string, () => IPushDeviceStore, string, string]> = [
   [
-    'accepts a write it should refuse',
+    'accepts a token over 256 characters',
     broken((inner) => ({
       upsert: async (device, max): Promise<PushDeviceUpsert> => {
         try {
           return await inner.upsert(device, max)
-        } catch {
-          return { isNew: true }
+        } catch (error) {
+          if (device.token.length > 256) {
+            return { isNew: true }
+          }
+          throw error
         }
       }
     })),
@@ -138,5 +187,79 @@ export const WRITE_CASES: Array<[string, () => IPushDeviceStore, string, string]
     })),
     BATCH,
     '501 tokens were accepted'
+  ]
+]
+
+/** One broken store per rule of the token cases: what it does, the store, the case and why. */
+export const TOKEN_CASES: Array<[string, () => IPushDeviceStore, string, string]> = [
+  [
+    'lists a token it let two users register at once under both',
+    racing('keeps both'),
+    OWNER,
+    'a token two users register at once must have one owner'
+  ],
+  [
+    'drops a token two users register at once',
+    racing('drops both'),
+    OWNER,
+    'a token two users register at once must have one owner'
+  ],
+  [
+    'accepts a token with an unpaired surrogate',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> =>
+        inner.upsert({ ...device, token: device.token.replace(/\p{Cs}/gu, 'x') }, max)
+    })),
+    TOKEN,
+    'an ill-formed or control-character token was accepted'
+  ],
+  [
+    'accepts a token with a control character',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> =>
+        inner.upsert({ ...device, token: device.token.replace(/\p{Cc}/gu, 'x') }, max)
+    })),
+    TOKEN,
+    'an ill-formed or control-character token was accepted'
+  ],
+  [
+    'writes a token it refuses',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> => {
+        if (isIllFormed(device)) {
+          await inner.upsert({ ...device, token: 'leaked' }, max)
+          throw new Error('refused')
+        }
+        return inner.upsert(device, max)
+      }
+    })),
+    TOKEN,
+    'it wrote something'
+  ],
+  [
+    'names the token it refuses',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> => {
+        if (isIllFormed(device)) {
+          throw new Error(`refused ${device.token}`)
+        }
+        return inner.upsert(device, max)
+      }
+    })),
+    TOKEN,
+    'a refusal must not carry the token'
+  ],
+  [
+    'refuses a token that holds a surrogate pair',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> => {
+        if ([...device.token].some((character) => character.length === 2)) {
+          throw new Error('refused')
+        }
+        return inner.upsert(device, max)
+      }
+    })),
+    TOKEN,
+    'a well-formed token holding a surrogate pair was refused'
   ]
 ]

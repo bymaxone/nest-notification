@@ -38,21 +38,22 @@ const PACKAGE = openPackage(ROOT)
 // The .mjs ships unminified with JSDoc, so every line of runtime code and every contract case
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
-// Budgets: server 81_025 B, testing 11_982 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
+// Budgets: server 81_025 B, testing 12_531 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
 // observability 3_956 B, admin 9_355 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
 // Observability 3_956 B is the measured 3_926 B plus 30 B: the timer bound the readiness check shares with the providers, and the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both, and it holds each window to a positive safe integer, the option named in the error.
 // Admin 9_355 B is the measured 9_325 B plus 30 B: the test send, its two slot stores, the throttle key and the dispatch gate with its unknown-outcome mapping.
 // Server 81_025 B is the measured 80_995 B plus 30 B: the warning for a certificate check that is off, with its closed event, the push token check that refuses the characters the store refuses, the test marks of a template send, its dispatch hook, its audit purpose and the purpose check of a caller-rendered send, the subject of a template send, the three error codes, and the comments that state each constraint.
-// Testing 11_982 B is the measured 11_952 B plus 30 B: the log reader contract cases, the exact message each broken reader must produce, a walk that survives a cyclic value and stops at a depth, and the cases for equal timestamps, a blank tenant id and a cursor taken to another list.
+// Testing 12_531 B is the measured 12_507 B plus 24 B (the approved ceiling was the 12_501 B first measured plus 30 B): the push device store contract cases for two users racing on one token and for ill-formed tokens, with the rendering of a refusal that shows the token was not carried.
+// Testing 11_982 B was the measured 11_952 B plus 30 B: the log reader contract cases, the exact message each broken reader must produce, a walk that survives a cyclic value and stops at a depth, and the cases for equal timestamps, a blank tenant id and a cursor taken to another list.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
 const BUDGETS = [
   { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 81_025 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
-  { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 11_982 },
+  { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 12_531 },
   { name: 'push (reference adapters)', path: 'dist/push/index.mjs', brotli: 9_243 },
   { name: 'push/fcm (FCM adapter)', path: 'dist/push/fcm/index.mjs', brotli: 10_406 },
   { name: 'push/apns (APNs adapter)', path: 'dist/push/apns/index.mjs', brotli: 10_734 },

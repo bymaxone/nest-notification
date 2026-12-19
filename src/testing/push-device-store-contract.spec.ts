@@ -21,7 +21,7 @@ import {
   removingMany,
   counting
 } from './__tests__/broken-push-device-stores'
-import { WRITE_CASES } from './__tests__/broken-push-device-write-cases'
+import { TOKEN_CASES, WRITE_CASES } from './__tests__/broken-push-device-write-cases'
 import { pushDeviceStoreContract } from './push-device-store-contract'
 
 const STORED = 'answers a device as it was stored, with and without a label'
@@ -719,7 +719,8 @@ const BROKEN: Array<[string, () => IPushDeviceStore, string, string]> = [
     listing((held, userId) => (userId === 'a:b' ? [] : held)),
     SEPARATOR,
     'the second pair'
-  ]
+  ],
+  ...TOKEN_CASES
 ]
 
 describe('pushDeviceStoreContract', () => {
