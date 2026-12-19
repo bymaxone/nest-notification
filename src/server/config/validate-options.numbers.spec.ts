@@ -175,9 +175,9 @@ describe('validateOptions numeric options', () => {
   })
 })
 
-// A duration Redis takes as `EX` must fit its millisecond arithmetic: past this a lock or an entry
-// is refused by Redis on every write, so the option is refused at startup instead.
-describe('validateOptions durations past what Redis accepts', () => {
+// A duration past this limit no longer converts to exact milliseconds, so the option is refused at
+// startup.
+describe('validateOptions durations past the exact millisecond limit', () => {
   const LIMIT = Math.floor(Number.MAX_SAFE_INTEGER / 1000)
 
   it.each([

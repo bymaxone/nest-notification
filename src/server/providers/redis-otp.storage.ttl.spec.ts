@@ -88,7 +88,7 @@ describe('a cooldown the options accept', () => {
   const LIMIT = Math.floor(Number.MAX_SAFE_INTEGER / 1000)
 
   it.each([0.001, 0.5, 1, 1.5, 59.2, 3600.25, LIMIT])(
-    'should be held by Redis when %p is configured',
+    'should reach a strict-EX Redis double as a lock when %p is configured',
     async (seconds) => {
       const otp = { storage: {} as IOtpStorage, resendCooldownSeconds: seconds }
       expect(() => validateOptions({ otp })).not.toThrow()
