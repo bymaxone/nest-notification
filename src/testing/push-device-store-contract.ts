@@ -4,6 +4,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { inspect } from 'node:util'
 
 import type { IPushDeviceStore, PushDevice } from '../server/interfaces/push-device-store.interface'
 
@@ -19,6 +20,9 @@ export type PushDeviceStoreFactory = () => IPushDeviceStore
 /** How many registrations race for one user. */
 const RACERS = 25
 
+/** How many tokens two users race for, each registering all of them: under the bound of 10. */
+const RACED_TOKENS = 8
+
 /** Fresh identifiers, so cases do not see each other on a shared backend. */
 interface Scope {
   tenantId: string
@@ -28,9 +32,13 @@ interface Scope {
   now: number
 }
 
+function violation(message: string): Error {
+  return new Error(`IPushDeviceStore contract violated: ${message}`)
+}
+
 function check(condition: boolean, message: string): void {
   if (!condition) {
-    throw new Error(`IPushDeviceStore contract violated: ${message}`)
+    throw violation(message)
   }
 }
 
@@ -72,6 +80,16 @@ async function tokensOf(
     .map((entry) => entry.token)
     .sort()
     .join()
+}
+
+/** All the text of the refusal a store gives a device it must refuse; accepting it is a violation. */
+async function refusalOf(store: IPushDeviceStore, device: PushDevice): Promise<string> {
+  try {
+    await store.upsert(device, 10)
+  } catch (error) {
+    return `${String(error)} ${inspect(error, { depth: null, showHidden: true })}`
+  }
+  throw violation('an ill-formed or control-character token was accepted')
 }
 
 type Case = readonly [string, (store: IPushDeviceStore, scope: Scope) => Promise<void>]
@@ -283,6 +301,57 @@ const CASES: readonly Case[] = [
       await store.upsert(device(scope, 'y', 1, right), 10)
       check((await tokensOf(store, left.tenantId, left.userId)) === 'x', 'the first pair')
       check((await tokensOf(store, right.tenantId, right.userId)) === 'y', 'the second pair')
+    }
+  ],
+  [
+    'leaves one owner of a token two users register at once',
+    async (store, scope): Promise<void> => {
+      const tokens = Array.from({ length: RACED_TOKENS }, (_, index) => `r${String(index)}`)
+      const taker = { userId: scope.otherUserId }
+      await Promise.all(
+        tokens.flatMap((token, index) => [
+          store.upsert(device(scope, token, index), 10),
+          store.upsert(device(scope, token, index, taker), 10)
+        ])
+      )
+      const mine = (await store.listByUser(scope.tenantId, scope.userId)).map((d) => d.token)
+      const theirs = (await store.listByUser(scope.tenantId, scope.otherUserId)).map((d) => d.token)
+      for (const token of tokens) {
+        const owners = Number(mine.includes(token)) + Number(theirs.includes(token))
+        check(owners === 1, 'a token two users register at once must have one owner')
+      }
+      check(mine.length + theirs.length === tokens.length, 'a token is listed once')
+      check((await store.countByTenant(scope.tenantId)) === tokens.length, 'a token is stored once')
+      check((await store.countByUser(scope.tenantId, scope.userId)) === mine.length, 'its count')
+    }
+  ],
+  [
+    'refuses a token that is not well-formed text, writes nothing and does not name it',
+    async (store, scope): Promise<void> => {
+      const stem = `tok-${randomUUID()}`
+      const lone = (code: number): string => String.fromCodePoint(code)
+      const illFormed = [
+        `${stem}${lone(0xd800)}`,
+        `${lone(0xdc00)}${stem}`,
+        `${stem}${lone(0)}`,
+        `${stem}${lone(7)}`,
+        `${stem}${lone(0x1f)}`,
+        `${stem}${lone(0x7f)}`,
+        `${stem}${lone(0x85)}`
+      ]
+      for (const token of illFormed) {
+        const said = await refusalOf(store, device(scope, token))
+        check(!said.includes(stem), 'a refusal must not carry the token')
+      }
+      check((await store.countByUser(scope.tenantId, scope.userId)) === 0, 'it wrote something')
+      check((await store.countByTenant(scope.tenantId)) === 0, 'it left something behind')
+      const pair = `${stem}${String.fromCodePoint(0x1f600)}`
+      try {
+        await store.upsert(device(scope, pair), 10)
+      } catch {
+        throw violation('a well-formed token holding a surrogate pair was refused')
+      }
+      check((await tokensOf(store, scope.tenantId, scope.userId)) === pair, 'the pair is kept')
     }
   ]
 ]

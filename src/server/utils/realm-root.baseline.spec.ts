@@ -209,9 +209,9 @@ const PROMISE_EXEMPT: Readonly<Record<string, { count: number; reason: string }>
       'The executable contract of a consumer storage, run by the consumer in a spec; it reaches no production bundle and decides no verdict of the library.'
   },
   'src/testing/push-device-store-contract.ts': {
-    count: 1,
+    count: 2,
     reason:
-      'The executable contract of a consumer store, run by the consumer in a spec; it reaches no production bundle and decides no verdict of the library.'
+      'The executable contract of a consumer store, run by the consumer in a spec; it reaches no production bundle and decides no verdict of the library. One read starts the concurrent writes of the case that registers a token for two users, which needs both in flight.'
   },
   'src/testing/inbox-store-contract.ts': {
     count: 1,

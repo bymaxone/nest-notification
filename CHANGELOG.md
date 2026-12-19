@@ -11,6 +11,19 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Changed
+
+- **`pushDeviceStoreContract` holds two more rules.** A token that two users register at once must
+  end with one owner, and a token that is not well-formed text (an unpaired surrogate or a control
+  character) must be refused, write nothing and leave the token out of the refusal. The shipped
+  stores already do both; the contract now pins them for every store.
+
+#### Apply to a consumer
+
+A store of your own that passed the contract before may now fail one of the two new cases. Fix the
+store: the first needs a token to end with one owner whatever the order of the writes, the second
+needs the store to refuse before it writes.
+
 ## [1.9.1] - 2026-12-18
 
 **Behavior change:** `timeoutMs` and `health.timeoutMs` of the admin module above `2147483647` now
