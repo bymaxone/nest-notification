@@ -59,6 +59,31 @@ const racing = (settle: 'keeps both' | 'drops both'): (() => IPushDeviceStore) =
     }
   })
 
+const RACED = /^r\d+$/u
+
+/** A store whose answer about the tokens two users register at once is wrong in one place. */
+const settled = (only: 'listing' | 'tenant count' | 'user count'): (() => IPushDeviceStore) =>
+  broken((inner) => {
+    let hasRaced = false
+    return {
+      upsert: (device, max): Promise<PushDeviceUpsert> => {
+        hasRaced ||= RACED.test(device.token)
+        return inner.upsert(device, max)
+      },
+      listByUser: async (tenantId, userId): Promise<PushDevice[]> => {
+        const held = await inner.listByUser(tenantId, userId)
+        return only === 'listing' && hasRaced ? [...held, ...held] : held
+      },
+      countByTenant: async (tenantId): Promise<number> =>
+        (await inner.countByTenant(tenantId)) + (only === 'tenant count' && hasRaced ? 1 : 0),
+      countByUser: async (tenantId, userId): Promise<number> =>
+        (await inner.countByUser(tenantId, userId)) + (only === 'user count' && hasRaced ? 1 : 0)
+    }
+  })
+
+/** The characters the contract offers as ill-formed: a store may let exactly one of them through. */
+const ILL_FORMED_CODES = [0xd800, 0xdc00, 0, 7, 0x1f, 0x7f, 0x85]
+
 /** One broken store per write rule: what it does, the store, the only case it fails and why. */
 export const WRITE_CASES: Array<[string, () => IPushDeviceStore, string, string]> = [
   [
@@ -192,6 +217,14 @@ export const WRITE_CASES: Array<[string, () => IPushDeviceStore, string, string]
 
 /** One broken store per rule of the token cases: what it does, the store, the case and why. */
 export const TOKEN_CASES: Array<[string, () => IPushDeviceStore, string, string]> = [
+  ['lists a raced token twice', settled('listing'), OWNER, 'a token is listed once'],
+  [
+    'counts a raced token twice in its tenant',
+    settled('tenant count'),
+    OWNER,
+    'a token is stored once'
+  ],
+  ['counts a raced token twice for its user', settled('user count'), OWNER, 'its count'],
   [
     'lists a token it let two users register at once under both',
     racing('keeps both'),
@@ -248,6 +281,78 @@ export const TOKEN_CASES: Array<[string, () => IPushDeviceStore, string, string]
     })),
     TOKEN,
     'a refusal must not carry the token'
+  ],
+  ...ILL_FORMED_CODES.map((code): [string, () => IPushDeviceStore, string, string] => [
+    `accepts only the token with the character ${String(code)}`,
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> =>
+        inner.upsert(
+          { ...device, token: device.token.split(String.fromCodePoint(code)).join('x') },
+          max
+        )
+    })),
+    TOKEN,
+    'an ill-formed or control-character token was accepted'
+  ]),
+  [
+    'hides the token in a property of its refusal',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> => {
+        if (isIllFormed(device)) {
+          const refusal = new Error('refused')
+          Object.defineProperty(refusal, 'detail', { value: device.token, enumerable: false })
+          throw refusal
+        }
+        return inner.upsert(device, max)
+      }
+    })),
+    TOKEN,
+    'a refusal must not carry the token'
+  ],
+  [
+    'buries the token deep in its refusal',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> => {
+        if (isIllFormed(device)) {
+          throw Object.assign(new Error('refused'), {
+            detail: { one: { two: { three: device.token } } }
+          })
+        }
+        return inner.upsert(device, max)
+      }
+    })),
+    TOKEN,
+    'a refusal must not carry the token'
+  ],
+  [
+    'counts a token it refuses in its tenant',
+    broken((inner) => {
+      let hasRefused = false
+      return {
+        upsert: async (device, max): Promise<PushDeviceUpsert> => {
+          if (isIllFormed(device)) {
+            hasRefused = true
+            throw new Error('refused')
+          }
+          return inner.upsert(device, max)
+        },
+        countByTenant: async (tenantId): Promise<number> =>
+          (await inner.countByTenant(tenantId)) + (hasRefused ? 1 : 0)
+      }
+    }),
+    TOKEN,
+    'it left something behind'
+  ],
+  [
+    'drops a token that holds a surrogate pair',
+    broken((inner) => ({
+      upsert: async (device, max): Promise<PushDeviceUpsert> =>
+        [...device.token].some((character) => character.length === 2)
+          ? { isNew: true }
+          : inner.upsert(device, max)
+    })),
+    TOKEN,
+    'the pair is kept'
   ],
   [
     'refuses a token that holds a surrogate pair',

@@ -32,9 +32,13 @@ interface Scope {
   now: number
 }
 
+function violation(message: string): Error {
+  return new Error(`IPushDeviceStore contract violated: ${message}`)
+}
+
 function check(condition: boolean, message: string): void {
   if (!condition) {
-    throw new Error(`IPushDeviceStore contract violated: ${message}`)
+    throw violation(message)
   }
 }
 
@@ -78,20 +82,14 @@ async function tokensOf(
     .join()
 }
 
-/** What a store did with a device it may refuse: whether it did, and all the text of its answer. */
-async function refusal(
-  store: IPushDeviceStore,
-  device: PushDevice
-): Promise<{ refused: boolean; said: string }> {
+/** All the text of the refusal a store gives a device it must refuse; accepting it is a violation. */
+async function refusalOf(store: IPushDeviceStore, device: PushDevice): Promise<string> {
   try {
     await store.upsert(device, 10)
-    return { refused: false, said: '' }
   } catch (error) {
-    return {
-      refused: true,
-      said: `${String(error)} ${inspect(error, { depth: null, showHidden: true })}`
-    }
+    return `${String(error)} ${inspect(error, { depth: null, showHidden: true })}`
   }
+  throw violation('an ill-formed or control-character token was accepted')
 }
 
 type Case = readonly [string, (store: IPushDeviceStore, scope: Scope) => Promise<void>]
@@ -342,15 +340,17 @@ const CASES: readonly Case[] = [
         `${stem}${lone(0x85)}`
       ]
       for (const token of illFormed) {
-        const answer = await refusal(store, device(scope, token))
-        check(answer.refused, 'an ill-formed or control-character token was accepted')
-        check(!answer.said.includes(stem), 'a refusal must not carry the token')
+        const said = await refusalOf(store, device(scope, token))
+        check(!said.includes(stem), 'a refusal must not carry the token')
       }
       check((await store.countByUser(scope.tenantId, scope.userId)) === 0, 'it wrote something')
       check((await store.countByTenant(scope.tenantId)) === 0, 'it left something behind')
       const pair = `${stem}${String.fromCodePoint(0x1f600)}`
-      const kept = await refusal(store, device(scope, pair))
-      check(!kept.refused, 'a well-formed token holding a surrogate pair was refused')
+      try {
+        await store.upsert(device(scope, pair), 10)
+      } catch {
+        throw violation('a well-formed token holding a surrogate pair was refused')
+      }
       check((await tokensOf(store, scope.tenantId, scope.userId)) === pair, 'the pair is kept')
     }
   ]
