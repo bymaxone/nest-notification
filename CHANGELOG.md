@@ -11,6 +11,30 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-18
+
+**Behavior change:** `timeoutMs` and `health.timeoutMs` of the admin module above `2147483647` now
+throw when the module is built, and `useOtpCountdown` no longer hands an unusable `tickIntervalMs` to
+`setInterval`. See "Apply to a consumer" below.
+
+### Fixed
+
+- **Admin timeouts.** `timeoutMs` and `health.timeoutMs` accepted any positive integer, so a value
+  above `2147483647`, the longest a timer holds, made every admin read answer
+  `notification.store_unavailable` after about a millisecond. Both are now refused when the module
+  is built, naming the option and never its value.
+- **`useOtpCountdown`.** A `tickIntervalMs` that was `NaN`, infinite, zero, negative, below `1` or
+  above `2147483647` went to `setInterval` unchecked, so the clock ticked in a tight loop or at the
+  wrong rate. A value that is not finite or is below `1` now ticks every `1000`, and one above the
+  ceiling is held to it. A fraction of at least `1` is unchanged: it was always truncated to whole
+  milliseconds, and still is.
+
+#### Apply to a consumer
+
+A host that passes an admin `timeoutMs` or `health.timeoutMs` above `2147483647` must lower it, or
+the module stops at boot. A host that passed an unusable `tickIntervalMs` to `useOtpCountdown` now
+gets a tick every second; a usable one, fractions included, behaves as before.
+
 ## [1.9.0] - 2026-12-18
 
 **Behavior change:** `successTtlMs`, `failureTtlMs` and `timeoutMs` of `NotificationHealthIndicator`
@@ -2808,7 +2832,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/bymaxone/nest-notification/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/bymaxone/nest-notification/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bymaxone/nest-notification/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/bymaxone/nest-notification/compare/v1.6.0...v1.7.0

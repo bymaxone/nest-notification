@@ -66,6 +66,34 @@ describe('resolveAdminOptions', () => {
     )
   })
 
+  describe('timer ceiling', () => {
+    const CEILING = 2_147_483_647
+
+    it.each([
+      ['timeoutMs', (value: number) => ({ timeoutMs: value })],
+      ['health.timeoutMs', (value: number) => ({ health: { timeoutMs: value } })]
+    ])('should accept %s at the ceiling a timer holds', (option, build) => {
+      const resolved = resolveAdminOptions(build(CEILING))
+
+      expect(option === 'timeoutMs' ? resolved.timeoutMs : resolved.verification.timeoutMs).toBe(
+        CEILING
+      )
+    })
+
+    it.each([
+      ['timeoutMs', (value: number) => ({ timeoutMs: value })],
+      ['health.timeoutMs', (value: number) => ({ health: { timeoutMs: value } })]
+    ])('should refuse %s one above the ceiling, naming it and never its value', (option, build) => {
+      const attempt = (): unknown => resolveAdminOptions(build(CEILING + 1))
+
+      expect(attempt).toThrow(
+        new Error(
+          `BymaxNotificationAdminModule: ${option} must be a positive integer of at most ${String(CEILING)}`
+        )
+      )
+    })
+  })
+
   it('should refuse a health option that is not a positive integer', () => {
     expect(() => resolveAdminOptions({ health: { timeoutMs: 0 } })).toThrow(
       'health.timeoutMs must be a positive integer'
