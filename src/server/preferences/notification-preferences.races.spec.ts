@@ -451,6 +451,37 @@ describe('NotificationPreferencesService.update when the reply of the store is l
     expect(sink.create).not.toHaveBeenCalled()
   })
 
+  describe('when the reload of a failed write cannot be read', () => {
+    const unreadable = {
+      get version(): number {
+        throw new Error('getter failed')
+      }
+    }
+
+    it.each([
+      ['a number', 42],
+      ['a text', 'row'],
+      ['a list', []],
+      ['a row of the wrong shape', { version: 'one', overrides: null, updatedAt: 'now' }],
+      ['an answer whose getter throws', unreadable]
+    ])('reports the failed write when the store answers %s', async (_name, answer) => {
+      const { service, store, sink } = build()
+      jest.spyOn(store, 'set').mockRejectedValueOnce(new Error('connection reset'))
+      const get = store.get.bind(store)
+      jest
+        .spyOn(store, 'get')
+        .mockImplementationOnce(get)
+        .mockImplementationOnce(async () => answer as never)
+      sink.create.mockClear()
+
+      const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_IN_APP] }))
+
+      expect(error.code).toBe('notification.preference_store_unavailable')
+      expect((error.cause as Error).message).toBe('connection reset')
+      expect(sink.create).not.toHaveBeenCalled()
+    })
+  })
+
   it('does not take a refusal of the reload for the store failing', async () => {
     const { service, store } = build()
     jest.spyOn(store, 'set').mockRejectedValueOnce(new Error('connection reset'))
