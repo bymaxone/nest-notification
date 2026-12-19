@@ -1,7 +1,7 @@
 /**
  * @fileoverview Holds `BymaxNotificationModule` to handing every audit writer a repository that
  * escapes, through the real dependency graph of `forRoot` and of `forRootAsync`: the interceptor,
- * `OtpService` and `EmailService` each write an entry whose strings carry a control character, and
+ * `OtpService` and `EmailService` each write an entry whose strings (a recipient, a message id, a store name) carry a control character, and
  * the repository the host configured receives it escaped. The token the host injects still
  * resolves to the repository it passed in.
  * @layer infrastructure
@@ -43,17 +43,40 @@ class Capture implements INotificationLogRepository {
   }
 }
 
-const optionsFor = (audit: INotificationLogRepository): BymaxNotificationModuleOptions => ({
-  email: { provider: emailProvider, defaultFrom: 'noreply@acme.com' },
-  otp: { storage: new InMemoryOtpStorage() },
+/** A store whose name, which an OTP entry records as its provider, holds a control character. */
+function namedStorage(): InMemoryOtpStorage {
+  const storage = new InMemoryOtpStorage()
+  Object.defineProperty(storage, 'name', { value: 'store\rname' })
+  return storage
+}
+
+const optionsFor = (
+  audit: INotificationLogRepository,
+  provider: IEmailProvider = emailProvider,
+  storage: InMemoryOtpStorage = new InMemoryOtpStorage()
+): BymaxNotificationModuleOptions => ({
+  email: { provider, defaultFrom: 'noreply@acme.com' },
+  otp: { storage },
   audit: { repository: audit }
 })
 
-const MODULES: ReadonlyArray<readonly [string, (audit: Capture) => DynamicModule]> = [
-  ['forRoot', (audit) => BymaxNotificationModule.forRoot(optionsFor(audit))],
+const MODULES: ReadonlyArray<
+  readonly [
+    string,
+    (audit: Capture, provider?: IEmailProvider, storage?: InMemoryOtpStorage) => DynamicModule
+  ]
+> = [
+  [
+    'forRoot',
+    (audit, provider, storage) =>
+      BymaxNotificationModule.forRoot(optionsFor(audit, provider, storage))
+  ],
   [
     'forRootAsync',
-    (audit) => BymaxNotificationModule.forRootAsync({ useFactory: () => optionsFor(audit) })
+    (audit, provider, storage) =>
+      BymaxNotificationModule.forRootAsync({
+        useFactory: () => optionsFor(audit, provider, storage)
+      })
   ]
 ]
 
@@ -63,9 +86,9 @@ function contextOf(payload: Record<string, unknown>): ExecutionContext {
 }
 
 describe.each(MODULES)('%s and the audit writers', (_name, build) => {
-  async function compile(audit: Capture) {
+  async function compile(audit: Capture, provider?: IEmailProvider, storage?: InMemoryOtpStorage) {
     return Test.createTestingModule({
-      imports: [build(audit)],
+      imports: [build(audit, provider, storage)],
       providers: [NotificationAuditInterceptor]
     }).compile()
   }
@@ -93,36 +116,37 @@ describe.each(MODULES)('%s and the audit writers', (_name, build) => {
 
   it('should escape the entry OtpService writes', async () => {
     const audit = new Capture()
-    const moduleRef = await compile(audit)
+    const moduleRef = await compile(audit, undefined, namedStorage())
 
     await moduleRef.get(OtpService).generate({
       tenantId: 'tenant_a',
       recipient: 'jane@acme.com',
       purpose: 'login',
-      userId: 'u\rx',
       deliverVia: 'manual'
     })
 
     expect(audit.entries.length).toBeGreaterThan(0)
     for (const written of audit.entries) {
-      expect(written.userId).toBe('u\\rx')
+      expect(written.providerName).toBe('store\\u000dname')
     }
   })
 
   it('should escape the entry EmailService writes', async () => {
     const audit = new Capture()
-    const moduleRef = await compile(audit)
+    const moduleRef = await compile(audit, {
+      ...emailProvider,
+      send: async () => ({ messageId: 'm\n1' })
+    })
 
     await moduleRef.get(EmailService).send({
       tenantId: 'tenant_a',
       to: 'jane@acme.com',
       subject: 's',
-      html: '<p>x</p>',
-      userId: 'u\ny'
+      html: '<p>x</p>'
     })
 
     expect(audit.entries).toHaveLength(1)
-    expect(audit.entries[0]?.userId).toBe('u\\ny')
+    expect(audit.entries[0]?.messageId).toBe('m\\n1')
   })
 
   // The token is public and a host may inject it to reach its own repository: it still resolves to
