@@ -11,6 +11,13 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-19
+
+**Breaking inside 1.x (DEC-322):** `EmailService.send` and `sendTemplate`, `OtpService`, `PushService.send`
+and the preferences service now refuse a `userId` they accepted before: one that is blank, longer than 128
+characters, not well-formed UTF-16, or holds a control character. See "Apply to a derived backend" and
+"Apply to a consumer" below.
+
 ### Added
 
 - **`deleteIfVersion` on the preference store port (optional).** It removes the row only when it
@@ -30,7 +37,9 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 #### Apply to a derived backend
 
-Implement `deleteIfVersion` in your preference store to close the reset race.
+Implement `deleteIfVersion` in your preference store to close the reset race. Validate the `userId` before
+every call that carries one: a blank value, one over 128 characters, or one with a control character is
+now refused with `notification.invalid_scope_identifier`.
 
 ### Changed
 
@@ -42,6 +51,8 @@ Implement `deleteIfVersion` in your preference store to close the reset race.
 
 #### Apply to a consumer
 
+Take `userId` from the authenticated principal and validate it before the call; a value that is blank,
+over 128 characters or holds a control character now throws instead of being copied into the audit entry.
 A store of your own that passed the contract before may now fail one of the two new cases. Fix the
 store: the first needs a token to end with one owner whatever the order of the writes, the second
 needs the store to refuse before it writes.
@@ -2867,7 +2878,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/bymaxone/nest-notification/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/bymaxone/nest-notification/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/bymaxone/nest-notification/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/bymaxone/nest-notification/compare/v1.7.0...v1.8.0
