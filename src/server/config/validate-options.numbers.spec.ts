@@ -174,3 +174,26 @@ describe('validateOptions numeric options', () => {
     )
   })
 })
+
+// A duration past this limit no longer converts to exact milliseconds, so the option is refused at
+// startup.
+describe('validateOptions durations past the exact millisecond limit', () => {
+  const LIMIT = Math.floor(Number.MAX_SAFE_INTEGER / 1000)
+
+  it.each([
+    ['otp.resendCooldownSeconds', (value: number) => otp({ resendCooldownSeconds: value })],
+    [
+      'otp.perPurpose.mfa_oob.resendCooldownSeconds',
+      (value: number) => perPurpose({ resendCooldownSeconds: value })
+    ],
+    ['otp.defaultTtlSeconds', (value: number) => otp({ defaultTtlSeconds: value })],
+    ['otp.perPurpose.mfa_oob.ttlSeconds', (value: number) => perPurpose({ ttlSeconds: value })]
+  ])('should accept %s up to the limit and a fraction, and refuse past it', (path, build) => {
+    expect(() => validateOptions(build(LIMIT))).not.toThrow()
+    expect(() => validateOptions(build(1.5))).not.toThrow()
+    expect(() => validateOptions(build(LIMIT + 1000))).toThrow(
+      `options.${path} must be at most ${String(LIMIT)}, got ${String(LIMIT + 1000)}`
+    )
+    expect(() => validateOptions(build(1e21))).toThrow(`options.${path} must be at most`)
+  })
+})

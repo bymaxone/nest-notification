@@ -290,7 +290,8 @@ export class RedisOtpStorage implements IOtpStorage {
       await this.#redis.del(key)
       return true
     }
-    const result = await this.#redis.set(key, '1', 'EX', ttlSeconds, 'NX')
+    // Redis takes whole seconds for EX and refuses a fraction, so a configured 1.5 is held for 2.
+    const result = await this.#redis.set(key, '1', 'EX', Math.ceil(ttlSeconds), 'NX')
     return result === 'OK'
   }
 

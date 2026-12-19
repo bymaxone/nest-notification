@@ -207,6 +207,17 @@ function toPayload(
 }
 
 /**
+ * Refuses a display name that carries a line break. The name is joined to the address into one
+ * `From` header, so a break would end that header and begin another, which the SMTP adapter
+ * refuses for the same reason. The value is not echoed: it is the break that is refused.
+ */
+function assertNoLineBreak(fromName: string | undefined): void {
+  if (fromName !== undefined && /[\r\n]/.test(fromName)) {
+    throw refuseInput('ResendEmailProvider', 'fromName', 'must not contain a line break')
+  }
+}
+
+/**
  * The attachments as the SDK takes them, each field read once by name, so one that comes from a
  * getter or the prototype of a class is sent like any other and the check and the payload judge
  * the same value. An attachment whose `contentDisposition` Resend cannot carry is refused: Resend
@@ -331,6 +342,7 @@ export class ResendEmailProvider implements IEmailProvider {
   /** Sends a message already read by name, whose fields no key planted on the realm root can answer for. */
   private async sendRead(options: EmailSendOptions): Promise<EmailSendResult> {
     assertBodyParts(options.html, options.text)
+    assertNoLineBreak(options.fromName)
     assertStandardRealmRoot('ResendEmailProvider')
     const attachments = toPayloadAttachments(options.attachments)
     const client = (await own(this.getClient(), 'ResendEmailProvider')).value

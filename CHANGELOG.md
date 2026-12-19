@@ -34,6 +34,11 @@ characters, not well-formed UTF-16, or holds a control character. See "Apply to 
   `updatedAt` that write gives (and, when the call named an `expectedVersion`, the next version) is the write, so it is audited and answered. One gap remains: a process that dies
   after the store applied the write, or a client that resends the whole call so that the second run
   finds nothing to change, leaves no entry.
+- **A fractional `otp.resendCooldownSeconds`.** The option accepts any finite number of at least
+  `0`, but `RedisOtpStorage.tryAcquireCooldown` passed it to Redis as `EX` unrounded, and Redis refuses
+  a fraction, so every `OtpService.generate` with a cooldown of `1.5` failed with
+  `notification.otp_storage_failed` while the in-memory store accepted it. The lock is now held for
+  the value rounded up to whole seconds (`1.5` holds for `2`).
 
 #### Apply to a derived backend
 
@@ -43,6 +48,15 @@ Validate the `userId` before every call that carries one: the Changed entry belo
 ### Changed
 
 - **Every audit entry holds `userId` to one bound.** `EmailService.send` and `sendTemplate`, `OtpService`, `PushService.send` and the preferences service copied `userId` into the entry as the host passed it, with no length limit. They now refuse a `userId` that is blank, longer than 128 characters, not well-formed UTF-16, or holds a character the audit log rewrites (a control character among them), with `notification.invalid_scope_identifier`, before anything is sent, stored or audited. A call with no `userId` is unchanged; inbox and push-device calls already held it to this rule.
+- **Durations are held to what a millisecond count can hold.** `otp.defaultTtlSeconds`,
+  `otp.resendCooldownSeconds` and the `ttlSeconds` and `resendCooldownSeconds` of a `perPurpose`
+  entry above `9007199254740` seconds now throw when the module is built, naming the option and its
+  value.
+- **`ResendEmailProvider` refuses a `fromName` with a line break.** `SmtpEmailProvider` already did;
+  the Resend adapter joined the name to the address into one `From` header as it was given. It now
+  throws `notification.invalid_scope_identifier` with the text
+  `[ResendEmailProvider] fromName must not contain a line break` before the SDK is loaded or called,
+  and never carries the name.
 - **`pushDeviceStoreContract` holds more rules.** A token that two users register at once must
   end with one owner, and a token that is not well-formed text (an unpaired surrogate or a control
   character) must be refused, write nothing and leave the token out of the refusal. The shipped
@@ -54,7 +68,8 @@ Take `userId` from the authenticated principal and validate it before the call; 
 Changed entry above lists now throws `notification.invalid_scope_identifier` instead of being copied into
 the audit entry. A store of your own that passed the contract before may now fail a new case. Fix the
 store: a token must end with one owner whatever the order of the writes, and the store must refuse a
-token that is not well-formed text before it writes.
+token that is not well-formed text before it writes. Keep each duration option at or below
+`9007199254740` seconds, and send a `fromName` to the Resend adapter with no line break.
 
 ## [1.9.1] - 2026-12-18
 

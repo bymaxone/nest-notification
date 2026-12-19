@@ -306,6 +306,26 @@ describe('ResendEmailProvider', () => {
   })
 
   // Without a display name the bare from address is used.
+  // SMTP refuses a line break in the display name; the Resend adapter builds the same header by
+  // concatenation, so it holds the name to the same rule before anything is loaded or sent.
+  it.each([
+    ['CRLF', 'Acme\r\nBcc: attacker@evil.com'],
+    ['LF', 'Acme\nBcc: attacker@evil.com'],
+    ['CR', 'Acme\rBcc: attacker@evil.com']
+  ])('should refuse a fromName carrying a %s before anything is sent', async (_kind, fromName) => {
+    const sending = new ResendEmailProvider({ apiKey: 'k' }).send({ ...baseOptions, fromName })
+
+    await expect(sending).rejects.toBeInstanceOf(NotificationException)
+    const refusal = await sending.catch((error: unknown) => error)
+    expect(JSON.stringify((refusal as NotificationException).getResponse())).toContain(
+      '[ResendEmailProvider] fromName must not contain a line break'
+    )
+    expect(JSON.stringify((refusal as NotificationException).getResponse())).not.toContain(
+      'attacker'
+    )
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
   it('should use the bare from address when fromName is absent', async () => {
     await new ResendEmailProvider({ apiKey: 'k' }).send(baseOptions)
 
