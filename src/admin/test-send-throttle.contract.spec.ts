@@ -221,6 +221,12 @@ describe('RedisTestSendThrottle commands', () => {
   })
 })
 
+describe('REMAINING_SCRIPT', () => {
+  it('should read the milliseconds a key has left and change nothing', () => {
+    expect(REMAINING_SCRIPT).toBe("return redis.call('pttl', KEYS[1])")
+  })
+})
+
 describe('InMemoryTestSendThrottle bounds', () => {
   it('should drop lapsed entries on access, so the map does not grow with dead slots', async () => {
     const clock = { now: 0 }

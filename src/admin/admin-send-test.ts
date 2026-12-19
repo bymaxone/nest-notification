@@ -106,13 +106,13 @@ async function secondsLeft(
 ): Promise<number> {
   const whole = options.cooldownSeconds
   const { store } = options
-  if (waitMs < 1 || typeof store.remainingSeconds !== 'function') {
+  if (waitMs < 1) {
     return whole
   }
   try {
     const left = await withDeadline(waitMs, async () => store.remainingSeconds?.(key))
-    return typeof left === 'number' && Number.isInteger(left) && left >= 1 && left <= whole
-      ? left
+    return typeof left === 'number' && Number.isInteger(left) && left >= 1
+      ? Math.min(left, whole)
       : whole
   } catch {
     return whole

@@ -428,6 +428,16 @@ describe('NotificationAdminService.sendTest', () => {
         })
       })
 
+      it('should report the last second of the slot as one second', async () => {
+        const { service } = await build({ testSend: { store: timed(), cooldownSeconds: 60 } })
+        await service.sendTest(input())
+        clock.now += 59_000
+
+        expect(detailsOf(await failure(service.sendTest(input())))).toEqual({
+          retryAfterSeconds: 1
+        })
+      })
+
       it.each([
         ['a store that cannot say', undefined],
         ['a store that throws', () => Promise.reject(new Error('gone'))],

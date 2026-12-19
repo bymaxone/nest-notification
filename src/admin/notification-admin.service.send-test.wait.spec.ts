@@ -179,6 +179,26 @@ describe('NotificationAdminService.sendTest, the wait for the time left', () => 
       }
     })
 
+    it('should still ask the store when one millisecond of wait is left', async () => {
+      const remaining = jest.fn(async () => 5)
+      const clock = { now: 1_000_000 }
+      jest.spyOn(Date, 'now').mockImplementation(() => clock.now)
+      const store = held(remaining)
+      const acquire = store.tryAcquire.bind(store)
+      store.tryAcquire = async (key, ttl) => {
+        const answer = await acquire(key, ttl)
+        clock.now += answer === null ? 97 : 0
+        return answer
+      }
+      const { service } = await build({ timeoutMs: 100, testSend: { store, cooldownSeconds: 60 } })
+      await service.sendTest(input())
+
+      const error = await failure(service.sendTest(input()))
+
+      expect(remaining).toHaveBeenCalledTimes(1)
+      expect(detailsOf(error)).toEqual({ retryAfterSeconds: 5 })
+    })
+
     it('should answer the cooldown without a timer or a question when no time is left', async () => {
       const remaining = jest.fn(async () => 5)
       const clock = { now: 1_000_000 }

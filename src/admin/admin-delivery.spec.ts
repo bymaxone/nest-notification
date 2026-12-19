@@ -123,6 +123,7 @@ describe('toDeliveryRecord', () => {
     ['a reason outside the closed set', { 'provider words': 2 }],
     ['a count that is not a whole number', { rate_limited: 1.5 }],
     ['a negative count', { rate_limited: -1 }],
+    ['a count of zero', { rate_limited: 0 }],
     ['a count that is text', { rate_limited: '2' }],
     ['a list', ['rate_limited']],
     ['nothing countable', {}]
