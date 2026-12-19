@@ -38,8 +38,7 @@ characters, not well-formed UTF-16, or holds a control character. See "Apply to 
   `0`, but `RedisOtpStorage.tryAcquireCooldown` passed it to Redis as `EX` unrounded, and Redis refuses
   a fraction, so every `OtpService.generate` with a cooldown of `1.5` failed with
   `notification.otp_storage_failed` while the in-memory store accepted it. The lock is now held for
-  the value rounded up to whole seconds (`1.5` holds for `2`). Redis also refused a duration of
-  `1e21`, so a duration past what a millisecond count can hold is now refused at startup (see Changed).
+  the value rounded up to whole seconds (`1.5` holds for `2`).
 
 #### Apply to a derived backend
 
@@ -52,11 +51,12 @@ Validate the `userId` before every call that carries one: the Changed entry belo
 - **Durations are held to what a millisecond count can hold.** `otp.defaultTtlSeconds`,
   `otp.resendCooldownSeconds` and the `ttlSeconds` and `resendCooldownSeconds` of a `perPurpose`
   entry above `9007199254740` seconds now throw when the module is built, naming the option and its
-  value. A value that large never worked: Redis refused it on every write.
+  value.
 - **`ResendEmailProvider` refuses a `fromName` with a line break.** `SmtpEmailProvider` already did;
   the Resend adapter joined the name to the address into one `From` header as it was given. It now
-  throws `notification.invalid_scope_identifier` (`[ResendEmailProvider] fromName must not contain
-a line break`) before the SDK is loaded or called, and never carries the name.
+  throws `notification.invalid_scope_identifier` with the text
+  `[ResendEmailProvider] fromName must not contain a line break` before the SDK is loaded or called,
+  and never carries the name.
 - **`pushDeviceStoreContract` holds more rules.** A token that two users register at once must
   end with one owner, and a token that is not well-formed text (an unpaired surrogate or a control
   character) must be refused, write nothing and leave the token out of the refusal. The shipped
