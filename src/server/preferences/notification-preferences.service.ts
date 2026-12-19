@@ -36,6 +36,7 @@ import { AuditWriteWarning } from '../utils/audit-write-warning'
 import { readHostName } from '../utils/host-name'
 import { isLibraryError } from '../utils/is-library-error'
 import { assertStandardRealmRoot, checkedAwait, ownChecked } from '../utils/realm-root'
+import { scopeIdentifier } from '../utils/scope-identifier'
 import { assertIdentifies } from '../utils/tenant-scope'
 import { cellFor, PREFERENCE_CHANNELS } from './preference-catalogue'
 import type { ResolvedPreferenceEvent, ResolvedPreferences } from './preference-catalogue'
@@ -73,7 +74,7 @@ function fieldsOf<T extends PreferenceScope>(input: T): Partial<Record<keyof T, 
 /** The validated scope of a call. */
 function scopeOf(tenantId: unknown, userId: unknown): PreferenceScope {
   assertIdentifies(OWNER, 'tenantId', tenantId as string)
-  assertIdentifies(OWNER, 'userId', userId as string)
+  scopeIdentifier(OWNER, 'userId', userId)
   return { tenantId: tenantId as string, userId: userId as string }
 }
 

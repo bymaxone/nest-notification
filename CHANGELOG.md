@@ -34,6 +34,7 @@ Implement `deleteIfVersion` in your preference store to close the reset race.
 
 ### Changed
 
+- **Every audit entry holds `userId` to one bound.** `EmailService.send` and `sendTemplate`, `OtpService`, `PushService.send` and the preferences service copied `userId` into the entry as the host passed it, with no length limit. They now refuse a `userId` that is blank, longer than 128 characters, or holds a control character or an unpaired surrogate, with `notification.invalid_scope_identifier`, before anything is sent, stored or audited. A call with no `userId` is unchanged; inbox and push-device calls already held it to this rule.
 - **`pushDeviceStoreContract` holds two more rules.** A token that two users register at once must
   end with one owner, and a token that is not well-formed text (an unpaired surrogate or a control
   character) must be refused, write nothing and leave the token out of the refusal. The shipped

@@ -59,6 +59,7 @@ import { normalizeRecipient } from '../utils/recipient'
 import { assertSingleMailbox } from '../utils/recipient-list'
 import { attachCauseIfAbsent, readRedactedMessage } from '../utils/redact'
 import { releaseStored } from '../utils/release-stored'
+import { assertAuditUserId } from '../utils/scope-identifier'
 import { withStorageFailures } from '../utils/storage-failures'
 import { causeOf, storageCauseOf } from '../utils/store-error-cause'
 import { assertIdentifies, assertPurpose, assertRegisteredPurpose } from '../utils/tenant-scope'
@@ -735,6 +736,7 @@ export class OtpService implements OnModuleInit {
   private assertScope(ref: OtpRecipientRef): void {
     assertIdentifies(OWNER, 'tenantId', ref.tenantId)
     assertIdentifies(OWNER, 'recipient', ref.recipient)
+    assertAuditUserId(OWNER, ref.userId)
     assertPurpose(OWNER, ref.purpose)
     const otp = this.options.otp
     if (otp?.strictPurposes === true) {

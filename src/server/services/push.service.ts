@@ -69,7 +69,7 @@ import {
 import { PUSH_KEYS, isUsableToken, readIdList, readPush } from '../utils/push-send-input'
 import { readName } from '../utils/read-options'
 import { assertStandardRealmRoot, checkedAwait, own, ownChecked } from '../utils/realm-root'
-import { scopeIdentifier } from '../utils/scope-identifier'
+import { assertAuditUserId, scopeIdentifier } from '../utils/scope-identifier'
 import { assertIdentifies } from '../utils/tenant-scope'
 
 const OWNER = 'PushService'
@@ -127,6 +127,17 @@ function noDevices(isSkipped: boolean): PushSendToUserResult {
     failures: {},
     ...(isSkipped ? { isSkipped: true } : {})
   }
+}
+
+/** The tenant and user a send names, judged before anything else is read from it. */
+function readEnvelope(raw: PushSendInput): { tenantId: string; userId: string | undefined } {
+  if (typeof raw !== 'object' || raw === null) {
+    throw refuseInput(OWNER, 'input', 'must be an object')
+  }
+  const { tenantId, userId } = raw
+  assertIdentifies(OWNER, 'tenantId', tenantId)
+  assertAuditUserId(OWNER, userId)
+  return { tenantId, userId }
 }
 
 /** What a send to a user reads from its input, judged before anything is read from the registry. */
@@ -503,12 +514,8 @@ export class PushService {
     purpose?: string
   ): Promise<PushSendResult> {
     const push = this.requireOptions()
-    if (typeof raw !== 'object' || raw === null) {
-      throw refuseInput(OWNER, 'input', 'must be an object')
-    }
     // The envelope is read once: what is validated is what is sent and what is audited.
-    const { tenantId, userId } = raw
-    assertIdentifies(OWNER, 'tenantId', tenantId)
+    const { tenantId, userId } = readEnvelope(raw)
     const read = readPush(OWNER, raw)
     const { preference } = copyByName(raw, ['preference'])
     if (preference !== undefined) {

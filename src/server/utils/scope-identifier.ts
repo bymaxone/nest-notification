@@ -24,3 +24,18 @@ export function scopeIdentifier(owner: string, label: string, value: unknown): s
   }
   return value as string
 }
+
+/**
+ * The `userId` an audit entry may carry: absent, or an identifier under the same rule as every
+ * stored `userId`.
+ *
+ * @param owner - Component quoted in the refusal.
+ * @param value - The candidate, or `undefined` when the call names no user.
+ * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` for a value that is present and is not
+ * an identifier {@link scopeIdentifier} accepts.
+ */
+export function assertAuditUserId(owner: string, value: unknown): void {
+  if (value !== undefined) {
+    scopeIdentifier(owner, 'userId', value)
+  }
+}

@@ -38,18 +38,18 @@ const PACKAGE = openPackage(ROOT)
 // The .mjs ships unminified with JSDoc, so every line of runtime code and every contract case
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
-// Budgets: server 81_611 B, testing 12_825 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
+// Budgets: server 81_692 B, testing 12_825 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
 // observability 3_956 B, admin 9_355 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
 // Observability 3_956 B is the measured 3_926 B plus 30 B: the timer bound the readiness check shares with the providers, and the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both, and it holds each window to a positive safe integer, the option named in the error.
 // Admin 9_355 B is the measured 9_325 B plus 30 B: the test send, its two slot stores, the throttle key and the dispatch gate with its unknown-outcome mapping.
-// Server 81_611 B is the measured 81_581 B plus 30 B: the conditional delete of a preference row, its retry, and the reload that tells an applied write from a lost one.
+// Server 81_692 B is the measured 81_662 B plus 30 B: the one bound on the `userId` an audit entry carries, held by the email, OTP, push and preferences services.
 // Testing 12_825 B is the measured 12_795 B plus 30 B: the preference store contract cases for the conditional delete.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
 const BUDGETS = [
-  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 81_611 },
+  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 81_692 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
   { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 12_825 },
