@@ -739,6 +739,31 @@ export class RegisterDeviceController {
 }
 ```
 
+```typescript
+import { Body, Controller, Delete, Req } from '@nestjs/common'
+import { PushDeviceService } from '@bymax-one/nest-notification'
+
+interface AuthenticatedRequest {
+  user: { tenantId: string; id: string }
+}
+
+@Controller('me/devices')
+export class UnregisterDeviceController {
+  constructor(private readonly devices: PushDeviceService) {}
+
+  @Delete()
+  unregister(@Req() req: AuthenticatedRequest, @Body() body: { token: string }) {
+    // The user is the authenticated principal, so a token another user holds answers
+    // `{ isRemoved: false }` and stays registered.
+    return this.devices.unregister({
+      tenantId: req.user.tenantId,
+      userId: req.user.id,
+      token: body.token
+    })
+  }
+}
+```
+
 **Sending to a user.** `PushService.sendToUser` reads the user's devices, sends the message to all of them in one provider call, and removes the devices the provider reports as `token_unregistered`. It needs `push.devices` and a push provider.
 
 ```typescript

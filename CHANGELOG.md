@@ -11,6 +11,11 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Documentation
+
+- The push device registry section of the README gains a controller example for `unregister`, which
+  takes the user from the authenticated principal.
+
 ## [1.10.0] - 2026-12-19
 
 **Breaking inside 1.x (DEC-322):** `EmailService.send` and `sendTemplate`, `OtpService`, `PushService.send`
