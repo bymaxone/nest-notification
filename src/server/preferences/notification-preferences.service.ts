@@ -531,21 +531,19 @@ export class NotificationPreferencesService {
     expectedVersion: number | null,
     events: readonly ResolvedPreferenceEvent[]
   ): Promise<boolean> {
+    let row: PreferenceRow | undefined
     try {
-      const row = await checkedAwait(this.load(scope, events, true), OWNER)
-      const isNext = expectedVersion === null || row?.version === expectedVersion + 1
-      return (
-        row !== undefined &&
-        isNext &&
-        row.updatedAt === value.updatedAt &&
-        holdsOverrides(row, value.overrides)
-      )
-    } catch (error) {
-      if (!isStoreFailure(error)) {
-        throw error
-      }
-      return false
+      row = await checkedAwait(this.load(scope, events, true), OWNER)
+    } catch {
+      // A reload that fails leaves the row unknown, so the failure of the write is the one reported.
     }
+    const isNext = expectedVersion === null || row?.version === expectedVersion + 1
+    return (
+      row !== undefined &&
+      isNext &&
+      row.updatedAt === value.updatedAt &&
+      holdsOverrides(row, value.overrides)
+    )
   }
 
   /**

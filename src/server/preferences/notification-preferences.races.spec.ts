@@ -325,6 +325,115 @@ describe('NotificationPreferencesService.update when the reply of the store is l
     expect(sink.create).not.toHaveBeenCalled()
   })
 
+  describe('when a competing writer holds the stamp this write gives', () => {
+    /** Every stamp the service writes is `1`, as a competing writer's can be. */
+    const sameStamp = (): jest.SpyInstance => jest.spyOn(Date, 'now').mockReturnValue(1)
+
+    /** The store takes a competing row in the place of the write, and the reply never comes. */
+    const lostReplyOf = (
+      store: INotificationPreferenceStore,
+      overrides: PreferencesWrite['overrides'],
+      expectedVersions: Array<number | null>
+    ): jest.SpyInstance => {
+      const set = store.set.bind(store)
+      return jest.spyOn(store, 'set').mockImplementationOnce(async () => {
+        for (const expected of expectedVersions) {
+          await set('t1', 'u1', { overrides, updatedAt: 1 }, expected)
+        }
+        throw new Error('connection reset')
+      })
+    }
+
+    const failsUnapplied = async (
+      built: Built<INotificationPreferenceStore>,
+      changes: PreferenceChange[]
+    ): Promise<void> => {
+      const error = await rejectionOf(built.service.update({ ...SCOPE, changes }))
+
+      expect(error.code).toBe('notification.preference_store_unavailable')
+      expect(built.sink.create).not.toHaveBeenCalled()
+    }
+
+    it('reports the failure when the row holds the cells and the stamp but a later version', async () => {
+      sameStamp()
+      const built = build()
+      const first = await built.service.update({ ...SCOPE, changes: [OFF_PUSH] })
+      built.sink.create.mockClear()
+      lostReplyOf(built.store, { 'comment.created': { push: false, in_app: false } }, [
+        first.version,
+        first.version + 1
+      ])
+
+      await failsUnapplied(built, [OFF_IN_APP])
+    })
+
+    it('reports the failure when the row holds more events than the write', async () => {
+      sameStamp()
+      const built = build()
+      lostReplyOf(
+        built.store,
+        { 'comment.created': { push: false }, 'other.event': { email: true } },
+        [null]
+      )
+
+      await failsUnapplied(built, [OFF_PUSH])
+    })
+
+    it('reports the failure when the row holds an event the write does not carry', async () => {
+      sameStamp()
+      const built = build()
+      await built.store.set(
+        't1',
+        'u1',
+        { overrides: { 'other.event': { email: true } }, updatedAt: 0 },
+        null
+      )
+      const held = (await built.store.get('t1', 'u1'))?.version as number
+      lostReplyOf(
+        built.store,
+        { 'comment.created': { push: false }, 'third.event': { email: true } },
+        [held]
+      )
+
+      await failsUnapplied(built, [OFF_PUSH])
+    })
+
+    it('reports the failure when one of two events holds another choice', async () => {
+      sameStamp()
+      const built = build()
+      await built.store.set(
+        't1',
+        'u1',
+        { overrides: { 'other.event': { email: true } }, updatedAt: 0 },
+        null
+      )
+      const held = (await built.store.get('t1', 'u1'))?.version as number
+      lostReplyOf(
+        built.store,
+        { 'comment.created': { push: false }, 'other.event': { email: false } },
+        [held]
+      )
+
+      await failsUnapplied(built, [OFF_PUSH])
+    })
+
+    it('reports the failure when the event holds more channels than the write', async () => {
+      sameStamp()
+      const built = build()
+      lostReplyOf(built.store, { 'comment.created': { push: false, in_app: false } }, [null])
+
+      await failsUnapplied(built, [OFF_PUSH])
+    })
+
+    it('reports the failure when one of two channels holds another choice', async () => {
+      sameStamp()
+      const built = build()
+      lostReplyOf(built.store, { 'comment.created': { push: false, in_app: true } }, [null])
+
+      await failsUnapplied(built, [OFF_PUSH, OFF_IN_APP])
+    })
+  })
+
   it('reports the first failure when the reload fails too', async () => {
     const { service, store, sink } = build()
     await service.update({ ...SCOPE, changes: [OFF_PUSH] })
