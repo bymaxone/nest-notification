@@ -65,6 +65,19 @@ async function refusedAs(call: () => Promise<unknown>, boundary: string): Promis
   }
 }
 
+/** Counts every method call a store receives, so a refusal can be shown to precede the store. */
+function watch<T extends object>(store: T): { store: T; used: () => string[] } {
+  const names = Object.getOwnPropertyNames(Object.getPrototypeOf(store)).filter(
+    (name) =>
+      name !== 'constructor' && typeof (store as Record<string, unknown>)[name] === 'function'
+  )
+  const spies = names.map((name) => [name, jest.spyOn(store as never, name as never)] as const)
+  return {
+    store,
+    used: () => spies.filter(([, spy]) => spy.mock.calls.length > 0).map(([name]) => name)
+  }
+}
+
 describe('the audit entry of EmailService', () => {
   const calls: ReadonlyArray<
     [string, (service: EmailService, userId: string) => Promise<unknown>]
@@ -123,19 +136,26 @@ describe('the audit entry of OtpService', () => {
       ['consume', (service, userId) => service.consume({ ...base, userId })]
     ]
 
-  function serviceOver(sink: INotificationLogRepository): OtpService {
+  function serviceOver(
+    sink: INotificationLogRepository,
+    storage: InMemoryOtpStorage = new InMemoryOtpStorage()
+  ): OtpService {
     const options = resolveOptions({
       otp: { storage: InMemoryOtpStorage },
       audit: { repository: sink }
     })
-    return new OtpService(options, new InMemoryOtpStorage(), sink)
+    return new OtpService(options, storage, sink)
   }
 
   describe.each(calls)('%s', (_name, call) => {
     it.each(BAD)('should refuse %s before the store or the audit sink', async (_label, userId) => {
       const sink = recorder()
+      const watched = watch(new InMemoryOtpStorage())
 
-      expect(await refusedAs(() => call(serviceOver(sink.audit), userId), 'OtpService')).toBe(true)
+      expect(
+        await refusedAs(() => call(serviceOver(sink.audit, watched.store), userId), 'OtpService')
+      ).toBe(true)
+      expect(watched.used()).toEqual([])
       expect(sink.entries).toEqual([])
     })
   })
@@ -202,8 +222,10 @@ describe('the audit entry of PushService', () => {
 })
 
 describe('the audit entry of NotificationPreferencesService', () => {
-  function serviceOver(sink: INotificationLogRepository): NotificationPreferencesService {
-    const store = new InMemoryNotificationPreferenceStore()
+  function serviceOver(
+    sink: INotificationLogRepository,
+    store: InMemoryNotificationPreferenceStore = new InMemoryNotificationPreferenceStore()
+  ): NotificationPreferencesService {
     const resolved = resolveOptions({
       preferences: {
         events: [{ key: 'x', channels: ['email'], defaults: {} }],
@@ -240,13 +262,15 @@ describe('the audit entry of NotificationPreferencesService', () => {
   describe.each(calls)('%s', (_name, call) => {
     it.each(BAD)('should refuse %s before the store or the audit sink', async (_label, userId) => {
       const sink = recorder()
+      const watched = watch(new InMemoryNotificationPreferenceStore())
 
       expect(
         await refusedAs(
-          () => call(serviceOver(sink.audit), userId),
+          () => call(serviceOver(sink.audit, watched.store), userId),
           'NotificationPreferencesService'
         )
       ).toBe(true)
+      expect(watched.used()).toEqual([])
       expect(sink.entries).toEqual([])
     })
   })
