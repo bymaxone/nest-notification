@@ -18,6 +18,20 @@ describe('withDeadline', () => {
     jest.useRealTimers()
   })
 
+  it('should say how much of the time is left, and never less than nothing', async () => {
+    const seen: number[] = []
+    const work = withDeadline(100, async (deadline) => {
+      seen.push(deadline.remainingMs())
+      await jest.advanceTimersByTimeAsync(30)
+      seen.push(deadline.remainingMs())
+      jest.setSystemTime(Date.now() + 500)
+      seen.push(deadline.remainingMs())
+    })
+    await work.catch(() => undefined)
+
+    expect(seen).toEqual([100, 70, 0])
+  })
+
   it('should answer what the work answers', async () => {
     await expect(withDeadline(100, async () => 'done')).resolves.toBe('done')
   })

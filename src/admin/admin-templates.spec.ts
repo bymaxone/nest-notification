@@ -372,6 +372,19 @@ describe('previewTemplate answers', () => {
     expect(await refusalOf(preview(recorder([]), { key: 'unknown' }))).toEqual(expected)
   })
 
+  it('should answer 404 for a key the renderer has no template for', async () => {
+    const error = await preview(recorder([]), { key: 'unknown' }).catch((raised: unknown) => raised)
+
+    expect((error as NotificationException).getStatus()).toBe(404)
+  })
+
+  it('should answer 500 when no renderer is wired, which is the host wiring and not the caller', async () => {
+    const error = await preview(null, { key: 'known' }).catch((raised: unknown) => raised)
+
+    expect((error as NotificationException).code).toBe('notification.template_not_found')
+    expect((error as NotificationException).getStatus()).toBe(500)
+  })
+
   it('should answer template_render_failed naming key, with the renderer error on cause', async () => {
     const original = new Error('boom with secret')
     const renderer: IEmailTemplateRenderer = {

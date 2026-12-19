@@ -31,6 +31,13 @@ export interface ITestSendThrottle {
    * @param token - The token `tryAcquire` returned.
    */
   release(key: string, token: string): Promise<void>
+  /**
+   * How long a held slot has left, so a refused caller is told when to come back.
+   * @param key - The slot.
+   * @returns Whole seconds, rounded up, or `null` when the slot is not held. A store that leaves
+   *   this out, or answers anything else, has the refusal name the configured cooldown instead.
+   */
+  remainingSeconds?(key: string): Promise<number | null>
 }
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex')

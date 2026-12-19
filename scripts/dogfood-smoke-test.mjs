@@ -76,6 +76,7 @@ const EXPECTED_TESTING_EXPORTS = ['otpStorageContract']
 const EXPECTED_ADMIN_EXPORTS = [
   'BymaxNotificationAdminModule',
   'NotificationAdminService',
+  'BYMAX_NOTIFICATION_ADMIN_OPTIONS',
   'PREVIEW_CONTENT_SECURITY_POLICY',
   'InMemoryTestSendThrottle',
   'RedisTestSendThrottle'

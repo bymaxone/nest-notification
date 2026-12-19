@@ -11,6 +11,34 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Added
+
+- **`NotificationLogEntry.pushReasons` (optional).** The per-reason count of a push delivery's
+  failures, keyed only by the closed set of `PushFailureReason`; a reason outside it is counted
+  under `unknown`. The admin read keeps only valid keys with positive integer counts.
+- **`ITestSendThrottle.remainingSeconds(key)` (optional).** The whole seconds left on a held slot,
+  rounded up. Both bundled throttles implement it. A store without it, or one that answers a value
+  outside 1 to the cooldown, or does not answer within half of the time the deadline has left, leaves
+  `retryAfterSeconds` at the configured cooldown.
+- **`INotificationLogReader.limits` (optional).** `{ retentionSeconds, maxEntriesPerTenant }`,
+  declared by both bundled repositories; `describeConfig().deliveryLog` reports them.
+- `BYMAX_NOTIFICATION_ADMIN_OPTIONS` is exported from `./admin`.
+
+### Changed
+
+- `NotificationAdminService.previewTemplate` and `sendTest` answer 404 for a template key the
+  renderer does not have. With no renderer configured the answer stays 500, as do `EmailService`
+  and `OtpService`.
+- `sendTest` refuses with `retryAfterSeconds` equal to the time left on the slot.
+- `describeConfig().push.credentialState` is `missing` when the provider reports it is not
+  configured.
+
+#### Apply to a derived backend
+
+A host with its own `INotificationLogRepository` may add `limits` and write `pushReasons`; a host
+with its own `ITestSendThrottle` may add `remainingSeconds`. Nothing is required: each is optional
+and the library falls back to its previous answer without it.
+
 ### Documentation
 
 - The push device registry section of the README gains a controller example for `unregister`, which

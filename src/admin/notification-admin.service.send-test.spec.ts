@@ -11,6 +11,7 @@ import { Test } from '@nestjs/testing'
 import {
   BymaxNotificationModule,
   DefaultTemplateRenderer,
+  EmailService,
   InMemoryNotificationLogRepository,
   InMemoryOtpStorage,
   NotificationException
@@ -58,6 +59,8 @@ interface Built {
   throttle: ITestSendThrottle
   clock: { now: number }
   renderer: DefaultTemplateRenderer
+  /** The mail service, looked up when asked: a host without the channel has none. */
+  email: () => EmailService
   /** Every entry the repository was asked to write, in order. */
   created: NotificationLogEntry[]
 }
@@ -124,6 +127,7 @@ async function build(
     throttle,
     clock,
     renderer,
+    email: () => moduleRef.get(EmailService),
     created
   }
 }
@@ -405,6 +409,63 @@ describe('NotificationAdminService.sendTest', () => {
       expect(detailsOf(await failure(service.sendTest(input())))).toEqual({ retryAfterSeconds: 5 })
     })
 
+    describe('retry-after', () => {
+      const clock = { now: 1_000_000 }
+      const timed = (): InMemoryTestSendThrottle =>
+        new InMemoryTestSendThrottle({ now: () => clock.now })
+
+      beforeEach(() => {
+        clock.now = 1_000_000
+      })
+
+      it('should report the time left of the slot, not the whole cooldown', async () => {
+        const { service } = await build({ testSend: { store: timed(), cooldownSeconds: 60 } })
+        await service.sendTest(input())
+        clock.now += 20_000
+
+        expect(detailsOf(await failure(service.sendTest(input())))).toEqual({
+          retryAfterSeconds: 40
+        })
+      })
+
+      it('should report the last second of the slot as one second', async () => {
+        const { service } = await build({ testSend: { store: timed(), cooldownSeconds: 60 } })
+        await service.sendTest(input())
+        clock.now += 59_000
+
+        expect(detailsOf(await failure(service.sendTest(input())))).toEqual({
+          retryAfterSeconds: 1
+        })
+      })
+
+      it.each([
+        ['a store that cannot say', undefined],
+        ['a store that throws', () => Promise.reject(new Error('gone'))],
+        ['a store that answers nothing', () => Promise.resolve(null)],
+        ['an answer of zero', () => Promise.resolve(0)],
+        ['a negative answer', () => Promise.resolve(-1)],
+        ['infinity', () => Promise.resolve(Number.POSITIVE_INFINITY)],
+        ['a fraction', () => Promise.resolve(1.5)],
+        ['more than the cooldown', () => Promise.resolve(61)],
+        ['not a number', () => Promise.resolve(Number.NaN)],
+        ['text', () => Promise.resolve('5' as never)]
+      ])('should report the configured cooldown for %s', async (_name, remaining) => {
+        const store = timed()
+        const held: ITestSendThrottle = {
+          tryAcquire: (key, ttl) => store.tryAcquire(key, ttl),
+          release: (key, token) => store.release(key, token),
+          ...(remaining === undefined ? {} : { remainingSeconds: remaining })
+        }
+        const { service } = await build({ testSend: { store: held, cooldownSeconds: 60 } })
+        await service.sendTest(input())
+        clock.now += 20_000
+
+        expect(detailsOf(await failure(service.sendTest(input())))).toEqual({
+          retryAfterSeconds: 60
+        })
+      })
+    })
+
     it('should not cut a test send of the same address by another administrator, or another tenant', async () => {
       const { service } = await build()
       await service.sendTest(input())
@@ -468,8 +529,24 @@ describe('NotificationAdminService.sendTest', () => {
 
       expect(error.code).toBe('notification.template_not_found')
       expect(release).toHaveBeenCalledTimes(1)
+      expect(error.getStatus()).toBe(404)
+      expect(detailsOf(error)).toMatchObject({ template: 'missing' })
+      expect(error.cause).toBeInstanceOf(Error)
+      expect((error.cause as Error).name).toBe('NotificationException')
       await service.sendTest(input())
       expect(relay.send).toHaveBeenCalledTimes(1)
+    })
+
+    it('should answer 404 for a missing template that carries no details', async () => {
+      const { service, email } = await build()
+      jest
+        .spyOn(email(), 'sendTemplate')
+        .mockRejectedValueOnce(new NotificationException('TEMPLATE_NOT_FOUND'))
+
+      const error = await failure(service.sendTest(input()))
+
+      expect(error.code).toBe('notification.template_not_found')
+      expect(error.getStatus()).toBe(404)
     })
 
     it('should release it when the template cannot be rendered', async () => {

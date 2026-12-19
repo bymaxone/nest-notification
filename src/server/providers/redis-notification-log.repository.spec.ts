@@ -54,6 +54,16 @@ describe('RedisNotificationLogRepository contract', () => {
 })
 
 describe('RedisNotificationLogRepository', () => {
+  it('should declare the retention and the per-tenant delivery cap it applies', () => {
+    expect(make().limits).toEqual({ retentionSeconds: 604_800, maxEntriesPerTenant: 1000 })
+    expect(
+      make({ retentionSeconds: 90, maxEntriesPerTenant: 7, maxActivityPerTenant: 3 }).limits
+    ).toEqual({
+      retentionSeconds: 90,
+      maxEntriesPerTenant: 7
+    })
+  })
+
   it('is named redis', () => {
     expect(make().name).toBe('redis')
   })
@@ -103,6 +113,13 @@ describe('RedisNotificationLogRepository', () => {
     expect(stored).not.toContain('abcdefghij')
     const items = (await repo.query(window('t1'))).items
     expect(items.map((item) => item.recipient)).toEqual(['123456', 'j***@example.com'])
+  })
+
+  it('keeps the push reasons of an entry, which are counts and no token', async () => {
+    const repo = make()
+    await repo.create(entry({ channel: 'push', pushReasons: { rate_limited: 3 } }))
+
+    expect((await repo.query(window('t1'))).items[0]?.pushReasons).toEqual({ rate_limited: 3 })
   })
 
   it('trims each list to its own cap, tenant apart from platform and class from class', async () => {

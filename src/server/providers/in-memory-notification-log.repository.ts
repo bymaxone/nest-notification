@@ -116,6 +116,13 @@ export class InMemoryNotificationLogRepository
   implements INotificationLogRepository, INotificationLogReader
 {
   readonly name = 'memory'
+  /** @inheritdoc */
+  get limits(): Readonly<{ retentionSeconds: number; maxEntriesPerTenant: number }> {
+    return {
+      retentionSeconds: this.bounds.retentionSeconds,
+      maxEntriesPerTenant: this.bounds.maxEntriesPerTenant
+    }
+  }
   private readonly bounds: Required<Omit<InMemoryNotificationLogOptions, 'now'>>
   private readonly now: () => number
   private readonly platform: Lists = new Map()

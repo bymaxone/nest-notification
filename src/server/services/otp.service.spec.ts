@@ -527,6 +527,19 @@ describe('OtpService consume / resend / getStatus / isConfigured', () => {
     expect(await storage.getCooldown(ref.tenantId, ref.recipient, ref.purpose)).toBe(0)
   })
 
+  it('should say when the resend after a resend becomes available', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    try {
+      const service = new OtpService(makeOptions(), storage, audit)
+
+      const result = await service.resend({ ...ref, deliverVia: 'manual' })
+
+      expect(result.resendAvailableAt).toBe(1_700_000_000_000 + result.cooldownSeconds * 1000)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   // resend behaves exactly like generate, issuing a fresh code.
   it('should alias generate from resend', async () => {
     const service = new OtpService(makeOptions(), storage, audit)

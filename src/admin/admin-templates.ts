@@ -4,6 +4,8 @@
  * @layer admin
  */
 
+import { HttpStatus } from '@nestjs/common'
+
 import { NotificationException } from '@bymax-one/nest-notification'
 import type { IEmailTemplateRenderer, TemplateDescriptor } from '@bymax-one/nest-notification'
 
@@ -97,7 +99,13 @@ export async function previewTemplate(
   assertDeclared(declared, variables)
   const shown = await localeOf(renderer, key, locale, defaultLocale, deadline)
   if (!(await deadline.step(() => renderer.hasTemplate(key, shown)))) {
-    throw new NotificationException('TEMPLATE_NOT_FOUND', { field: 'key' })
+    // The caller named a key the renderer does not have: a missing resource, unlike a host with no
+    // renderer wired, which stays a server fault.
+    throw new NotificationException(
+      'TEMPLATE_NOT_FOUND',
+      { field: 'key' },
+      { status: HttpStatus.NOT_FOUND }
+    )
   }
   const used = variablesShown(declared, variables)
   const data = renderData(used)

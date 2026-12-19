@@ -110,7 +110,10 @@ function otpSection(sources: AdminSources): NotificationAdminConfig['otp'] {
   }
 }
 
-/** What the sends have shown of the push credentials; `null` when none was observed. */
+/**
+ * What the sends have shown of the push credentials; `null` when none was observed, `missing` when
+ * the channel is off or its provider says it has no credential.
+ */
 function credentialState(
   isConfigured: boolean,
   observation: PushCredentialObservation | null
@@ -126,6 +129,31 @@ function credentialState(
   return refused !== null && (accepted === null || refused > accepted) ? 'refused' : 'ok'
 }
 
+/** A bound a reader declares: a positive whole number, else `null`. */
+function boundOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
+/**
+ * The bounds a reader declares, each `null` when it declares none or the declaration cannot be
+ * read: a repository that fails here does not fail the description.
+ */
+function limitsOf(repository: INotificationLogRepository | null): {
+  retentionSeconds: number | null
+  maxEntriesPerTenant: number | null
+} {
+  try {
+    const declared: unknown = Reflect.get(repository ?? {}, 'limits')
+    const limits = typeof declared === 'object' && declared !== null ? declared : {}
+    return {
+      retentionSeconds: boundOf(Reflect.get(limits, 'retentionSeconds')),
+      maxEntriesPerTenant: boundOf(Reflect.get(limits, 'maxEntriesPerTenant'))
+    }
+  } catch {
+    return { retentionSeconds: null, maxEntriesPerTenant: null }
+  }
+}
+
 /** The push section. */
 function pushSection(sources: AdminSources): NotificationAdminConfig['push'] {
   const isConfigured = sources.resolved.push !== undefined
@@ -133,7 +161,10 @@ function pushSection(sources: AdminSources): NotificationAdminConfig['push'] {
   return {
     isConfigured,
     provider: sources.pushProvider?.name ?? null,
-    credentialState: credentialState(isConfigured, observation),
+    credentialState: credentialState(
+      isConfigured && isProviderConfigured(sources.pushProvider),
+      observation
+    ),
     lastAcceptedAt: observation?.lastAcceptedAt ?? null,
     lastRefusedAt: observation?.lastRefusedAt ?? null,
     defaultTtlSeconds: sources.resolved.push?.defaultTtlSeconds ?? null
@@ -156,8 +187,7 @@ export async function buildConfig(
     deliveryLog: {
       isReadable: sources.isLogReadable,
       repository: sources.logRepository?.name ?? 'none',
-      retentionSeconds: null,
-      maxEntriesPerTenant: null
+      ...limitsOf(sources.logRepository)
     },
     testSendCooldownSeconds: options.testSend?.cooldownSeconds ?? null,
     bounds: {

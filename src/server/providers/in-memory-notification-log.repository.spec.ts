@@ -103,6 +103,16 @@ describe('InMemoryNotificationLogRepository contract', () => {
 })
 
 describe('InMemoryNotificationLogRepository', () => {
+  it('should declare the retention and the per-tenant delivery cap it applies', () => {
+    expect(make().limits).toEqual({ retentionSeconds: 604_800, maxEntriesPerTenant: 1000 })
+    expect(
+      make({ retentionSeconds: 90, maxEntriesPerTenant: 7, maxActivityPerTenant: 3 }).limits
+    ).toEqual({
+      retentionSeconds: 90,
+      maxEntriesPerTenant: 7
+    })
+  })
+
   it('is named memory', () => {
     expect(make().name).toBe('memory')
   })
@@ -187,6 +197,15 @@ describe('InMemoryNotificationLogRepository', () => {
     const repo = make()
     await repo.create(entry({ metadata: { token: 'planted-token' } }))
     expect(JSON.stringify(await repo.query(window('t1')))).not.toContain('planted-token')
+  })
+
+  it('keeps the push reasons of an entry, which are counts and no token', async () => {
+    const repo = make()
+    await repo.create(entry({ channel: 'push', pushReasons: { token_unregistered: 2 } }))
+
+    expect((await repo.query(window('t1'))).items[0]?.pushReasons).toEqual({
+      token_unregistered: 2
+    })
   })
 
   it.each([

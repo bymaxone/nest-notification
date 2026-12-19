@@ -9,7 +9,7 @@
 import type { RedisLike } from '@bymax-one/nest-notification'
 
 import { InMemoryTestSendThrottle } from './in-memory-test-send-throttle'
-import { RedisTestSendThrottle, RELEASE_SCRIPT } from './redis-test-send-throttle'
+import { RedisTestSendThrottle, RELEASE_SCRIPT, REMAINING_SCRIPT } from './redis-test-send-throttle'
 import type { ITestSendThrottle } from './test-send-throttle'
 
 /** A Redis that knows `SET NX EX`, the release script, and a clock it is told. */
@@ -52,6 +52,11 @@ class FakeRedis implements RedisLike {
 
   async eval(script: string, _numKeys: number, ...args: Array<string | number>): Promise<unknown> {
     this.calls.push('eval')
+    if (script === REMAINING_SCRIPT) {
+      const [slotKey] = args
+      const slot = typeof slotKey === 'string' ? this.live(slotKey) : undefined
+      return slot === undefined ? -2 : slot.expiresAt - this.clock.now
+    }
     if (script !== RELEASE_SCRIPT) {
       throw new Error('unexpected script')
     }
@@ -135,6 +140,23 @@ describe.each(makers)('%s', (_name, make) => {
     expect(await throttle.tryAcquire('k', 60)).not.toBeNull()
   })
 
+  it('should say how many whole seconds a held slot has left, rounded up', async () => {
+    await throttle.tryAcquire('k', 60)
+    expect(await throttle.remainingSeconds?.('k')).toBe(60)
+    clock.now += 10_000
+    expect(await throttle.remainingSeconds?.('k')).toBe(50)
+    clock.now += 49_001
+    expect(await throttle.remainingSeconds?.('k')).toBe(1)
+  })
+
+  it('should say nothing is left for a slot that is free or has lapsed', async () => {
+    expect(await throttle.remainingSeconds?.('k')).toBeNull()
+    await throttle.tryAcquire('k', 60)
+    clock.now += 60_000
+
+    expect(await throttle.remainingSeconds?.('k')).toBeNull()
+  })
+
   it('should free the slot for the holder of the token', async () => {
     const token = (await throttle.tryAcquire('k', 60)) as string
 
@@ -196,6 +218,12 @@ describe('RedisTestSendThrottle commands', () => {
     expect(RELEASE_SCRIPT).toBe(
       "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
     )
+  })
+})
+
+describe('REMAINING_SCRIPT', () => {
+  it('should read the milliseconds a key has left and change nothing', () => {
+    expect(REMAINING_SCRIPT).toBe("return redis.call('pttl', KEYS[1])")
   })
 })
 

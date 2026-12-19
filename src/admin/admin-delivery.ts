@@ -4,8 +4,20 @@
  */
 
 import type { NotificationLogEntry, NotificationLogVerb } from '@bymax-one/nest-notification'
+import type { PushFailureReason } from '@bymax-one/nest-notification/shared'
 
 import type { AdminDeliveryChannel, AdminDeliveryResult, DeliveryRecord } from './admin.types'
+
+/** The closed set of push failure reasons; a record built over the type names every member. */
+const PUSH_REASONS: Readonly<Record<PushFailureReason, true>> = {
+  token_unregistered: true,
+  token_invalid: true,
+  message_too_big: true,
+  rate_limited: true,
+  provider_unavailable: true,
+  credentials: true,
+  unknown: true
+}
 
 /** The verbs of a result, for the channels that have them. */
 const SENT_VERBS: readonly NotificationLogVerb[] = ['sent', 'generated']
@@ -51,6 +63,22 @@ export function maskForRead(channel: AdminDeliveryChannel, recipient: string): s
   return `${first === '*' ? '' : first}***${recipient.slice(at)}`
 }
 
+/**
+ * The failed tokens of a push entry by reason, read from the counts the send recorded. Only a
+ * reason of the closed set with a positive whole count is kept; nothing countable answers `null`.
+ */
+function pushReasonsOf(entry: NotificationLogEntry): Readonly<Record<string, number>> | null {
+  const reasons: unknown = entry.channel === 'push' ? entry.pushReasons : undefined
+  if (typeof reasons !== 'object' || reasons === null || Array.isArray(reasons)) {
+    return null
+  }
+  const kept = Object.entries(reasons).filter(
+    ([reason, count]) =>
+      Object.hasOwn(PUSH_REASONS, reason) && Number.isSafeInteger(count) && count > 0
+  )
+  return kept.length === 0 ? null : Object.fromEntries(kept)
+}
+
 /** The result of an entry, or `undefined` for a verb that is no delivery result. */
 function resultOf(entry: NotificationLogEntry): AdminDeliveryResult | undefined {
   if (OTP_ONLY.has(entry.verb) && entry.channel !== 'otp') {
@@ -86,7 +114,7 @@ export function toDeliveryRecord(
     errorCode: entry.errorCode ?? null,
     provider: entry.providerName,
     deliveryStatus: entry.deliveryStatus ?? null,
-    pushReasons: null,
+    pushReasons: pushReasonsOf(entry),
     ...(isPlatform ? { tenantId: entry.tenantId } : {})
   }
 }

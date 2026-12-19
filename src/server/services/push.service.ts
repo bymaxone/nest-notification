@@ -169,14 +169,21 @@ function readUserSend(raw: PushSendToUserInput): {
   return { scope, purpose, message, preference }
 }
 
-/** The tally of a send to a user: how many were accepted, and how many failed for each reason. */
-function tallyOf(results: PushSendResult['results'], removed: number): PushSendToUserResult {
+/** How many tokens failed for each closed reason: counts only, no token and no provider text. */
+function reasonsOf(
+  failures: PushSendResult['results']
+): Partial<Record<PushFailureReason, number>> {
   const counted = new Map<PushFailureReason, number>()
-  for (const result of results.filter(hasFailed)) {
+  for (const result of failures) {
     const reason = closedReason(Reflect.get(result, 'reason'))
     counted.set(reason, (counted.get(reason) ?? 0) + 1)
   }
-  const failures: Partial<Record<PushFailureReason, number>> = Object.fromEntries(counted)
+  return Object.fromEntries(counted)
+}
+
+/** The tally of a send to a user: how many were accepted, and how many failed for each reason. */
+function tallyOf(results: PushSendResult['results'], removed: number): PushSendToUserResult {
+  const failures: Partial<Record<PushFailureReason, number>> = reasonsOf(results.filter(hasFailed))
   return {
     devices: results.length,
     accepted: results.filter((result) => !hasFailed(result)).length,
@@ -712,7 +719,8 @@ export class PushService {
     durationMs: number | undefined
   ): NotificationLogEntry {
     const { tenantId, userId, tokenCount, purpose } = scope
-    const failed = answer.results.filter(hasFailed).length
+    const failures = answer.results.filter(hasFailed)
+    const failed = failures.length
     const isFailed = failed === tokenCount
     return {
       timestamp: Date.now(),
@@ -724,6 +732,7 @@ export class PushService {
       recipient: `devices:${String(tokenCount)}`,
       providerName: this.providerName(),
       metadata: { tokens: tokenCount, failed },
+      ...(failed === 0 ? {} : { pushReasons: reasonsOf(failures) }),
       ...(userId === undefined ? {} : { userId }),
       ...(purpose === undefined ? {} : { purpose })
     }
