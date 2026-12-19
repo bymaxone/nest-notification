@@ -72,11 +72,11 @@ describe('RedisOtpStorage.tryAcquireCooldown with a fractional cooldown', () => 
     expect(redis.sets.map((entry) => entry.seconds)).toEqual([sent])
   })
 
-  it('should keep a cooldown of zero or less as no lock', async () => {
+  it.each([0, -0.5, -1])('should keep a cooldown of %p as no lock', async (given) => {
     const redis = new StrictExRedis()
     const storage = new RedisOtpStorage({ redisClient: redis })
 
-    await expect(storage.tryAcquireCooldown('t', 'r@x.com', 'mfa_oob', 0)).resolves.toBe(true)
+    await expect(storage.tryAcquireCooldown('t', 'r@x.com', 'mfa_oob', given)).resolves.toBe(true)
 
     expect(redis.sets).toEqual([])
   })
