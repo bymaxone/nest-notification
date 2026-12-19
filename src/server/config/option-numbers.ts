@@ -107,8 +107,8 @@ export function assertFiniteAtLeast(path: string, value: unknown, bound: number)
 }
 
 /**
- * The longest duration, in seconds, whose milliseconds are still exact. A lock or an entry held
- * for longer is refused by Redis on every write, so an option past it is refused at startup.
+ * The longest duration, in seconds, whose milliseconds are still exact. An option past it is
+ * refused at startup.
  */
 export const MAX_DURATION_SECONDS = Math.floor(Number.MAX_SAFE_INTEGER / 1000)
 
