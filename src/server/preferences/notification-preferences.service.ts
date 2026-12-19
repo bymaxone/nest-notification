@@ -534,7 +534,12 @@ export class NotificationPreferencesService {
     try {
       const row = await checkedAwait(this.load(scope, events, true), OWNER)
       const isNext = expectedVersion === null || row?.version === expectedVersion + 1
-      return row !== undefined && isNext && holdsOverrides(row, value.overrides)
+      return (
+        row !== undefined &&
+        isNext &&
+        row.updatedAt === value.updatedAt &&
+        holdsOverrides(row, value.overrides)
+      )
     } catch (error) {
       if (!isStoreFailure(error)) {
         throw error

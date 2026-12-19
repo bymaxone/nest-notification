@@ -269,6 +269,25 @@ describe('NotificationPreferencesService.update when the reply of the store is l
     expect(sink.create).not.toHaveBeenCalled()
   })
 
+  it('reports the failure when a row it did not create holds the same overrides', async () => {
+    const { service, store, sink } = build()
+    const set = store.set.bind(store)
+    jest.spyOn(store, 'set').mockImplementationOnce(async () => {
+      await set(
+        't1',
+        'u1',
+        { overrides: { 'comment.created': { push: false } }, updatedAt: 1 },
+        null
+      )
+      throw new Error('connection reset')
+    })
+
+    const error = await rejectionOf(service.update({ ...SCOPE, changes: [OFF_PUSH] }))
+
+    expect(error.code).toBe('notification.preference_store_unavailable')
+    expect(sink.create).not.toHaveBeenCalled()
+  })
+
   it('reports the failure when the row it reloads is another writer’s', async () => {
     const { service, store, sink } = build()
     const first = await service.update({ ...SCOPE, changes: [OFF_PUSH] })

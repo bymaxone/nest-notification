@@ -23,8 +23,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
   removes the row it read, reads again when another write won, and audits the cells of the row it
   removed. A store without the method keeps `delete`, and the race stays open for it.
 - **Preference audit entries after a lost store reply.** When a write failed with the store's
-  failure, `update` now reads the row once more: a row that holds exactly the written overrides at
-  the version that write gives is the write, so it is audited and answered. One gap remains: a process that dies
+  failure, `update` now reads the row once more: a row that holds exactly the written overrides, at
+  the version and with the `updatedAt` that write gives is the write, so it is audited and answered. One gap remains: a process that dies
   after the store applied the write, or a client that resends the whole call so that the second run
   finds nothing to change, leaves no entry.
 

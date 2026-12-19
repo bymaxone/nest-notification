@@ -15,6 +15,8 @@ type Choices = ReadonlyMap<PreferenceChannel, boolean>
 /** A row as the service uses it: a copy of what was asked for, so the answer is read once. */
 export interface PreferenceRow {
   version: number
+  /** When the store says the row was written; the service compares it, and reads nothing else of it. */
+  updatedAt: unknown
   choices: ReadonlyMap<string, Choices>
   /** What a write keeps: every stored choice, whether this catalogue can change it or not. */
   carried: ReadonlyMap<string, Choices>
@@ -99,7 +101,7 @@ export function rowOf(
   if (typeof answer !== 'object') {
     return refuse()
   }
-  const { version, overrides } = answer as Partial<StoredPreferences>
+  const { version, overrides, updatedAt } = answer as Partial<StoredPreferences>
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
     return refuse()
   }
@@ -112,7 +114,7 @@ export function rowOf(
       choices.set(event.key, choicesOf(record(held), event))
     }
   }
-  return { version, choices, carried: isForWrite ? carriedOf(rows, events) : new Map() }
+  return { version, updatedAt, choices, carried: isForWrite ? carriedOf(rows, events) : new Map() }
 }
 
 /**
