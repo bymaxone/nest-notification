@@ -52,6 +52,13 @@ const SET_LUA = `
   return 1
 `
 
+// The version is compared as text, for the reason `SET_LUA` gives.
+const DELETE_IF_LUA = `
+  if redis.call('HGET', KEYS[1], 'version') ~= ARGV[1] then return 0 end
+  redis.call('DEL', KEYS[1])
+  return 1
+`
+
 /** The stored body. The parser's own message quotes the data, so it is replaced. */
 function bodyOf(data: string): Omit<StoredPreferences, 'version'> {
   try {
@@ -128,6 +135,24 @@ export class RedisNotificationPreferenceStore implements INotificationPreference
    */
   async delete(tenantId: string, userId: string): Promise<void> {
     await this.#redis.del(this.key(tenantId, userId))
+  }
+
+  /**
+   * Atomic compare-and-delete (single `EVAL`).
+   *
+   * @param tenantId - Tenant isolation scope.
+   * @param userId - The user the preferences belong to.
+   * @param version - The version the row must hold.
+   * @returns Whether the row was removed.
+   */
+  async deleteIfVersion(tenantId: string, userId: string, version: number): Promise<boolean> {
+    const removed = await this.#redis.eval(
+      DELETE_IF_LUA,
+      1,
+      this.key(tenantId, userId),
+      String(version)
+    )
+    return Number(removed) === 1
   }
 
   /** `{namespace}:preferences:{hashTenantRecipient(tenantId, userId)}`. */

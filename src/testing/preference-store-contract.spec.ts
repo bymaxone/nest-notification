@@ -113,6 +113,15 @@ describe('notificationPreferenceStoreContract', () => {
     await expect(failures(table({}))).resolves.toEqual([])
   })
 
+  it('holds a store without a conditional delete to no rule about it', async () => {
+    const inner = new InMemoryNotificationPreferenceStore()
+    const without = broken(() => ({}))()
+
+    expect(without.deleteIfVersion).toBeUndefined()
+    expect(inner.deleteIfVersion).toBeDefined()
+    await expect(failures(() => without)).resolves.toEqual([])
+  })
+
   it('fails a store that stops counting after the first replacement', async () => {
     const starts = new Map<string, number>()
     const failed = await failures(
@@ -229,6 +238,8 @@ describe('notificationPreferenceStoreContract', () => {
     recreate: 'never accepts a version of a deleted row on the recreated one',
     racedCreate: 'lets exactly one of many concurrent creates win',
     racedUpdate: 'lets exactly one of many concurrent writes of one version win',
+    conditionalDelete: 'deletes the row only under the version it holds, when the store can',
+    racedConditionalDelete: 'lets exactly one of many concurrent conditional deletes win',
     isolation: 'keeps tenants and users apart',
     boundaries: 'does not join tenantId and userId into an ambiguous key'
   }
@@ -633,6 +644,95 @@ describe('notificationPreferenceStoreContract', () => {
       'a store whose neighbour update reaches the row',
       broken(bleeding('update', 'tenant')),
       { isolation: 'an update for another tenant reached the row' }
+    ],
+    [
+      'a store whose conditional delete ignores the version',
+      broken((inner) => ({
+        deleteIfVersion: async (tenantId, userId) => {
+          const had = (await inner.get(tenantId, userId)) !== null
+          await inner.delete(tenantId, userId)
+          return had
+        }
+      })),
+      {
+        conditionalDelete: 'a conditional delete accepted a version the row had moved past',
+        racedConditionalDelete: 'of 25 concurrent conditional deletes exactly one must win'
+      }
+    ],
+    [
+      'a store whose conditional delete answers true for a row nobody wrote',
+      broken((inner) => ({
+        deleteIfVersion: async (tenantId, userId, version) => {
+          await inner.deleteIfVersion(tenantId, userId, version)
+          return true
+        }
+      })),
+      {
+        conditionalDelete: 'a conditional delete of a row nobody wrote answered true',
+        racedConditionalDelete: 'of 25 concurrent conditional deletes exactly one must win'
+      }
+    ],
+    [
+      'a store whose conditional delete refuses the version the row holds',
+      broken(() => ({ deleteIfVersion: async () => false })),
+      {
+        conditionalDelete: 'a conditional delete refused the version the row holds',
+        racedConditionalDelete: 'of 25 concurrent conditional deletes exactly one must win'
+      }
+    ],
+    [
+      'a store whose refused conditional delete rewrites the row',
+      broken((inner) => ({
+        deleteIfVersion: async (tenantId, userId, version) => {
+          const row = await inner.get(tenantId, userId)
+          if (row && row.version !== version) await inner.set(tenantId, userId, row, row.version)
+          return inner.deleteIfVersion(tenantId, userId, version)
+        }
+      })),
+      { conditionalDelete: 'a refused conditional delete changed the row' }
+    ],
+    [
+      'a store whose conditional delete removes a neighbour',
+      broken((inner) => ({
+        deleteIfVersion: async (tenantId, userId, version) => {
+          await inner.delete(`${tenantId.replace(/_a$/u, '_b')}`, userId)
+          await inner.delete(tenantId, `${userId.replace(/_a$/u, '_b')}`)
+          return inner.deleteIfVersion(tenantId, userId, version)
+        }
+      })),
+      { conditionalDelete: 'a conditional delete reached a neighbour' }
+    ],
+    [
+      'a store whose conditional delete is not atomic',
+      broken((inner) => ({
+        deleteIfVersion: async (tenantId, userId, version) => {
+          const holds = (await inner.get(tenantId, userId))?.version === version
+          if (holds) await inner.delete(tenantId, userId)
+          return holds
+        }
+      })),
+      {
+        racedConditionalDelete: 'of 25 concurrent conditional deletes exactly one must win'
+      }
+    ],
+    [
+      'a store whose conditional delete takes the version of a deleted row',
+      broken((inner) => {
+        let deleted = 0
+        return {
+          deleteIfVersion: async (tenantId, userId, version) => {
+            const row = await inner.get(tenantId, userId)
+            if (row === null || (row.version !== version && version !== deleted)) return false
+            deleted = row.version
+            await inner.delete(tenantId, userId)
+            return true
+          }
+        }
+      }),
+      {
+        conditionalDelete: 'a version of a deleted row removed the recreated one',
+        racedConditionalDelete: 'of 25 concurrent conditional deletes exactly one must win'
+      }
     ],
     [
       'a store that joins the scope',

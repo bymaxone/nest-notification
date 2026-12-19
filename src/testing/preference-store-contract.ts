@@ -195,6 +195,62 @@ const racedUpdate: Body = async (store, scope) => {
   check(accepted === 1, `of ${String(RACERS)} concurrent writes exactly one must win`)
 }
 
+/** `deleteIfVersion` is optional on the port: a store without it is held to no rule about it. */
+const conditionalDelete: Body = async (store, scope) => {
+  const { tenantId, otherTenantId, userId, otherUserId } = scope
+  if (store.deleteIfVersion === undefined) {
+    return
+  }
+  const remove = store.deleteIfVersion.bind(store)
+  check(
+    (await remove(tenantId, userId, 1)) === false,
+    'a conditional delete of a row nobody wrote answered true'
+  )
+  const first = await created(store, scope)
+  await store.set(tenantId, userId, SECOND, first)
+  check(
+    (await remove(tenantId, userId, first)) === false,
+    'a conditional delete accepted a version the row had moved past'
+  )
+  const current = await row(store, tenantId, userId)
+  check(
+    current.version === first + 1 && printed(current) === printed(SECOND),
+    'a refused conditional delete changed the row'
+  )
+  await store.set(otherTenantId, userId, FIRST, null)
+  await store.set(tenantId, otherUserId, FIRST, null)
+  check(
+    (await remove(tenantId, userId, current.version)) === true,
+    'a conditional delete refused the version the row holds'
+  )
+  check((await store.get(tenantId, userId)) === null, 'a conditional delete left the row')
+  check(
+    (await store.get(otherTenantId, userId)) !== null &&
+      (await store.get(tenantId, otherUserId)) !== null,
+    'a conditional delete reached a neighbour'
+  )
+  check(
+    (await remove(tenantId, userId, current.version)) === false,
+    'a second delete answered true'
+  )
+  const version = await created(store, scope)
+  check(version > current.version, 'a recreated row reused a version of the deleted one')
+  check(
+    (await remove(tenantId, userId, current.version)) === false,
+    'a version of a deleted row removed the recreated one'
+  )
+}
+
+const racedConditionalDelete: Body = async (store, scope) => {
+  if (store.deleteIfVersion === undefined) {
+    return
+  }
+  const remove = store.deleteIfVersion.bind(store)
+  const version = await created(store, scope)
+  const removed = await race(() => remove(scope.tenantId, scope.userId, version))
+  check(removed === 1, `of ${String(RACERS)} concurrent conditional deletes exactly one must win`)
+}
+
 const isolation: Body = async (store, scope) => {
   const { tenantId, otherTenantId, userId, otherUserId } = scope
   const version = await created(store, scope)
@@ -238,6 +294,8 @@ const CASES: ReadonlyArray<readonly [string, Body]> = [
   ['never accepts a version of a deleted row on the recreated one', recreate],
   ['lets exactly one of many concurrent creates win', racedCreate],
   ['lets exactly one of many concurrent writes of one version win', racedUpdate],
+  ['deletes the row only under the version it holds, when the store can', conditionalDelete],
+  ['lets exactly one of many concurrent conditional deletes win', racedConditionalDelete],
   ['keeps tenants and users apart', isolation],
   ['does not join tenantId and userId into an ambiguous key', boundaries]
 ]

@@ -97,6 +97,32 @@ describe('RedisNotificationPreferenceStore', () => {
     expect(spy.mock.calls[0]?.[0]).toContain("redis.call('HSET', KEYS[1]")
   })
 
+  it('hands the conditional delete to eval with the version as text', async () => {
+    const redis = new RedisDouble()
+    const store = new RedisNotificationPreferenceStore({ redisClient: redis })
+    await store.set('t', 'u', VALUE, null)
+    const version = (await store.get('t', 'u'))?.version ?? 0
+    const spy = jest.spyOn(redis, 'eval')
+
+    await store.deleteIfVersion('t', 'u', version)
+
+    expect(spy.mock.calls[0]?.[0]).toContain("redis.call('DEL', KEYS[1])")
+    expect(spy.mock.calls[0]?.slice(2)).toContain(String(version))
+  })
+
+  it('removes the row only under the version it holds', async () => {
+    const redis = new RedisDouble()
+    const store = new RedisNotificationPreferenceStore({ redisClient: redis })
+    await store.set('t', 'u', VALUE, null)
+
+    const version = (await store.get('t', 'u'))?.version ?? 0
+
+    expect(await store.deleteIfVersion('t', 'u', version + 1)).toBe(false)
+    expect(await store.get('t', 'u')).not.toBeNull()
+    expect(await store.deleteIfVersion('t', 'u', version)).toBe(true)
+    expect(await store.get('t', 'u')).toBeNull()
+  })
+
   it('uses the notification namespace by default', async () => {
     const redis = new RedisDouble()
     await new RedisNotificationPreferenceStore({ redisClient: redis }).set('t', 'u', VALUE, null)

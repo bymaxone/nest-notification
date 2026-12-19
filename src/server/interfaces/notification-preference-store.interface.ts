@@ -44,4 +44,13 @@ export interface INotificationPreferenceStore {
   ): Promise<boolean>
   /** Removes the row. Idempotent. */
   delete(tenantId: string, userId: string): Promise<void>
+  /**
+   * Removes the row only when it holds `version`, and answers whether it did: an atomic
+   * compare-and-delete, the removal that `set` is the write of.
+   *
+   * Optional. `reset` uses it to audit exactly the row it removed. A store without it is removed
+   * with `delete`, and an `update` that completes between `reset` reading the row and deleting it
+   * is removed without an audit entry: a known limit, closed by implementing this method.
+   */
+  deleteIfVersion?(tenantId: string, userId: string, version: number): Promise<boolean>
 }

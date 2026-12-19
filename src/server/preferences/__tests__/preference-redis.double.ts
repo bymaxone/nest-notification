@@ -28,6 +28,9 @@ export class RedisDouble implements RedisPreferenceLike {
   async eval(script: string, _numKeys: number, ...args: Array<string | number>): Promise<unknown> {
     const [key, expected, data] = args.map(String) as [string, string, string]
     const row = this.rows.get(key)
+    if (script.includes("redis.call('DEL'")) {
+      return row !== undefined && String(row.version) === expected && this.rows.delete(key) ? 1 : 0
+    }
     if (script.includes('HMGET')) {
       return [row?.version ?? null, row?.data ?? null]
     }

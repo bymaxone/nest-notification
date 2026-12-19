@@ -50,9 +50,9 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
       'Awaits of the host Redis client inside the reference store; PushDeviceService calls only listByUser, countByTenant and countAll, and pins and checks what they answer. The other methods have no library caller.'
   },
   'server/preferences/redis-preference.store.ts': {
-    count: 3,
+    count: 4,
     reason:
-      'Awaits of the host Redis client inside the reference store; NotificationPreferencesService calls only get, and pins and checks what it answers. set and delete have no library caller.'
+      'Awaits of the host Redis client inside the reference store; NotificationPreferencesService calls only get and deleteIfVersion, and pins and checks what they answer. set and delete have no library caller.'
   },
   'server/providers/redis-notification-log.repository.ts': {
     count: 2,
@@ -138,7 +138,7 @@ const EXEMPT: Readonly<Record<string, { count: number; reason: string }>> = {
       'The executable contract of a consumer reader: it awaits the reader under test in a spec run by the consumer, and reaches no production bundle.'
   },
   'testing/preference-store-contract.ts': {
-    count: 46,
+    count: 62,
     reason:
       'The executable contract of a consumer store: it awaits the store under test in a spec run by the consumer, and reaches no production bundle.'
   },

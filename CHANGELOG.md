@@ -11,6 +11,28 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Added
+
+- **`deleteIfVersion` on the preference store port (optional).** It removes the row only when it
+  holds the given version and answers whether it did. The in-memory and Redis stores implement it,
+  and `notificationPreferenceStoreContract` pins it for any store that has it.
+
+### Fixed
+
+- **Preference audit entries after a racing reset.** `reset` read the row and then deleted it, so an
+  `update` that completed in between was removed with no audit entry. With `deleteIfVersion`, `reset`
+  removes the row it read, reads again when another write won, and audits the cells of the row it
+  removed. A store without the method keeps `delete`, and the race stays open for it.
+- **Preference audit entries after a lost store reply.** When a write failed with the store's
+  failure, `update` now reads the row once more: a row that holds exactly the written overrides at
+  the next version is the write, so it is audited and answered. One gap remains: a process that dies
+  after the store applied the write, or a client that resends the whole call so that the second run
+  finds nothing to change, leaves no entry.
+
+#### Apply to a derived backend
+
+Implement `deleteIfVersion` in your preference store to close the reset race.
+
 ### Changed
 
 - **`pushDeviceStoreContract` holds two more rules.** A token that two users register at once must
