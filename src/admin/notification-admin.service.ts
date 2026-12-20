@@ -17,6 +17,7 @@ import {
   EmailService,
   NoOpNotificationLogRepository,
   NotificationException,
+  PushDeviceService,
   PushService
 } from '@bymax-one/nest-notification'
 import type {
@@ -26,6 +27,7 @@ import type {
   INotificationLogRepository,
   IOtpStorage,
   IPushProvider,
+  PushDeviceCount,
   ResolvedNotificationOptions
 } from '@bymax-one/nest-notification'
 
@@ -44,6 +46,7 @@ import type {
   AdminDeliveryFilters,
   AdminListDeliveriesInput,
   AdminPreviewInput,
+  AdminPushDeviceTenant,
   AdminSendTestInput,
   AdminSendTestResult,
   AdminTemplateList,
@@ -95,12 +98,17 @@ export class NotificationAdminService {
     @Inject(BYMAX_NOTIFICATION_TEMPLATE_RENDERER)
     private readonly renderer: IEmailTemplateRenderer | null,
     @Optional() @Inject(PushService) private readonly pushService: PushService | null,
-    @Optional() @Inject(EmailService) private readonly emailService: EmailService | null
+    @Optional() @Inject(EmailService) private readonly emailService: EmailService | null,
+    @Optional() @Inject(PushDeviceService) private readonly pushDevices: PushDeviceService | null
   ) {}
 
   /** What the module is configured with: presence, names and numbers, never a credential. */
   describeConfig(): Promise<NotificationAdminConfig> {
-    return withDeadline(this.options.timeoutMs, () => buildConfig(this.sources(), this.options))
+    return withDeadline(
+      this.options.timeoutMs,
+      () => buildConfig(this.sources(), this.options),
+      'config'
+    )
   }
 
   /**
@@ -123,19 +131,26 @@ export class NotificationAdminService {
 
   /** The templates the renderer lists, or `isSupported: false` when it cannot list them. */
   listTemplates(): Promise<AdminTemplateList> {
-    return withDeadline(this.options.timeoutMs, () => listTemplates(orNull(this.renderer)))
+    return withDeadline(
+      this.options.timeoutMs,
+      () => listTemplates(orNull(this.renderer)),
+      'template_renderer'
+    )
   }
 
   /** Renders one template for an operator to look at. Nothing is sent and nothing is written. */
   previewTemplate(input: AdminPreviewInput): Promise<TemplatePreview> {
-    return withDeadline(this.options.timeoutMs, (deadline) =>
-      previewTemplate(
-        orNull(this.renderer),
-        input,
-        this.resolved.global.defaultLocale,
-        this.options,
-        deadline
-      )
+    return withDeadline(
+      this.options.timeoutMs,
+      (deadline) =>
+        previewTemplate(
+          orNull(this.renderer),
+          input,
+          this.resolved.global.defaultLocale,
+          this.options,
+          deadline
+        ),
+      'template_renderer'
     )
   }
 
@@ -162,6 +177,47 @@ export class NotificationAdminService {
     )
   }
 
+  /**
+   * How many push devices one tenant has registered; `null` while `push.devices` is not configured.
+   * The count carries no device, token or user.
+   * @throws NotificationException `INVALID_QUERY`, `PUSH_DEVICE_STORE_UNAVAILABLE`, `STORE_UNAVAILABLE`.
+   */
+  async getPushDeviceCounts(input: AdminPushDeviceTenant): Promise<PushDeviceCount | null> {
+    const tenantId = assertTenantId(Reflect.get(Object(input), 'tenantId'))
+    const devices = this.deviceRegistry()
+    if (devices === null) {
+      return null
+    }
+    return withDeadline(
+      this.options.timeoutMs,
+      (deadline) => deadline.step(() => devices.count({ tenantId })),
+      'push_device_store'
+    )
+  }
+
+  /**
+   * How many push devices the store holds across tenants; `null` while `push.devices` is not
+   * configured. A platform-wide read: the host must authorize it as one. The answer may be
+   * approximate, depending on the store.
+   * @throws NotificationException `PUSH_DEVICE_STORE_UNAVAILABLE`, `STORE_UNAVAILABLE`.
+   */
+  async getPushDeviceCountsPlatform(): Promise<PushDeviceCount | null> {
+    const devices = this.deviceRegistry()
+    if (devices === null) {
+      return null
+    }
+    return withDeadline(
+      this.options.timeoutMs,
+      (deadline) => deadline.step(() => devices.countPlatform()),
+      'push_device_store'
+    )
+  }
+
+  /** The device service, or `null` while `push.devices` is not configured. */
+  private deviceRegistry(): PushDeviceService | null {
+    return this.resolved.push?.devices === undefined ? null : orNull(this.pushDevices)
+  }
+
   /** The delivery list of one scope. */
   private async deliveries(
     tenantId: string | null,
@@ -174,26 +230,32 @@ export class NotificationAdminService {
     }
     const scope: CursorScope = { tenantId, query }
     const readerCursor = cursor === undefined ? undefined : openCursor(scope, cursor)
-    return withDeadline(this.options.timeoutMs, async (deadline) => {
-      const page = await deadline.step(() =>
-        repository.query({
-          tenantId,
-          entryClass: 'delivery',
-          channels: query.channel === undefined ? ['email', 'push', 'otp'] : [query.channel],
-          verbs: verbsFor(query.result),
-          ...(query.template === undefined ? {} : { purpose: query.template }),
-          from: query.from,
-          to: query.to,
-          limit: query.limit,
-          ...(readerCursor === undefined ? {} : { cursor: readerCursor })
-        })
-      )
-      const items = page.items.flatMap((entry) => toDeliveryRecord(entry, tenantId === null) ?? [])
-      return {
-        items,
-        nextCursor: page.nextCursor === null ? null : issueCursor(scope, page.nextCursor)
-      }
-    })
+    return withDeadline(
+      this.options.timeoutMs,
+      async (deadline) => {
+        const page = await deadline.step(() =>
+          repository.query({
+            tenantId,
+            entryClass: 'delivery',
+            channels: query.channel === undefined ? ['email', 'push', 'otp'] : [query.channel],
+            verbs: verbsFor(query.result),
+            ...(query.template === undefined ? {} : { purpose: query.template }),
+            from: query.from,
+            to: query.to,
+            limit: query.limit,
+            ...(readerCursor === undefined ? {} : { cursor: readerCursor })
+          })
+        )
+        const items = page.items.flatMap(
+          (entry) => toDeliveryRecord(entry, tenantId === null) ?? []
+        )
+        return {
+          items,
+          nextCursor: page.nextCursor === null ? null : issueCursor(scope, page.nextCursor)
+        }
+      },
+      'delivery_log'
+    )
   }
 
   /** What the config builder reads. */

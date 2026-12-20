@@ -167,7 +167,11 @@ function pushSection(sources: AdminSources): NotificationAdminConfig['push'] {
     ),
     lastAcceptedAt: observation?.lastAcceptedAt ?? null,
     lastRefusedAt: observation?.lastRefusedAt ?? null,
-    defaultTtlSeconds: sources.resolved.push?.defaultTtlSeconds ?? null
+    defaultTtlSeconds: sources.resolved.push?.defaultTtlSeconds ?? null,
+    devices: {
+      isConfigured: sources.resolved.push?.devices !== undefined,
+      maxDevicesPerUser: sources.resolved.push?.devices?.maxDevicesPerUser ?? null
+    }
   }
 }
 

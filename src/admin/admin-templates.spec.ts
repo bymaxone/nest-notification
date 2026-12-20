@@ -60,14 +60,22 @@ const preview = (
   renderer: IEmailTemplateRenderer | null,
   input: Parameters<typeof previewTemplate>[1]
 ): ReturnType<typeof previewTemplate> =>
-  withDeadline(1000, (deadline) => previewTemplate(renderer, input, 'en', OPTIONS, deadline))
+  withDeadline(
+    1000,
+    (deadline) => previewTemplate(renderer, input, 'en', OPTIONS, deadline),
+    'delivery_log'
+  )
 
 const previewWith = (
   options: ResolvedAdminOptions,
   renderer: IEmailTemplateRenderer | null,
   input: Parameters<typeof previewTemplate>[1]
 ): ReturnType<typeof previewTemplate> =>
-  withDeadline(1000, (deadline) => previewTemplate(renderer, input, 'en', options, deadline))
+  withDeadline(
+    1000,
+    (deadline) => previewTemplate(renderer, input, 'en', options, deadline),
+    'delivery_log'
+  )
 
 /** The code, details and cause of the refusal an attempt raises. */
 async function refusalOf(
@@ -238,8 +246,10 @@ describe('previewTemplate', () => {
         ...recorder([], calls),
         hasTemplate: () => new Promise((resolve) => setTimeout(() => resolve(true), 200))
       }
-      const outcome = withDeadline(100, (deadline) =>
-        previewTemplate(slow, { key: 'known' }, 'en', OPTIONS, deadline)
+      const outcome = withDeadline(
+        100,
+        (deadline) => previewTemplate(slow, { key: 'known' }, 'en', OPTIONS, deadline),
+        'delivery_log'
       ).catch((error: unknown) => error)
 
       await jest.advanceTimersByTimeAsync(300)
@@ -441,8 +451,10 @@ describe('previewTemplate with a deadline that passes between steps', () => {
     new Promise((resolve) => setTimeout(() => resolve(value), 200))
 
   const late = async (renderer: IEmailTemplateRenderer): Promise<unknown> => {
-    const outcome = withDeadline(100, (deadline) =>
-      previewTemplate(renderer, { key: 'known' }, 'en', OPTIONS, deadline)
+    const outcome = withDeadline(
+      100,
+      (deadline) => previewTemplate(renderer, { key: 'known' }, 'en', OPTIONS, deadline),
+      'delivery_log'
     ).catch((error: unknown) => error)
     await jest.advanceTimersByTimeAsync(2000)
     return outcome

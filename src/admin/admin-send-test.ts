@@ -110,7 +110,11 @@ async function secondsLeft(
     return whole
   }
   try {
-    const left = await withDeadline(waitMs, async () => store.remainingSeconds?.(key))
+    const left = await withDeadline(
+      waitMs,
+      async () => store.remainingSeconds?.(key),
+      'test_send_throttle'
+    )
     return typeof left === 'number' && Number.isInteger(left) && left >= 1
       ? Math.min(left, whole)
       : whole
@@ -137,7 +141,10 @@ async function takeSlot(
     })
   }
   if (typeof holder !== 'string' || holder === '') {
-    throw new NotificationException('STORE_UNAVAILABLE', { reason: 'invalid_answer' })
+    throw new NotificationException('STORE_UNAVAILABLE', {
+      reason: 'invalid_answer',
+      store: 'test_send_throttle'
+    })
   }
   return holder
 }
@@ -181,21 +188,23 @@ async function sendUnderSlot(
   const { email, send } = work
   const token = await takeSlot(testSend, work.key, deadline)
   try {
-    const result = await deadline.step(() =>
-      email.sendTemplate({
-        tenantId: send.tenantId,
-        to: send.to,
-        template: send.key,
-        data: send.data,
-        locale: send.locale,
-        userId: send.actorUserId,
-        subjectPrefix: TEST_SUBJECT_PREFIX,
-        auditMetadata: { isTest: true },
-        beforeDispatch: () => {
-          deadline.assertOpen()
-          progress.isDispatching = true
-        }
-      })
+    const result = await deadline.step(
+      () =>
+        email.sendTemplate({
+          tenantId: send.tenantId,
+          to: send.to,
+          template: send.key,
+          data: send.data,
+          locale: send.locale,
+          userId: send.actorUserId,
+          subjectPrefix: TEST_SUBJECT_PREFIX,
+          auditMetadata: { isTest: true },
+          beforeDispatch: () => {
+            deadline.assertOpen()
+            progress.isDispatching = true
+          }
+        }),
+      'email_send'
     )
     return { messageId: result.messageId }
   } catch (caught) {
@@ -233,8 +242,16 @@ export async function sendTest(
   const slot = testSendKey(send.tenantId, send.actorUserId)
   const progress: Progress = { isDispatching: false }
   try {
-    return await withDeadline(sources.options.timeoutMs, (deadline) =>
-      sendUnderSlot(deadline, { email, store: testSend.store, key: slot, send }, progress, testSend)
+    return await withDeadline(
+      sources.options.timeoutMs,
+      (deadline) =>
+        sendUnderSlot(
+          deadline,
+          { email, store: testSend.store, key: slot, send },
+          progress,
+          testSend
+        ),
+      'test_send_throttle'
     )
   } catch (error) {
     // The relay call was handed over and the time ran out: nothing says whether the mail left.

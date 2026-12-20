@@ -478,6 +478,8 @@ type _AdminReads = Expect<
     | 'describeConfig'
     | 'listDeliveries'
     | 'listDeliveriesPlatform'
+    | 'getPushDeviceCounts'
+    | 'getPushDeviceCountsPlatform'
     | 'listTemplates'
     | 'previewTemplate'
     | 'sendTest'
@@ -485,6 +487,12 @@ type _AdminReads = Expect<
 >
 type _AdminConfigAnswer = Expect<
   Equal<Awaited<ReturnType<typeof _admin.describeConfig>>, NotificationAdminConfig>
+>
+type _AdminCountsAnswer = Expect<
+  Equal<Awaited<ReturnType<typeof _admin.getPushDeviceCounts>>, { devices: number } | null>
+>
+type _AdminCountsPlatformAnswer = Expect<
+  Equal<Awaited<ReturnType<typeof _admin.getPushDeviceCountsPlatform>>, { devices: number } | null>
 >
 type _AdminListAnswer = Expect<
   Equal<Awaited<ReturnType<typeof _admin.listDeliveries>>, DeliveryPage>

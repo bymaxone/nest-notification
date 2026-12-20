@@ -11,6 +11,19 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Added
+
+- **`NotificationAdminService.getPushDeviceCounts({ tenantId })` and `getPushDeviceCountsPlatform()`.**
+  `{ devices }` over `PushDeviceService.count` and `countPlatform`, or `null` while `push.devices` is
+  not configured. The platform count is a platform-wide read and may be approximate, depending on
+  the store.
+- **`describeConfig().push.devices`.** `{ isConfigured, maxDevicesPerUser }`; `maxDevicesPerUser` is
+  `null` while the registry is not configured. The id secret is never part of it.
+- **`details.store` on `notification.store_unavailable`.** Every refusal the admin subpath raises
+  names the store that did not answer: `delivery_log`, `test_send_throttle`, `template_renderer`,
+  `push_device_store`, `email_send` or `config`. The code, the status and the other details are
+  unchanged.
+
 ## [1.10.1] - 2026-12-19
 
 ### Added

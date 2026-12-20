@@ -103,6 +103,11 @@ export interface NotificationAdminConfig {
     readonly lastAcceptedAt: number | null
     readonly lastRefusedAt: number | null
     readonly defaultTtlSeconds: number | null
+    /** The device registry: `maxDevicesPerUser` is `null` while it is not configured. */
+    readonly devices: {
+      readonly isConfigured: boolean
+      readonly maxDevicesPerUser: number | null
+    }
   }
   readonly deliveryLog: {
     readonly isReadable: boolean
@@ -119,6 +124,11 @@ export interface NotificationAdminConfig {
     readonly maxPreviewBytes: number
     readonly timeoutMs: number
   }
+}
+
+/** The tenant whose push devices are counted. */
+export interface AdminPushDeviceTenant {
+  readonly tenantId: string
 }
 
 /** The filters every delivery list shares. */
