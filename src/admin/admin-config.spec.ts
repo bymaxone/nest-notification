@@ -26,6 +26,7 @@ const bare = (patch: Partial<AdminSources> = {}): AdminSources => ({
   pushObservation: null,
   logRepository: null,
   isLogReadable: false,
+  isPlatformLogReadable: false,
   ...patch
 })
 
@@ -101,6 +102,7 @@ describe('buildConfig', () => {
       },
       deliveryLog: {
         isReadable: false,
+        isPlatformReadable: false,
         repository: 'none',
         retentionSeconds: null,
         maxEntriesPerTenant: null
@@ -304,6 +306,20 @@ describe('buildConfig', () => {
     })
   })
 
+  it('should say whether the platform entries are readable, apart from the tenants', async () => {
+    const { deliveryLog } = await buildConfig(
+      bare({
+        logRepository: { name: 'prisma' } as never,
+        isLogReadable: true,
+        isPlatformLogReadable: true
+      }),
+      OPTIONS
+    )
+
+    expect(deliveryLog.isReadable).toBe(true)
+    expect(deliveryLog.isPlatformReadable).toBe(true)
+  })
+
   it('should name the repository and its readability', async () => {
     const { deliveryLog } = await buildConfig(
       bare({ logRepository: { name: 'prisma' } as never, isLogReadable: true }),
@@ -312,6 +328,7 @@ describe('buildConfig', () => {
 
     expect(deliveryLog).toEqual({
       isReadable: true,
+      isPlatformReadable: false,
       repository: 'prisma',
       retentionSeconds: null,
       maxEntriesPerTenant: null
@@ -364,6 +381,7 @@ describe('buildConfig', () => {
 
       expect(config.deliveryLog).toEqual({
         isReadable: true,
+        isPlatformReadable: false,
         repository: 'memory',
         retentionSeconds: null,
         maxEntriesPerTenant: null

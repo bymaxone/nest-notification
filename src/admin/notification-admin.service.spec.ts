@@ -135,6 +135,7 @@ describe('NotificationAdminService', () => {
       })
       expect(config.deliveryLog).toEqual({
         isReadable: true,
+        isPlatformReadable: true,
         repository: 'memory',
         retentionSeconds: 604_800,
         maxEntriesPerTenant: 1000

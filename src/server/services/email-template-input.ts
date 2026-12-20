@@ -5,7 +5,7 @@
 
 import { NotificationException } from '../errors/notification-exception'
 import { nullProto, readTyped } from '../utils/read-options'
-import type { EmailSendInput, EmailSendTemplateInput, EmailTag } from './email-inputs'
+import type { EmailSendInput, EmailSendTemplateInput, EmailTag, Scoped } from './email-inputs'
 
 /**
  * The subject of a template send. With no prefix it is what the renderer answered, untouched. With
@@ -14,7 +14,7 @@ import type { EmailSendInput, EmailSendTemplateInput, EmailTag } from './email-i
  *
  * @throws NotificationException `TEMPLATE_RENDER_FAILED` for a prefix and a subject that is not text.
  */
-function prefixedSubject(input: EmailSendTemplateInput, subject: unknown): string {
+function prefixedSubject(input: Scoped<EmailSendTemplateInput>, subject: unknown): string {
   if (input.subjectPrefix === undefined) {
     return subject as string
   }
@@ -35,10 +35,10 @@ function prefixedSubject(input: EmailSendTemplateInput, subject: unknown): strin
  * @returns The input of the send.
  */
 export function templateSendInput(
-  input: EmailSendTemplateInput,
+  input: Scoped<EmailSendTemplateInput>,
   rendered: { subject: string; html: string; text?: string | undefined },
   tags: EmailTag[]
-): EmailSendInput {
+): Scoped<EmailSendInput> {
   // The renderer's answer is the host's object: its fields are read by name, so one it leaves out is
   // absent and not a key planted on the realm root.
   const text = readTyped<string | undefined>(rendered, 'text')

@@ -4,7 +4,9 @@
  *
  * Implements both `INotificationLogRepository` and `INotificationLogReader` over bounded lists:
  * a delivery list and an activity list for each tenant, and one of each across all tenants (what
- * a platform read returns). Each list keeps its newest entries, drops what is older than the
+ * a platform read returns). An entry of the platform itself (`tenantId: null`) has a delivery list
+ * and an activity list of its own, kept apart from every tenant's and left out of the lists across
+ * all tenants. Each list keeps its newest entries, drops what is older than the
  * retention, and never keeps `metadata`. It holds the lists of at most `maxTenants` tenants: a write
  * for one more drops the tenant written least recently. A list that lapsed is released by the first
  * sweep after it, and a write runs a sweep at most once in a retention window; a read releases the
@@ -126,6 +128,8 @@ export class InMemoryNotificationLogRepository
   private readonly bounds: Required<Omit<InMemoryNotificationLogOptions, 'now'>>
   private readonly now: () => number
   private readonly platform: Lists = new Map()
+  /** The lists of the platform's own entries (`tenantId: null`): no tenant's, not `platform`. */
+  private readonly own: Lists = new Map()
   /** The tenants that hold a list, the one written least recently first. */
   private readonly tenants = new Map<string, Lists>()
   private nextSweep = 0
@@ -143,23 +147,31 @@ export class InMemoryNotificationLogRepository
   }
 
   /**
-   * Keeps the entry, without its `metadata`, in its tenant's list and in the platform's.
+   * Keeps the entry, without its `metadata`, in its tenant's list and in the platform's. An entry
+   * with `tenantId: null` goes to the platform's own lists alone.
    *
    * @param entry - The entry to record.
    * @throws NotificationException `INVALID_SCOPE_IDENTIFIER` for a tenant id that is not well-formed
    *   UTF-16; nothing is written.
    */
   async create(entry: NotificationLogEntry): Promise<void> {
-    assertWellFormedId('NotificationLogWriter', 'tenantId', entry.tenantId)
+    const { tenantId } = entry
+    if (tenantId !== null) {
+      assertWellFormedId('NotificationLogWriter', 'tenantId', tenantId)
+    }
     const { metadata: _metadata, ...rest } = entry
     const kept = structuredClone(rest)
     const entryClass = classOfEntry(entry)
     this.sweepWhenDue()
+    if (tenantId === null) {
+      this.push(this.own, entryClass, kept, this.tenantCap(entryClass))
+      return
+    }
     this.push(this.platform, entryClass, kept, this.platformCap(entryClass))
-    const mine = this.liveTenant(entry.tenantId) ?? new Map<NotificationLogClass, Kept[]>()
+    const mine = this.liveTenant(tenantId) ?? new Map<NotificationLogClass, Kept[]>()
     this.push(mine, entryClass, kept, this.tenantCap(entryClass))
-    this.tenants.delete(entry.tenantId)
-    this.tenants.set(entry.tenantId, mine)
+    this.tenants.delete(tenantId)
+    this.tenants.set(tenantId, mine)
     this.evict()
   }
 
@@ -173,9 +185,30 @@ export class InMemoryNotificationLogRepository
    */
   async query(params: NotificationLogQuery): Promise<NotificationLogPage> {
     assertLogQuery(params)
+    return this.page(this.read(params.entryClass, params.tenantId), params)
+  }
+
+  /**
+   * Reads one page of the platform's own entries, newest written first.
+   *
+   * @param params - What to read.
+   * @returns The page; entries older than the retention are not in it.
+   * @throws NotificationException see {@link assertLogQuery}.
+   */
+  async listPlatformEntries(
+    params: Omit<NotificationLogQuery, 'tenantId'>
+  ): Promise<NotificationLogPage> {
+    assertLogQuery({ ...params, tenantId: null })
+    return this.page(this.liveList(this.own, params.entryClass), params)
+  }
+
+  private page(
+    kept: readonly Kept[],
+    params: Omit<NotificationLogQuery, 'tenantId'>
+  ): NotificationLogPage {
     const before = params.cursor === undefined ? Infinity : this.parseCursor(params.cursor)
-    const matching = this.read(params.entryClass, params.tenantId)
-      .filter((kept) => kept.seq < before && this.matches(kept.entry, params))
+    const matching = kept
+      .filter((one) => one.seq < before && this.matches(one.entry, params))
       .reverse()
     const page = matching.slice(0, params.limit)
     const last = page.at(-1)
@@ -245,6 +278,7 @@ export class InMemoryNotificationLogRepository
     this.nextSweep = now + this.bounds.retentionSeconds * MS_PER_SECOND
     for (const tenantId of [...this.tenants.keys()]) this.liveTenant(tenantId)
     for (const entryClass of [...this.platform.keys()]) this.liveList(this.platform, entryClass)
+    for (const entryClass of [...this.own.keys()]) this.liveList(this.own, entryClass)
   }
 
   /** Drops the tenants written longest ago until no more than `maxTenants` are held. */
@@ -255,7 +289,10 @@ export class InMemoryNotificationLogRepository
     }
   }
 
-  private matches(entry: NotificationLogEntry, params: NotificationLogQuery): boolean {
+  private matches(
+    entry: NotificationLogEntry,
+    params: Omit<NotificationLogQuery, 'tenantId'>
+  ): boolean {
     return (
       entry.timestamp >= params.from &&
       entry.timestamp < params.to &&

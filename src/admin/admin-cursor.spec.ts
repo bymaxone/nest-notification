@@ -11,6 +11,7 @@ import type { CursorScope } from './admin-cursor'
 
 const SCOPE: CursorScope = {
   tenantId: 'acme',
+  source: 'tenants',
   query: {
     channel: 'email',
     result: 'sent',

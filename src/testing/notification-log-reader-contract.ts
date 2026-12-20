@@ -188,6 +188,136 @@ async function ages(
   return page.items.map((item) => item.timestamp - scope.now)
 }
 
+/**
+ * The platform's own entries are one list shared by every scope, so a case marks its entries with a
+ * purpose of its own and reads through it.
+ */
+function platformEntry(
+  scope: Scope,
+  age: number,
+  change: Partial<NotificationLogEntry> = {}
+): NotificationLogEntry {
+  return entry(scope, age, { tenantId: null, purpose: scope.tenantId, ...change })
+}
+
+function platformQuery(
+  scope: Scope,
+  change: Partial<Omit<NotificationLogQuery, 'tenantId'>> = {}
+): Omit<NotificationLogQuery, 'tenantId'> {
+  const { tenantId: _tenantId, ...rest } = query(scope, { purpose: scope.tenantId, ...change })
+  return rest
+}
+
+/**
+ * Wraps a case that applies to a reader that can read the platform's entries: a reader without
+ * `listPlatformEntries` does not offer that read, so the case has nothing to check.
+ */
+function whenPlatformReadable(
+  run: (
+    under: NotificationLogReaderUnderTest & { reader: Required<INotificationLogReader> },
+    scope: Scope
+  ) => Promise<void>
+): Case[1] {
+  return async (under, scope): Promise<void> => {
+    if (typeof under.reader.listPlatformEntries === 'function') {
+      await run(under as never, scope)
+    }
+  }
+}
+
+/** The cases of a reader that offers `listPlatformEntries`. */
+const PLATFORM_CASES: readonly Case[] = [
+  [
+    "reads the platform entry and no tenant's, newest first",
+    whenPlatformReadable(async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(platformEntry(scope, 0))
+      await writer.create(entry(scope, 1, { purpose: scope.tenantId }))
+      await writer.create(platformEntry(scope, 2))
+      const page = await reader.listPlatformEntries(platformQuery(scope))
+      check(
+        page.items.map((item) => item.timestamp - scope.now).join() === '2,0',
+        'the platform read holds the platform entries only, newest first'
+      )
+      check(
+        page.items.every((item) => item.tenantId === null),
+        'a platform entry answers a null tenant'
+      )
+    })
+  ],
+  [
+    'keeps the platform entry out of every tenant list and out of the cross-tenant read',
+    whenPlatformReadable(async ({ writer, reader }, scope): Promise<void> => {
+      await writer.create(platformEntry(scope, 0))
+      const own = await reader.query(query(scope, { purpose: scope.tenantId }))
+      const other = await reader.query(
+        query(scope, { tenantId: scope.otherTenantId, purpose: scope.tenantId })
+      )
+      const all = await reader.query(query(scope, { tenantId: null, purpose: scope.tenantId }))
+      check(own.items.length === 0, 'a tenant does not read a platform entry')
+      check(other.items.length === 0, 'another tenant does not read a platform entry')
+      check(all.items.length === 0, 'the cross-tenant read holds the entries of tenants only')
+    })
+  ],
+  [
+    'keeps a tenant named like the platform apart from it',
+    whenPlatformReadable(async ({ writer, reader }, scope): Promise<void> => {
+      const names = ['platform', 'platform:delivery', 'delivery', 'null']
+      await writer.create(platformEntry(scope, 0))
+      for (const [index, tenantId] of names.entries()) {
+        await writer.create(entry(scope, index + 1, { tenantId, purpose: scope.tenantId }))
+      }
+      const platform = await reader.listPlatformEntries(platformQuery(scope))
+      check(
+        platform.items.map((item) => item.timestamp - scope.now).join() === '0',
+        'a tenant entry is not a platform entry, whatever the tenant is called'
+      )
+      for (const tenantId of names) {
+        const page = await reader.query(query(scope, { tenantId, purpose: scope.tenantId }))
+        check(
+          page.items.length === 1 && page.items.every((item) => item.tenantId === tenantId),
+          "a tenant named like the platform reads its own entry and not the platform's"
+        )
+      }
+    })
+  ],
+  [
+    'pages the platform entries with a cursor and answers none for an empty window',
+    whenPlatformReadable(async ({ writer, reader }, scope): Promise<void> => {
+      for (let age = 0; age < 3; age += 1) {
+        await writer.create(platformEntry(scope, age))
+      }
+      const first = await reader.listPlatformEntries(platformQuery(scope, { limit: 2 }))
+      check(first.items.length === 2 && first.nextCursor !== null, 'a full page has a cursor')
+      const second = await reader.listPlatformEntries(
+        platformQuery(scope, { limit: 2, cursor: first.nextCursor })
+      )
+      check(
+        [...first.items, ...second.items].map((item) => item.timestamp - scope.now).join() ===
+          '2,1,0',
+        'the pages hold every platform entry once'
+      )
+      check(second.nextCursor === null, 'the last page has no cursor')
+      const none = await reader.listPlatformEntries(
+        platformQuery(scope, { from: scope.now + 500, to: scope.now + 600 })
+      )
+      check(none.items.length === 0 && none.nextCursor === null, 'an empty window has no item')
+    })
+  ],
+  [
+    'refuses a platform read with a cursor it never issued, without echoing it',
+    whenPlatformReadable(async ({ reader }, scope): Promise<void> => {
+      check(
+        await refused(
+          () => reader.listPlatformEntries(platformQuery(scope, { cursor: PLANTED })),
+          'notification.invalid_query',
+          ['cursor']
+        ),
+        'a cursor the store never issued is refused as INVALID_QUERY naming the cursor'
+      )
+    })
+  ]
+]
+
 const CASES: readonly Case[] = [
   [
     'answers the newest entry first and walks every page once with the cursor',
@@ -224,8 +354,8 @@ const CASES: readonly Case[] = [
         'the tenant sees its own entry only'
       )
       const platform = await reader.query(query(scope, { tenantId: null }))
-      const mine = platform.items.filter((item) =>
-        [scope.tenantId, scope.otherTenantId].includes(item.tenantId)
+      const mine = platform.items.filter(
+        (item) => item.tenantId === scope.tenantId || item.tenantId === scope.otherTenantId
       )
       check(mine.length === 2, 'a platform read holds the entries of both tenants')
     }
@@ -407,5 +537,8 @@ const CASES: readonly Case[] = [
 export function notificationLogReaderContract(
   createUnderTest: NotificationLogReaderFactory
 ): NotificationLogReaderContractCase[] {
-  return CASES.map(([name, run]) => ({ name, run: () => run(createUnderTest(), newScope()) }))
+  return [...CASES, ...PLATFORM_CASES].map(([name, run]) => ({
+    name,
+    run: () => run(createUnderTest(), newScope())
+  }))
 }

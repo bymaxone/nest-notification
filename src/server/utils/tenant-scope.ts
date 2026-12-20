@@ -84,7 +84,7 @@ function refuse(owner: string, label: string, reason: string): NotificationExcep
  *   audit log rewrites (a line or paragraph separator, a bidirectional control), or is not
  *   well-formed UTF-16.
  */
-export function assertIdentifies(owner: string, label: string, value: string): void {
+export function assertIdentifies(owner: string, label: string, value: unknown): void {
   if (typeof value !== 'string') {
     throw refuse(owner, label, `expected a string, received ${typeof value}`)
   }

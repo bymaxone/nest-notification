@@ -11,6 +11,38 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Added
+
+- **The platform's own deliveries, written and read apart from every tenant.**
+  `EmailService.sendPlatformTemplate(input)` sends a template with no tenant and writes the audit
+  entry with `tenantId: null`; its input, `EmailSendPlatformTemplateInput`, is the template input
+  without `tenantId` and `preference`. `send` and `sendTemplate` still refuse a null tenant.
+- **`INotificationLogReader.listPlatformEntries(query)`**, optional: the entries written with a
+  null tenant, in the same page shape as `query`. A reader without it has no platform entries to
+  show. `query({ tenantId: null })` still reads the aggregate of every tenant. Both bundled
+  repositories implement it, and the executable reader contract checks it when present.
+- **`NotificationAdminService.listDeliveriesPlatform({ source })`**, `'tenants'` (the default, the
+  output of before) or `'platform'`, and **`sendTestPlatform({ actorUserId, to, key, locale?, variables? })`**,
+  a test send for the platform's own mail, throttled per administrator on a key space of its own and
+  audited with a null tenant.
+- **`describeConfig().deliveryLog.isPlatformReadable`.**
+
+### Changed
+
+- **BREAKING: `NotificationLogEntry.tenantId` is `string | null`** (`null` is the platform's own
+  entry), and so is **`DeliveryRecord.tenantId`**. A host that implements `INotificationLogRepository`
+  accepts a null tenant on `create`; a host that reads either type narrows it.
+- **BREAKING: a delivery cursor is bound to its `source`.** A cursor issued before this release is
+  refused with `notification.invalid_query`; the caller asks for the first page again.
+
+#### Apply to a derived backend
+
+A host repository takes `tenantId: null` on `create` and keeps those entries out of every tenant's
+list and out of the cross-tenant aggregate; it may add `listPlatformEntries` to make them readable.
+A host that builds or mocks `NotificationAdminConfig` adds `deliveryLog.isPlatformReadable`. A host
+that stores or displays `tenantId` from an entry or a `DeliveryRecord` handles `null`. A stored
+delivery cursor is discarded on upgrade.
+
 ## [1.10.2] - 2026-12-20
 
 ### Added

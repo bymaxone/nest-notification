@@ -12,13 +12,24 @@ import type { CheckedDeliveryQuery } from './admin-validation'
 export interface CursorScope {
   /** The tenant, or `null` for the platform. */
   readonly tenantId: string | null
+  /** Whose entries the list reads; a cursor of one source is no cursor of the other. */
+  readonly source: 'tenants' | 'platform'
   readonly query: Omit<CheckedDeliveryQuery, 'cursor'>
 }
 
 /** A short digest of the scope: tenant or platform, filters, window and page size, in order. */
 function fingerprint(scope: CursorScope): string {
   const { channel, result, template, from, to, limit } = scope.query
-  const parts = [scope.tenantId, channel ?? null, result ?? null, template ?? null, from, to, limit]
+  const parts = [
+    scope.tenantId,
+    scope.source,
+    channel ?? null,
+    result ?? null,
+    template ?? null,
+    from,
+    to,
+    limit
+  ]
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)
 }
 

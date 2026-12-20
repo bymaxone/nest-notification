@@ -8,6 +8,7 @@ import { HttpStatus } from '@nestjs/common'
 
 import { NoOpNotificationLogRepository, NotificationException } from '@bymax-one/nest-notification'
 import type {
+  EmailSendPlatformTemplateInput,
   EmailService,
   INotificationLogRepository,
   NotificationErrorResponse
@@ -27,8 +28,12 @@ import {
   resolveLocale
 } from './admin-validation'
 import { TEST_SUBJECT_PREFIX } from './admin.constants'
-import type { AdminSendTestInput, AdminSendTestResult } from './admin.types'
-import { testSendKey } from './test-send-throttle'
+import type {
+  AdminSendTestInput,
+  AdminSendTestPlatformInput,
+  AdminSendTestResult
+} from './admin.types'
+import { testSendKey, testSendPlatformKey } from './test-send-throttle'
 import type { ITestSendThrottle } from './test-send-throttle'
 
 /** What a test send needs from the module. */
@@ -39,9 +44,9 @@ export interface SendTestSources {
   readonly defaultLocale: string
 }
 
-/** One test send after its checks. */
+/** One test send after its checks; `tenantId` is `null` for a send of the platform itself. */
 interface CheckedSend {
-  readonly tenantId: string
+  readonly tenantId: string | null
   readonly actorUserId: string
   readonly to: string
   readonly key: string
@@ -50,7 +55,7 @@ interface CheckedSend {
 }
 
 /** Reads each field once, then checks them in the order of the contract. */
-function checkInput(raw: unknown, defaultLocale: string): CheckedSend {
+function checkInput(raw: unknown, defaultLocale: string, isPlatform: boolean): CheckedSend {
   if (typeof raw !== 'object' || raw === null) {
     throw invalidField('input')
   }
@@ -60,7 +65,8 @@ function checkInput(raw: unknown, defaultLocale: string): CheckedSend {
   const key = Reflect.get(raw, 'key')
   const locale = Reflect.get(raw, 'locale')
   const variables = Reflect.get(raw, 'variables')
-  const checkedTenant = assertTenantId(tenantId)
+  // The platform has no tenant: a `tenantId` the caller passes to its send is not read.
+  const checkedTenant = isPlatform ? null : assertTenantId(tenantId)
   const checkedActor = assertActorUserId(actorUserId)
   if (typeof to !== 'string') {
     throw new NotificationException('EMAIL_INVALID_RECIPIENT', { reason: 'not_a_single_mailbox' })
@@ -188,22 +194,24 @@ async function sendUnderSlot(
   const { email, send } = work
   const token = await takeSlot(testSend, work.key, deadline)
   try {
+    const envelope: EmailSendPlatformTemplateInput = {
+      to: send.to,
+      template: send.key,
+      data: send.data,
+      locale: send.locale,
+      userId: send.actorUserId,
+      subjectPrefix: TEST_SUBJECT_PREFIX,
+      auditMetadata: { isTest: true },
+      beforeDispatch: () => {
+        deadline.assertOpen()
+        progress.isDispatching = true
+      }
+    }
     const result = await deadline.step(
       () =>
-        email.sendTemplate({
-          tenantId: send.tenantId,
-          to: send.to,
-          template: send.key,
-          data: send.data,
-          locale: send.locale,
-          userId: send.actorUserId,
-          subjectPrefix: TEST_SUBJECT_PREFIX,
-          auditMetadata: { isTest: true },
-          beforeDispatch: () => {
-            deadline.assertOpen()
-            progress.isDispatching = true
-          }
-        }),
+        send.tenantId === null
+          ? email.sendPlatformTemplate(envelope)
+          : email.sendTemplate({ ...envelope, tenantId: send.tenantId }),
       'email_send'
     )
     return { messageId: result.messageId }
@@ -226,9 +234,33 @@ async function sendUnderSlot(
  *   `EMAIL_INVALID_RECIPIENT`, `TEST_SEND_COOLDOWN_ACTIVE`, `TEST_SEND_TIMED_OUT`, `STORE_UNAVAILABLE`, and whatever
  *   `EmailService.sendTemplate` throws.
  */
-export async function sendTest(
+export function sendTest(
   sources: SendTestSources,
   raw: AdminSendTestInput
+): Promise<AdminSendTestResult> {
+  return runTest(sources, raw, false)
+}
+
+/**
+ * Sends one template to one address as a test, as the platform itself: no tenant, the entry audited
+ * with `tenantId: null`, and the administrator's slot in a key space of its own.
+ * @param sources - The module's pieces.
+ * @param raw - The caller's input; each field is read once.
+ * @throws NotificationException the same as {@link sendTest}, and whatever
+ *   `EmailService.sendPlatformTemplate` throws.
+ */
+export function sendTestPlatform(
+  sources: SendTestSources,
+  raw: AdminSendTestPlatformInput
+): Promise<AdminSendTestResult> {
+  return runTest(sources, raw, true)
+}
+
+/** The checks, the slot and the send that {@link sendTest} and {@link sendTestPlatform} share. */
+async function runTest(
+  sources: SendTestSources,
+  raw: unknown,
+  isPlatform: boolean
 ): Promise<AdminSendTestResult> {
   const { testSend } = sources.options
   if (testSend === null || !isAuditing(sources.logRepository)) {
@@ -238,8 +270,11 @@ export async function sendTest(
   if (email === null) {
     throw new NotificationException('EMAIL_PROVIDER_NOT_CONFIGURED')
   }
-  const send = checkInput(raw, sources.defaultLocale)
-  const slot = testSendKey(send.tenantId, send.actorUserId)
+  const send = checkInput(raw, sources.defaultLocale, isPlatform)
+  const slot =
+    send.tenantId === null
+      ? testSendPlatformKey(send.actorUserId)
+      : testSendKey(send.tenantId, send.actorUserId)
   const progress: Progress = { isDispatching: false }
   try {
     return await withDeadline(

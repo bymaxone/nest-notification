@@ -52,3 +52,14 @@ const sha256 = (value: string): string => createHash('sha256').update(value).dig
 export function testSendKey(tenantId: string, actorUserId: string): string {
   return `${TEST_SEND_KEY_PREFIX}${sha256(`${sha256(tenantId)}:${sha256(actorUserId)}`)}`
 }
+
+/**
+ * The slot of one administrator for a test send of the platform itself:
+ * `platform:sha256(actorUserId)` under {@link TEST_SEND_KEY_PREFIX}. A tenant's slot is the prefix
+ * and one 64-character digest, so the two never meet: this one is 9 characters longer and has a
+ * colon where a digest has none.
+ * @param actorUserId - Validated, non-empty.
+ */
+export function testSendPlatformKey(actorUserId: string): string {
+  return `${TEST_SEND_KEY_PREFIX}platform:${sha256(actorUserId)}`
+}

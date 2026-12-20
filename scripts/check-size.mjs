@@ -50,11 +50,14 @@ const PACKAGE = openPackage(ROOT)
 // Testing 12_825 B is the measured 12_795 B plus 30 B: the preference store contract cases for the conditional delete.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
+// Server 82_690 B is the measured 82_660 B plus 30 B: the platform's own deliveries, namely the null-tenant write path of both log repositories, the platform list and its read, and `EmailService.sendPlatformTemplate` with its input checks.
+// Testing 13_466 B is the measured 13_436 B plus 30 B: the five platform cases of the reader contract and the reader's optional `listPlatformEntries`.
+// Admin 10_916 B is the measured 10_886 B plus 30 B: `listDeliveriesPlatform` with its `source`, `sendTestPlatform` on a key space of its own, the cursor bound to its source and `isPlatformReadable`.
 const BUDGETS = [
-  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 81_874 },
+  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 82_690 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
-  { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 12_825 },
+  { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 13_466 },
   { name: 'push (reference adapters)', path: 'dist/push/index.mjs', brotli: 9_243 },
   { name: 'push/fcm (FCM adapter)', path: 'dist/push/fcm/index.mjs', brotli: 10_406 },
   { name: 'push/apns (APNs adapter)', path: 'dist/push/apns/index.mjs', brotli: 10_734 },
@@ -63,7 +66,7 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_956
   },
-  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 10_499 }
+  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 10_916 }
 ]
 
 const fmt = (n) => `${(n / 1024).toFixed(2)} kB`

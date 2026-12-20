@@ -4,7 +4,11 @@
  * @layer domain
  */
 
-import type { EmailSendInput, EmailSendTemplateInput } from './email-inputs'
+import type {
+  EmailSendInput,
+  EmailSendPlatformTemplateInput,
+  EmailSendTemplateInput
+} from './email-inputs'
 
 /**
  * Every field of {@link EmailSendInput}, read by name: a send whose fields come from a class
@@ -59,4 +63,31 @@ export const TEMPLATE_KEYS = [
 export type UnlistedTemplateKey = Exclude<
   keyof EmailSendTemplateInput,
   (typeof TEMPLATE_KEYS)[number]
+>
+
+/**
+ * Every field of {@link EmailSendPlatformTemplateInput}, read by name for the same reason as
+ * {@link SEND_KEYS}. It leaves out `tenantId` and `preference`, which the input has not.
+ */
+export const PLATFORM_TEMPLATE_KEYS = [
+  'to',
+  'template',
+  'data',
+  'locale',
+  'from',
+  'fromName',
+  'replyTo',
+  'tags',
+  'userId',
+  'auditRedactValues',
+  'publishProviderText',
+  'auditMetadata',
+  'subjectPrefix',
+  'beforeDispatch'
+] as const satisfies readonly (keyof EmailSendPlatformTemplateInput)[]
+
+/** The fields of {@link EmailSendPlatformTemplateInput} that {@link PLATFORM_TEMPLATE_KEYS} leaves out. */
+export type UnlistedPlatformKey = Exclude<
+  keyof EmailSendPlatformTemplateInput,
+  (typeof PLATFORM_TEMPLATE_KEYS)[number]
 >

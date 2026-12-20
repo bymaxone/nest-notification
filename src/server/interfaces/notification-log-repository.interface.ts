@@ -79,8 +79,11 @@ export interface NotificationLogEntry {
    * Tenant the event belongs to. `''` on an entry of `NotificationAuditInterceptor` that no
    * `tenantIdResolver` answered for; `metadata.claimedTenantId` then keeps the caller's value,
    * unless it is blank, over 128 characters, not well-formed UTF-16 or holds a control character.
+   * `null` on an entry of the platform itself, which belongs to no tenant: only
+   * `EmailService.sendPlatformTemplate` writes one, and a repository keeps it apart from every
+   * tenant's entries.
    */
-  tenantId: string
+  tenantId: string | null
   /** Channel the event occurred on. */
   channel: NotificationLogChannel
   /** What happened. */
@@ -187,4 +190,15 @@ export interface INotificationLogReader {
    * @throws NotificationException (`INVALID_QUERY`) When `cursor` is not one this reader issued.
    */
   query(params: NotificationLogQuery): Promise<NotificationLogPage>
+  /**
+   * Reads one page of the entries of the platform itself (those written with `tenantId: null`),
+   * newest first. They are in no tenant's list and not in the list `query` answers for
+   * `tenantId: null`, which holds the entries of the tenants. Optional: a reader that leaves it out
+   * holds none, and a caller treats its absence as "platform entries are not readable here".
+   *
+   * @param params - What to read; the same fields as {@link NotificationLogQuery} without a tenant.
+   * @returns The page.
+   * @throws NotificationException (`INVALID_QUERY`) When `cursor` is not one this reader issued.
+   */
+  listPlatformEntries?(params: Omit<NotificationLogQuery, 'tenantId'>): Promise<NotificationLogPage>
 }

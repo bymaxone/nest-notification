@@ -14,6 +14,7 @@ import type {
   NotificationLogQuery
 } from '../server/interfaces/notification-log-repository.interface'
 
+import { PLATFORM_CASE_NAMES } from './__tests__/platform-case-names'
 import { notificationLogReaderContract } from './notification-log-reader-contract'
 
 const ORDER = 'answers the newest entry first and walks every page once with the cursor'
@@ -693,6 +694,8 @@ describe('notificationLogReaderContract', () => {
       (one) => one.name
     )
 
-    expect(new Set(BROKEN.map(([, , name]) => name))).toEqual(new Set(names))
+    expect(new Set([...BROKEN.map(([, , name]) => name), ...PLATFORM_CASE_NAMES])).toEqual(
+      new Set(names)
+    )
   })
 })

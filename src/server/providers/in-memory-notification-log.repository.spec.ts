@@ -512,7 +512,7 @@ describe('an ill-formed tenant id on a write', () => {
     providerName: 'p'
   })
 
-  it.each([[null], [undefined], [7]])(
+  it.each([[undefined], [7]])(
     'refuses %j, which is not a string, and keeps nothing',
     async (tenantId) => {
       const repo = make()
@@ -548,5 +548,93 @@ describe('an ill-formed tenant id on a write', () => {
     const repo = make()
     await repo.create(stamped(''))
     expect(heldKeys(repo)).not.toEqual([])
+  })
+})
+
+describe('InMemoryNotificationLogRepository, the platform bucket', () => {
+  const window = {
+    entryClass: 'delivery',
+    from: 0,
+    to: NOW * 2,
+    limit: 100
+  } as const
+
+  const entry = (patch: Partial<NotificationLogEntry>): NotificationLogEntry => ({
+    timestamp: NOW,
+    tenantId: 't1',
+    channel: 'email',
+    verb: 'sent',
+    recipient: 'john@example.com',
+    providerName: 'p',
+    ...patch
+  })
+
+  it('should keep a null-tenant entry in the platform list alone', async () => {
+    const repo = make()
+    await repo.create(entry({ tenantId: null, purpose: 'own' }))
+    await repo.create(entry({ tenantId: 't1', purpose: 'tenant' }))
+
+    const platform = await repo.listPlatformEntries(window)
+    const aggregate = await repo.query({ ...window, tenantId: null })
+    const tenant = await repo.query({ ...window, tenantId: 't1' })
+
+    expect(platform.items.map((item) => item.purpose)).toEqual(['own'])
+    expect(aggregate.items.map((item) => item.purpose)).toEqual(['tenant'])
+    expect(tenant.items.map((item) => item.purpose)).toEqual(['tenant'])
+  })
+
+  it('should not count the platform entry against a tenant, a tenant list or the tenant cap', async () => {
+    const repo = make({ maxEntriesPerTenant: 1 })
+    await repo.create(entry({ tenantId: null, purpose: 'a' }))
+    await repo.create(entry({ tenantId: null, purpose: 'b' }))
+
+    const platform = await repo.listPlatformEntries(window)
+
+    expect(platform.items.map((item) => item.purpose)).toEqual(['b'])
+    expect(heldLists(repo).has('null')).toBe(false)
+  })
+
+  it('should answer a tenant named platform its own entries and not the platform ones', async () => {
+    const repo = make()
+    await repo.create(entry({ tenantId: null, purpose: 'own' }))
+    await repo.create(entry({ tenantId: 'platform', purpose: 'named' }))
+
+    expect((await repo.listPlatformEntries(window)).items.map((item) => item.purpose)).toEqual([
+      'own'
+    ])
+    expect(
+      (await repo.query({ ...window, tenantId: 'platform' })).items.map((item) => item.purpose)
+    ).toEqual(['named'])
+  })
+
+  it('should drop a platform entry once its retention has passed', async () => {
+    let now = NOW
+    const repo = make({ now: () => now, retentionSeconds: 10 })
+    await repo.create(entry({ tenantId: null }))
+    now += 11_000
+
+    expect((await repo.listPlatformEntries(window)).items).toEqual([])
+  })
+
+  it('should let go of the platform own list on the first write after its retention', async () => {
+    let now = NOW
+    const repo = make({ now: () => now, retentionSeconds: 10 })
+    await repo.create(entry({ tenantId: null }))
+    const held = (): number => {
+      const own: unknown = Reflect.get(repo, 'own')
+      if (!(own instanceof Map)) throw new Error('not a Map')
+      return own.size
+    }
+    expect(held()).toBe(1)
+    now += 11_000
+    await repo.create(entry({ tenantId: 't1', timestamp: now }))
+
+    expect(held()).toBe(0)
+  })
+
+  it('should refuse a platform read with a limit outside its bounds', async () => {
+    await expect(make().listPlatformEntries({ ...window, limit: 0 })).rejects.toMatchObject({
+      code: 'notification.invalid_query'
+    })
   })
 })

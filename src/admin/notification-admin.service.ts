@@ -27,6 +27,7 @@ import type {
   INotificationLogRepository,
   IOtpStorage,
   IPushProvider,
+  NotificationLogQuery,
   PushDeviceCount,
   ResolvedNotificationOptions
 } from '@bymax-one/nest-notification'
@@ -38,16 +39,20 @@ import type { CursorScope } from './admin-cursor'
 import { withDeadline } from './admin-deadline'
 import { toDeliveryRecord, verbsFor } from './admin-delivery'
 import type { ResolvedAdminOptions } from './admin-options'
-import { sendTest } from './admin-send-test'
+import { sendTest, sendTestPlatform } from './admin-send-test'
+import type { SendTestSources } from './admin-send-test'
 import { listTemplates, previewTemplate } from './admin-templates'
-import { assertTenantId, checkDeliveryFilters } from './admin-validation'
+import { assertSource, assertTenantId, checkDeliveryFilters } from './admin-validation'
 import { BYMAX_NOTIFICATION_ADMIN_OPTIONS } from './admin.constants'
 import type {
   AdminDeliveryFilters,
+  AdminDeliverySource,
   AdminListDeliveriesInput,
+  AdminListPlatformDeliveriesInput,
   AdminPreviewInput,
   AdminPushDeviceTenant,
   AdminSendTestInput,
+  AdminSendTestPlatformInput,
   AdminSendTestResult,
   AdminTemplateList,
   DeliveryPage,
@@ -68,6 +73,15 @@ function isReader(
     repository !== null &&
     !(repository instanceof NoOpNotificationLogRepository) &&
     typeof Reflect.get(repository, 'query') === 'function'
+  )
+}
+
+/** Whether a readable repository also reads the platform's own entries. */
+function isPlatformReader(
+  repository: INotificationLogRepository | null
+): repository is INotificationLogRepository & Required<INotificationLogReader> {
+  return (
+    isReader(repository) && typeof Reflect.get(repository, 'listPlatformEntries') === 'function'
   )
 }
 
@@ -118,15 +132,18 @@ export class NotificationAdminService {
    */
   async listDeliveries(input: AdminListDeliveriesInput): Promise<DeliveryPage> {
     const tenantId = assertTenantId(Reflect.get(Object(input), 'tenantId'))
-    return this.deliveries(tenantId, input)
+    return this.deliveries(tenantId, 'tenants', input)
   }
 
   /**
-   * Every tenant's deliveries, newest first; each record carries its `tenantId`. This is a
-   * platform-wide read: the host must authorize it as one.
+   * Every tenant's deliveries, newest first; each record carries its `tenantId`. With
+   * `source: 'platform'` it lists what the platform sent itself instead, each record with
+   * `tenantId: null`. This is a platform-wide read: the host must authorize it as one.
+   * @throws NotificationException `INVALID_QUERY`, `LIMIT_EXCEEDED`, `DELIVERY_LOG_NOT_CONFIGURED`
+   *   (also for `source: 'platform'` on a reader without `listPlatformEntries`), `STORE_UNAVAILABLE`.
    */
-  listDeliveriesPlatform(input: AdminDeliveryFilters): Promise<DeliveryPage> {
-    return this.deliveries(null, input)
+  async listDeliveriesPlatform(input: AdminListPlatformDeliveriesInput): Promise<DeliveryPage> {
+    return this.deliveries(null, assertSource(Reflect.get(Object(input), 'source')), input)
   }
 
   /** The templates the renderer lists, or `isSupported: false` when it cannot list them. */
@@ -166,15 +183,32 @@ export class NotificationAdminService {
    *   of `EmailService.sendTemplate`.
    */
   sendTest(input: AdminSendTestInput): Promise<AdminSendTestResult> {
-    return sendTest(
-      {
-        options: this.options,
-        email: orNull(this.emailService),
-        logRepository: orNull(this.logRepository),
-        defaultLocale: this.resolved.global.defaultLocale
-      },
-      input
-    )
+    return sendTest(this.testSources(), input)
+  }
+
+  /** What a test send needs from the module. */
+  private testSources(): SendTestSources {
+    return {
+      options: this.options,
+      email: orNull(this.emailService),
+      logRepository: orNull(this.logRepository),
+      defaultLocale: this.resolved.global.defaultLocale
+    }
+  }
+
+  /**
+   * Sends one template to one address as a test of the platform itself, which has no tenant: the
+   * send is audited with `tenantId: null` and `metadata.isTest`, and one administrator sends one such
+   * test per `testSend.cooldownSeconds`, apart from the tests of any tenant. Read it back with
+   * `listDeliveriesPlatform({ source: 'platform' })`.
+   *
+   * Authorization is the host's: guard the route as a platform route, take `actorUserId` from the
+   * authenticated principal, and pass the administrator's own verified address as `to`.
+   * @throws NotificationException the same as {@link NotificationAdminService.sendTest}, except that
+   *   there is no tenant to refuse.
+   */
+  sendTestPlatform(input: AdminSendTestPlatformInput): Promise<AdminSendTestResult> {
+    return sendTestPlatform(this.testSources(), input)
   }
 
   /**
@@ -221,30 +255,33 @@ export class NotificationAdminService {
   /** The delivery list of one scope. */
   private async deliveries(
     tenantId: string | null,
+    source: AdminDeliverySource,
     input: AdminDeliveryFilters
   ): Promise<DeliveryPage> {
     const { cursor, ...query } = checkDeliveryFilters(input, this.options)
     const repository = orNull(this.logRepository)
-    if (!isReader(repository)) {
+    if (!isReader(repository) || (source === 'platform' && !isPlatformReader(repository))) {
       throw new NotificationException('DELIVERY_LOG_NOT_CONFIGURED')
     }
-    const scope: CursorScope = { tenantId, query }
+    const scope: CursorScope = { tenantId, source, query }
     const readerCursor = cursor === undefined ? undefined : openCursor(scope, cursor)
     return withDeadline(
       this.options.timeoutMs,
       async (deadline) => {
+        const read: Omit<NotificationLogQuery, 'tenantId'> = {
+          entryClass: 'delivery',
+          channels: query.channel === undefined ? ['email', 'push', 'otp'] : [query.channel],
+          verbs: verbsFor(query.result),
+          ...(query.template === undefined ? {} : { purpose: query.template }),
+          from: query.from,
+          to: query.to,
+          limit: query.limit,
+          ...(readerCursor === undefined ? {} : { cursor: readerCursor })
+        }
         const page = await deadline.step(() =>
-          repository.query({
-            tenantId,
-            entryClass: 'delivery',
-            channels: query.channel === undefined ? ['email', 'push', 'otp'] : [query.channel],
-            verbs: verbsFor(query.result),
-            ...(query.template === undefined ? {} : { purpose: query.template }),
-            from: query.from,
-            to: query.to,
-            limit: query.limit,
-            ...(readerCursor === undefined ? {} : { cursor: readerCursor })
-          })
+          source === 'platform' && isPlatformReader(repository)
+            ? repository.listPlatformEntries(read)
+            : repository.query({ ...read, tenantId })
         )
         const items = page.items.flatMap(
           (entry) => toDeliveryRecord(entry, tenantId === null) ?? []
@@ -267,7 +304,8 @@ export class NotificationAdminService {
       pushProvider: orNull(this.pushProvider),
       pushObservation: this.pushService?.getCredentialObservation() ?? null,
       logRepository: orNull(this.logRepository),
-      isLogReadable: isReader(orNull(this.logRepository))
+      isLogReadable: isReader(orNull(this.logRepository)),
+      isPlatformLogReadable: isPlatformReader(orNull(this.logRepository))
     }
   }
 }
