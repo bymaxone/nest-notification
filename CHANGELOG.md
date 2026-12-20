@@ -34,6 +34,11 @@ the entries that carry one, is the compatibility contract — read it, not the n
   accepts a null tenant on `create`; a host that reads either type narrows it.
 - **BREAKING: a delivery cursor is bound to its `source`.** A cursor issued before this release is
   refused with `notification.invalid_query`; the caller asks for the first page again.
+- **The executable reader contract in `./testing` is stricter.** It now checks that a tenant reads
+  its own entry (a positive control, so a reader that answers nothing no longer passes the
+  isolation cases) and that tenants named like the platform's own bucket (`platform`,
+  `platform:delivery`, `delivery`, `null`) read their own entries and not the platform's. A
+  reader that passed the contract before can fail it now.
 
 #### Apply to a derived backend
 
@@ -42,6 +47,9 @@ list and out of the cross-tenant aggregate; it may add `listPlatformEntries` to 
 A host that builds or mocks `NotificationAdminConfig` adds `deliveryLog.isPlatformReadable`. A host
 that stores or displays `tenantId` from an entry or a `DeliveryRecord` handles `null`. A stored
 delivery cursor is discarded on upgrade.
+
+Run your reader through the updated `./testing` contract: it must return a tenant's own entries, including
+for a tenant named like the platform's bucket, or a case now fails.
 
 ## [1.10.2] - 2026-12-20
 

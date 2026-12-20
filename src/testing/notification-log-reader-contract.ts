@@ -273,7 +273,7 @@ const PLATFORM_CASES: readonly Case[] = [
       for (const tenantId of names) {
         const page = await reader.query(query(scope, { tenantId, purpose: scope.tenantId }))
         check(
-          page.items.length === 1 && page.items.map((item) => item.tenantId).join() === tenantId,
+          page.items.map((item) => item.tenantId).join() === tenantId,
           "a tenant named like the platform reads its own entry and not the platform's"
         )
       }
