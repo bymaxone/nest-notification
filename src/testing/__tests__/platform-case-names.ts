@@ -18,6 +18,10 @@ export const PLATFORM_PAGES =
 export const PLATFORM_CURSOR =
   'refuses a platform read with a cursor it never issued, without echoing it'
 
+/** Case: a reader without `listPlatformEntries` answers a platform entry to no query. */
+export const PLATFORM_UNREAD =
+  'keeps a platform entry out of every query of a reader that cannot read the platform'
+
 /** Every platform case name, in the order the contract runs them. */
 export const PLATFORM_CASE_NAMES = [
   PLATFORM_READ,

@@ -225,6 +225,36 @@ function whenPlatformReadable(
   }
 }
 
+/**
+ * The case of a reader that does not offer `listPlatformEntries`: the platform's entry is written
+ * all the same, and no query it does offer may answer it, whichever tenant the query names.
+ */
+const PLATFORM_UNREAD_CASE: Case = [
+  'keeps a platform entry out of every query of a reader that cannot read the platform',
+  async ({ writer, reader }, scope): Promise<void> => {
+    if (typeof reader.listPlatformEntries === 'function') {
+      return
+    }
+    await writer.create(platformEntry(scope, 0))
+    const tenants = [
+      scope.tenantId,
+      scope.otherTenantId,
+      null,
+      'platform',
+      'platform:delivery',
+      'delivery',
+      'null'
+    ]
+    for (const tenantId of tenants) {
+      const page = await reader.query(query(scope, { tenantId, purpose: scope.tenantId }))
+      check(
+        page.items.length === 0,
+        'a reader that cannot read the platform answers its entry to no query'
+      )
+    }
+  }
+]
+
 /** The cases of a reader that offers `listPlatformEntries`. */
 const PLATFORM_CASES: readonly Case[] = [
   [
@@ -537,7 +567,7 @@ const CASES: readonly Case[] = [
 export function notificationLogReaderContract(
   createUnderTest: NotificationLogReaderFactory
 ): NotificationLogReaderContractCase[] {
-  return [...CASES, ...PLATFORM_CASES].map(([name, run]) => ({
+  return [...CASES, ...PLATFORM_CASES, PLATFORM_UNREAD_CASE].map(([name, run]) => ({
     name,
     run: () => run(createUnderTest(), newScope())
   }))
