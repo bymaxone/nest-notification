@@ -34,10 +34,12 @@ export interface Deadline {
 /**
  * Runs `work` and answers `notification.store_unavailable` when it takes longer than `timeoutMs`
  * or fails for a reason that is not already a {@link NotificationException}; the original error is
- * on `cause`. A refusal the work raised itself passes through unchanged.
+ * on `cause`. A `notification.store_unavailable` the work raised itself keeps the store it names and
+ * gains the pending one when it names none; a refusal with any other code passes through unchanged.
  * @param timeoutMs - The longest the work may take.
  * @param work - The read; it awaits only through `deadline.step()`.
- * @param store - The store the read asks; every refusal carries it as `details.store`.
+ * @param store - The store the read asks; the `notification.store_unavailable` this raises carries
+ * it as `details.store` unless the work's own refusal already named one.
  */
 export async function withDeadline<T>(
   timeoutMs: number,
