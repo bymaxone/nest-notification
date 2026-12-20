@@ -55,7 +55,7 @@ delivery cursor is discarded on upgrade.
 
 Run your reader through the updated `./testing` contract: it must return a tenant's own entries, including
 for a tenant named like the platform's bucket, or a case now fails.
-A reader without `listPlatformEntries` must still answer a platform entry to no query.
+A reader without `listPlatformEntries` must answer a platform entry to no query.
 
 ## [1.10.2] - 2026-12-20
 
