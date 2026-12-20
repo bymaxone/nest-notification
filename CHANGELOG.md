@@ -11,6 +11,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-20
+
 ### Added
 
 - **The platform's own deliveries, written and read apart from every tenant.**
@@ -2995,7 +2997,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.10.2...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/bymaxone/nest-notification/compare/v1.10.2...v1.11.0
 [1.10.2]: https://github.com/bymaxone/nest-notification/compare/v1.10.1...v1.10.2
 [1.10.1]: https://github.com/bymaxone/nest-notification/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/bymaxone/nest-notification/compare/v1.9.1...v1.10.0
