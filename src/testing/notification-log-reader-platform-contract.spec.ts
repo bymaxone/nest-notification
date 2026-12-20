@@ -1,7 +1,7 @@
 /**
  * @fileoverview Proves the platform cases of the log reader contract: the reference repository
- * passes each, a reader without `listPlatformEntries` has nothing to fail, and a reader broken in
- * one rule fails the case that holds it.
+ * passes each, a reader without `listPlatformEntries` is held only to the case that no query
+ * answers a platform entry, and a reader broken in one rule fails the case that holds it.
  * @layer test
  */
 
