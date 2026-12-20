@@ -24,6 +24,7 @@ export type {
   AdminListDeliveriesInput,
   AdminOtpPurpose,
   AdminPreviewInput,
+  AdminPushDeviceTenant,
   AdminSendTestInput,
   AdminSendTestResult,
   AdminTemplate,

@@ -653,7 +653,7 @@ describe('NotificationAdminService.sendTest', () => {
       const error = await failure(service.sendTest(input()))
 
       expect(error.code).toBe('notification.store_unavailable')
-      expect(detailsOf(error)).toEqual({ reason: 'invalid_answer' })
+      expect(detailsOf(error)).toEqual({ reason: 'invalid_answer', store: 'test_send_throttle' })
       expect(relay.send).not.toHaveBeenCalled()
     })
   })

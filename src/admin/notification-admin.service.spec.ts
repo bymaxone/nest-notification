@@ -130,7 +130,8 @@ describe('NotificationAdminService', () => {
         credentialState: 'missing',
         lastAcceptedAt: null,
         lastRefusedAt: null,
-        defaultTtlSeconds: null
+        defaultTtlSeconds: null,
+        devices: { isConfigured: false, maxDevicesPerUser: null }
       })
       expect(config.deliveryLog).toEqual({
         isReadable: true,

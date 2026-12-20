@@ -96,7 +96,8 @@ describe('buildConfig', () => {
         credentialState: 'missing',
         lastAcceptedAt: null,
         lastRefusedAt: null,
-        defaultTtlSeconds: null
+        defaultTtlSeconds: null,
+        devices: { isConfigured: false, maxDevicesPerUser: null }
       },
       deliveryLog: {
         isReadable: false,
