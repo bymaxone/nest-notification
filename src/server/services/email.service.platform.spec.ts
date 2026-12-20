@@ -43,6 +43,21 @@ describe('EmailService.sendPlatformTemplate', () => {
     )
   })
 
+  it('should name EmailService when the realm is refused', async () => {
+    const { service } = build()
+    Object.defineProperty(Object.prototype, 'zzPlatformPlant', { value: 1, configurable: true })
+    const answer = service.sendPlatformTemplate(INPUT)
+    Reflect.deleteProperty(Object.prototype, 'zzPlatformPlant')
+
+    const reason = await answer.then(
+      () => 'resolved',
+      (error: { getResponse: () => { error: { message: string } } }) =>
+        error.getResponse().error.message
+    )
+
+    expect(reason).toContain('[EmailService]')
+  })
+
   it('should audit a failed send under a null tenant too', async () => {
     const { service, provider, audit } = build()
     provider.send.mockRejectedValueOnce(new Error('relay down'))

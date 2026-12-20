@@ -248,12 +248,11 @@ const PLATFORM_CASES: readonly Case[] = [
     'keeps the platform entry out of every tenant list and out of the cross-tenant read',
     whenPlatformReadable(async ({ writer, reader }, scope): Promise<void> => {
       await writer.create(platformEntry(scope, 0))
-      const own = await reader.query(query(scope, { purpose: scope.tenantId }))
-      const other = await reader.query(
-        query(scope, { tenantId: scope.otherTenantId, purpose: scope.tenantId })
-      )
+      await writer.create(entry(scope, 1))
+      const own = await reader.query(query(scope))
+      const other = await reader.query(query(scope, { tenantId: scope.otherTenantId }))
       const all = await reader.query(query(scope, { tenantId: null, purpose: scope.tenantId }))
-      check(own.items.length === 0, 'a tenant does not read a platform entry')
+      check(own.items.length === 1, 'a tenant does not read a platform entry')
       check(other.items.length === 0, 'another tenant does not read a platform entry')
       check(all.items.length === 0, 'the cross-tenant read holds the entries of tenants only')
     })
@@ -263,8 +262,8 @@ const PLATFORM_CASES: readonly Case[] = [
     whenPlatformReadable(async ({ writer, reader }, scope): Promise<void> => {
       const names = ['platform', 'platform:delivery', 'delivery', 'null']
       await writer.create(platformEntry(scope, 0))
-      for (const [index, tenantId] of names.entries()) {
-        await writer.create(entry(scope, index + 1, { tenantId, purpose: scope.tenantId }))
+      for (const tenantId of names) {
+        await writer.create(entry(scope, 1, { tenantId, purpose: scope.tenantId }))
       }
       const platform = await reader.listPlatformEntries(platformQuery(scope))
       check(
@@ -274,7 +273,7 @@ const PLATFORM_CASES: readonly Case[] = [
       for (const tenantId of names) {
         const page = await reader.query(query(scope, { tenantId, purpose: scope.tenantId }))
         check(
-          page.items.length === 1 && page.items.every((item) => item.tenantId === tenantId),
+          page.items.length === 1 && page.items.map((item) => item.tenantId).join() === tenantId,
           "a tenant named like the platform reads its own entry and not the platform's"
         )
       }

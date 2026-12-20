@@ -353,6 +353,25 @@ describe('RedisNotificationLogRepository, the platform bucket', () => {
     expect(redis.calls[0]?.keys.some((key) => key.includes('p:'))).toBe(false)
   })
 
+  it('should write the platform entry to the sequence and the platform list with its own script', async () => {
+    const redis = new LogRedisDouble()
+    const repository = make({}, redis)
+
+    await repository.create(entry({ tenantId: null }))
+    await repository.create(entry({ tenantId: 't1' }))
+
+    const [platform, tenant] = redis.calls
+    expect(platform?.keys).toEqual([
+      '{notification:log}:seq',
+      `{notification:log}:t:${digest('platform:delivery')}`
+    ])
+    expect(platform?.script).not.toContain('KEYS[3]')
+    expect(tenant?.script).toContain('KEYS[3]')
+    expect(platform?.args).toHaveLength(3)
+    expect(Number(platform?.args[1])).toBeGreaterThan(0)
+    expect(platform?.args[2]).toBe(tenant?.args[3])
+  })
+
   it('should read the platform entry from listPlatformEntries and from no other read', async () => {
     const repository = make()
     await repository.create(entry({ tenantId: null }))

@@ -152,6 +152,18 @@ describe('NotificationAdminService, the platform delivery source', () => {
     }
   )
 
+  it('should name the source field in the refusal and nothing else', async () => {
+    const { service } = await build()
+
+    const error = (await service
+      .listDeliveriesPlatform({ ...WINDOW, source: 'all' } as never)
+      .catch((caught: unknown) => caught)) as NotificationException
+
+    expect(error.getResponse()).toMatchObject({
+      error: { details: { field: 'source' } }
+    })
+  })
+
   it('should answer delivery_log_not_configured for the platform of a reader that cannot read it', async () => {
     const { service, repo } = await build(
       {},

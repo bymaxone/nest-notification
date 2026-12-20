@@ -98,6 +98,31 @@ const BROKEN: Array<[string, Reader, string, string]> = [
     'a platform entry answers a null tenant'
   ],
   [
+    'answers one platform entry under a tenant',
+    {
+      platform: async (inner, params) => {
+        const page = await inner.platform(params)
+        return {
+          ...page,
+          items: page.items.map((item, index) =>
+            index === 0 ? { ...item, tenantId: 'acme' } : item
+          )
+        }
+      }
+    },
+    PLATFORM_READ,
+    'a platform entry answers a null tenant'
+  ],
+  [
+    'adds the entries of tenants to the platform read',
+    {
+      platform: (inner, params) =>
+        merged(inner.platform(params), inner.query({ ...params, tenantId: null }))
+    },
+    PLATFORM_READ,
+    'the platform read holds the platform entries only, newest first'
+  ],
+  [
     'adds the platform entries to a tenant read',
     {
       query: (inner, params) =>
@@ -107,6 +132,17 @@ const BROKEN: Array<[string, Reader, string, string]> = [
     },
     PLATFORM_APART,
     'a tenant does not read a platform entry'
+  ],
+  [
+    'adds the platform entries to the read of a tenant that holds nothing',
+    {
+      query: async (inner, params) => {
+        const page = await inner.query(params)
+        return params.tenantId !== null && page.items.length === 0 ? inner.platform(params) : page
+      }
+    },
+    PLATFORM_APART,
+    'another tenant does not read a platform entry'
   ],
   [
     'adds the platform entries to the cross-tenant read',
@@ -136,6 +172,41 @@ const BROKEN: Array<[string, Reader, string, string]> = [
     },
     PLATFORM_NAMED,
     "a tenant named like the platform reads its own entry and not the platform's"
+  ],
+  [
+    'answers the entry of a tenant named platform twice',
+    {
+      query: (inner, params) =>
+        params.tenantId === 'platform'
+          ? merged(inner.query(params), inner.query(params))
+          : inner.query(params)
+    },
+    PLATFORM_NAMED,
+    "a tenant named like the platform reads its own entry and not the platform's"
+  ],
+  [
+    'answers a short first platform page with a cursor',
+    {
+      platform: async (inner, params) => {
+        const page = await inner.platform(params)
+        return params.cursor === undefined
+          ? { items: page.items.slice(0, 1), nextCursor: 'x' }
+          : page
+      }
+    },
+    PLATFORM_PAGES,
+    'a full page has a cursor'
+  ],
+  [
+    'answers a cursor for an empty platform window',
+    {
+      platform: async (inner, params) => {
+        const page = await inner.platform(params)
+        return page.items.length === 0 ? { ...page, nextCursor: 'x' } : page
+      }
+    },
+    PLATFORM_PAGES,
+    'an empty window has no item'
   ],
   [
     'never answers a platform cursor',
