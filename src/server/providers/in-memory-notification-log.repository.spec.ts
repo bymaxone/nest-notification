@@ -585,12 +585,15 @@ describe('InMemoryNotificationLogRepository, the platform bucket', () => {
 
   it('should not count the platform entry against a tenant, a tenant list or the tenant cap', async () => {
     const repo = make({ maxEntriesPerTenant: 1 })
+    await repo.create(entry({ tenantId: 't1', purpose: 'held' }))
     await repo.create(entry({ tenantId: null, purpose: 'a' }))
     await repo.create(entry({ tenantId: null, purpose: 'b' }))
 
     const platform = await repo.listPlatformEntries(window)
+    const tenant = await repo.query({ ...window, tenantId: 't1' })
 
     expect(platform.items.map((item) => item.purpose)).toEqual(['b'])
+    expect(tenant.items.map((item) => item.purpose)).toEqual(['held'])
     expect(heldLists(repo).has('null')).toBe(false)
   })
 

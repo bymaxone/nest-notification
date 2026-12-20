@@ -426,11 +426,12 @@ describe('RedisNotificationLogRepository, the platform bucket', () => {
   it('should refuse a platform read with a malformed query, naming the field', async () => {
     const repository = make()
 
-    await expect(
-      repository.listPlatformEntries({ ...window(null), limit: 0 })
-    ).rejects.toMatchObject({
-      code: 'notification.invalid_query'
-    })
+    const refusal = await repository
+      .listPlatformEntries({ ...window(null), limit: 0 })
+      .catch((error: unknown) => error)
+
+    expect(refusal).toMatchObject({ code: 'notification.invalid_query' })
+    expect(detailsOf(refusal)).toEqual({ field: 'limit' })
   })
 
   it('should accept a null tenant on a write where an ill-formed one is refused', async () => {
