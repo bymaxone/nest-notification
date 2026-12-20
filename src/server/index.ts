@@ -17,6 +17,7 @@ export {
   type EmailAuditMark,
   type EmailDeliveryResult,
   type EmailSendInput,
+  type EmailSendPlatformTemplateInput,
   type EmailSendTemplateInput
 } from './services/email.service'
 export {

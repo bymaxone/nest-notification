@@ -6,6 +6,8 @@
  * @layer infrastructure
  */
 
+import { createHash } from 'node:crypto'
+
 import { notificationLogReaderContract } from '../../testing/notification-log-reader-contract'
 import type { NotificationLogEntry } from '../interfaces/notification-log-repository.interface'
 import { LogRedisDouble } from './__tests__/log-redis.double'
@@ -196,7 +198,7 @@ describe('RedisNotificationLogRepository', () => {
     const high = String.fromCharCode(0xd800)
     const low = String.fromCharCode(0xdc00)
 
-    it.each([[null], [undefined], [7]])(
+    it.each([[undefined], [7]])(
       'refuses %j, which is not a string, and writes nothing',
       async (tenantId) => {
         const redis = new LogRedisDouble()
@@ -334,5 +336,108 @@ describe('RedisNotificationLogRepository', () => {
     const repo = new RedisNotificationLogRepository({ redisClient: new LogRedisDouble() })
     await repo.create(entry({ timestamp: Date.now() }))
     expect((await repo.query({ ...window('t1'), to: Date.now() + 1000 })).items).toHaveLength(1)
+  })
+})
+
+describe('RedisNotificationLogRepository, the platform bucket', () => {
+  const digest = (value: string): string => createHash('sha256').update(value).digest('hex')
+
+  it('should write the platform entry with one call that touches its own list only', async () => {
+    const redis = new LogRedisDouble()
+    const repository = make({}, redis)
+
+    await repository.create(entry({ tenantId: null }))
+
+    expect(redis.calls).toHaveLength(1)
+    expect(redis.calls[0]?.keys).toHaveLength(2)
+    expect(redis.calls[0]?.keys.some((key) => key.includes('p:'))).toBe(false)
+  })
+
+  it('should write the platform entry to the sequence and the platform list with its own script', async () => {
+    const redis = new LogRedisDouble()
+    const repository = make({}, redis)
+
+    await repository.create(entry({ tenantId: null }))
+    await repository.create(entry({ tenantId: 't1' }))
+
+    const [platform, tenant] = redis.calls
+    expect(platform?.keys).toEqual([
+      '{notification:log}:seq',
+      `{notification:log}:t:${digest('platform:delivery')}`
+    ])
+    expect(platform?.script).not.toContain('KEYS[3]')
+    expect(tenant?.script).toContain('KEYS[3]')
+    expect(platform?.args).toHaveLength(3)
+    expect(Number(platform?.args[1])).toBeGreaterThan(0)
+    expect(platform?.args[2]).toBe(tenant?.args[3])
+  })
+
+  it('should read the platform entry from listPlatformEntries and from no other read', async () => {
+    const repository = make()
+    await repository.create(entry({ tenantId: null }))
+    await repository.create(entry({ tenantId: 't1' }))
+
+    const platform = await repository.listPlatformEntries(window(null))
+    const aggregate = await repository.query(window(null))
+    const tenant = await repository.query(window('t1'))
+
+    expect(platform.items.map((item) => item.tenantId)).toEqual([null])
+    expect(aggregate.items.map((item) => item.tenantId)).toEqual(['t1'])
+    expect(tenant.items.map((item) => item.tenantId)).toEqual(['t1'])
+  })
+
+  it.each([
+    ['platform'],
+    ['platform:delivery'],
+    ['delivery'],
+    ['null'],
+    [digest('platform')],
+    [digest('platform:delivery')],
+    [`${digest('platform')}:delivery`]
+  ])('should keep a tenant named %j apart from the platform list', async (tenantId) => {
+    const redis = new LogRedisDouble()
+    const repository = make({}, redis)
+
+    await repository.create(entry({ tenantId: null, purpose: 'platform-own' }))
+    await repository.create(entry({ tenantId, purpose: 'tenant-own' }))
+
+    const [platformCall, tenantCall] = redis.calls
+    expect(tenantCall?.keys[1]).not.toBe(platformCall?.keys[1])
+    expect(tenantCall?.keys[1]).not.toBe(platformCall?.keys[0])
+    const platform = await repository.listPlatformEntries(window(null))
+    const own = await repository.query(window(tenantId))
+    expect(platform.items.map((item) => item.purpose)).toEqual(['platform-own'])
+    expect(own.items.map((item) => item.purpose)).toEqual(['tenant-own'])
+  })
+
+  it('should name the platform list by a digest no tenant digest input can equal', () => {
+    // A tenant list is t:sha256("<64 hex digits>:<class>"); the platform list is
+    // t:sha256("platform:<class>"). The two inputs differ in length, so equal keys would need a
+    // SHA-256 collision between them.
+    for (const entryClass of ['delivery', 'activity']) {
+      const tenantInput = `${digest('platform')}:${entryClass}`
+      const platformInput = `platform:${entryClass}`
+
+      expect(tenantInput).not.toBe(platformInput)
+      expect(tenantInput.length).not.toBe(platformInput.length)
+    }
+  })
+
+  it('should refuse a platform read with a malformed query, naming the field', async () => {
+    const repository = make()
+
+    const refusal = await repository
+      .listPlatformEntries({ ...window(null), limit: 0 })
+      .catch((error: unknown) => error)
+
+    expect(refusal).toMatchObject({ code: 'notification.invalid_query' })
+    expect(detailsOf(refusal)).toEqual({ field: 'limit' })
+  })
+
+  it('should accept a null tenant on a write where an ill-formed one is refused', async () => {
+    const repository = make()
+
+    await expect(repository.create(entry({ tenantId: null }))).resolves.toBeUndefined()
+    await expect(repository.create(entry({ tenantId: '\ud800' }))).rejects.toBeDefined()
   })
 })

@@ -15,6 +15,8 @@ import type { Redis } from 'ioredis'
 
 import type {
   EmailDeliveryResult,
+  EmailSendPlatformTemplateInput,
+  EmailSendTemplateInput,
   IOtpStorage,
   IEmailProvider,
   IEmailTemplateRenderer,
@@ -80,8 +82,10 @@ import {
 } from '@bymax-one/nest-notification/observability'
 import { BymaxNotificationAdminModule } from '@bymax-one/nest-notification/admin'
 import type {
+  AdminDeliverySource,
   AdminSendTestResult,
   DeliveryPage,
+  DeliveryRecord,
   NotificationAdminConfig,
   NotificationAdminService,
   TemplatePreview
@@ -231,6 +235,14 @@ type _EmailSend = Expect<Equal<ReturnType<typeof _email.send>, Promise<EmailDeli
 type _EmailSendTemplate = Expect<
   Equal<ReturnType<typeof _email.sendTemplate>, Promise<EmailDeliveryResult>>
 >
+type _EmailSendPlatformTemplate = Expect<
+  Equal<ReturnType<typeof _email.sendPlatformTemplate>, Promise<EmailDeliveryResult>>
+>
+// The platform's input is the template input without the tenant and the preference.
+type _PlatformTemplateInput = Expect<
+  Equal<EmailSendPlatformTemplateInput, Omit<EmailSendTemplateInput, 'tenantId' | 'preference'>>
+>
+type _LogEntryTenant = Expect<Equal<NotificationLogEntry['tenantId'], string | null>>
 type _EmailDeliveryResult = Expect<
   Equal<EmailDeliveryResult, { messageId: string; isSkipped?: true }>
 >
@@ -483,6 +495,7 @@ type _AdminReads = Expect<
     | 'listTemplates'
     | 'previewTemplate'
     | 'sendTest'
+    | 'sendTestPlatform'
   >
 >
 type _AdminConfigAnswer = Expect<
@@ -500,6 +513,19 @@ type _AdminListAnswer = Expect<
 type _AdminSendTestAnswer = Expect<
   Equal<Awaited<ReturnType<typeof _admin.sendTest>>, AdminSendTestResult>
 >
+type _AdminSendTestPlatformAnswer = Expect<
+  Equal<Awaited<ReturnType<typeof _admin.sendTestPlatform>>, AdminSendTestResult>
+>
+// A platform input carries no tenant; the platform listing names its source; a record's tenant is
+// null for the platform's own entry.
+type _AdminPlatformInputHasNoTenant = Expect<
+  Equal<
+    'tenantId' extends keyof Parameters<typeof _admin.sendTestPlatform>[0] ? true : false,
+    false
+  >
+>
+type _AdminSource = Expect<Equal<AdminDeliverySource, 'tenants' | 'platform'>>
+type _RecordTenant = Expect<Equal<DeliveryRecord['tenantId'], string | null | undefined>>
 type _AdminSendTestAnswerIsAMessageId = Expect<Equal<keyof AdminSendTestResult, 'messageId'>>
 // A preview says what sandbox it needs: the empty string, nothing allowed.
 type _PreviewSandbox = Expect<Equal<TemplatePreview['requiredSandbox'], ''>>

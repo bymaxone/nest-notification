@@ -65,10 +65,12 @@ import type {
   EmailAuditMark,
   EmailSendInput,
   EmailDeliveryResult,
+  EmailSendPlatformTemplateInput,
   EmailSendTemplateInput,
-  EmailTag
+  EmailTag,
+  Scoped
 } from './email-inputs'
-import { SEND_KEYS, TEMPLATE_KEYS } from './email-send-keys'
+import { PLATFORM_TEMPLATE_KEYS, SEND_KEYS, TEMPLATE_KEYS } from './email-send-keys'
 import { findTemplateLocale, renderTemplate, resolveTemplateLocale } from './email-template'
 import { templateSendInput } from './email-template-input'
 import { assertAuditMark, assertDispatchHook, assertSubjectPrefix } from './email-test-marks'
@@ -77,6 +79,7 @@ export type {
   EmailAuditMark,
   EmailSendInput,
   EmailDeliveryResult,
+  EmailSendPlatformTemplateInput,
   EmailSendTemplateInput
 } from './email-inputs'
 
@@ -240,27 +243,27 @@ export class EmailService {
    * @param progress - Where the send records how far it gets.
    * @param isRead - Whether the input has been read already, as a template send's has.
    * @param beforeDispatch - Called once, after the last refusal and just before the provider call.
+   * @param isPlatform - Whether the send is the platform's own, whose `tenantId` is `null`. Only
+   * `sendPlatformTemplate` sets it; every other send names a tenant.
    * @returns The provider's message id.
    */
   private async sendUnobserved(
-    raw: EmailSendInput,
+    raw: Scoped<EmailSendInput>,
     progress: SendProgress,
     isRead = false,
-    beforeDispatch?: () => void
+    beforeDispatch?: () => void,
+    isPlatform = false
   ): Promise<EmailDeliveryResult> {
     const email = this.requireEmailOptions()
     // A template send has read its input already, and adds a tag of its own to the list; the bound
     // is the caller's, so the list is not read again with that tag in it.
-    const input = isRead ? raw : this.readInput(raw, progress, SEND_KEYS)
-    assertIdentifies('EmailService', 'tenantId', input.tenantId)
-    assertAuditUserId('EmailService', input.userId)
-    // A template send sets the purpose to its own template key, which is bounded where the entry is
-    // recorded; the one a caller names is held to the rule every other purpose is held to.
-    if (!isRead && input.auditPurpose !== undefined) {
-      assertPurpose('EmailService', input.auditPurpose)
+    const input = isRead ? raw : this.readInput(raw as EmailSendInput, progress, SEND_KEYS)
+    if (!isPlatform) {
+      assertIdentifies('EmailService', 'tenantId', input.tenantId)
     }
-    if (!isRead && input.auditMetadata !== undefined) {
-      input.auditMetadata = assertAuditMark(input.auditMetadata)
+    assertAuditUserId('EmailService', input.userId)
+    if (!isRead) {
+      this.checkNamedMarks(input)
     }
     assertBodyParts(input.html, input.text)
     this.guardAttachmentSize(input.attachments, email.maxAttachmentBytes)
@@ -294,13 +297,27 @@ export class EmailService {
   }
 
   /**
+   * Holds the purpose and the audit mark a caller named to the rule every other one is held to. A
+   * template send sets the purpose to its own template key, which is bounded where the entry is
+   * recorded, so it does not come here.
+   */
+  private checkNamedMarks(input: Pick<EmailSendInput, 'auditPurpose' | 'auditMetadata'>): void {
+    if (input.auditPurpose !== undefined) {
+      assertPurpose('EmailService', input.auditPurpose)
+    }
+    if (input.auditMetadata !== undefined) {
+      input.auditMetadata = assertAuditMark(input.auditMetadata)
+    }
+  }
+
+  /**
    * Asks the user's preferences about a send that carries `preference`, and records one that is
    * refused. A template send is asked before it is rendered, on the same recipient mask.
    *
    * @returns The result of a refused send, or `undefined` when the send goes on.
    */
   private async skipped(
-    input: EmailSendInput | EmailSendTemplateInput,
+    input: Scoped<EmailSendInput> | Scoped<EmailSendTemplateInput>,
     preference: unknown,
     progress: SendProgress
   ): Promise<EmailDeliveryResult | undefined> {
@@ -310,7 +327,8 @@ export class EmailService {
         options: this.options,
         logger: this.logger,
         preference,
-        tenantId: input.tenantId,
+        // A preference belongs to a user of a tenant: the platform's send carries none.
+        tenantId: input.tenantId as string,
         channel: 'email',
         owner: 'EmailService'
       }),
@@ -356,7 +374,7 @@ export class EmailService {
    */
   private async deliver(
     sendOptions: EmailSendOptions,
-    input: EmailSendInput,
+    input: Scoped<EmailSendInput>,
     recipient: string,
     progress: SendProgress
   ): Promise<{ messageId: string; durationMs: number }> {
@@ -387,7 +405,7 @@ export class EmailService {
   private async failDelivery(
     error: unknown,
     sendOptions: EmailSendOptions,
-    input: EmailSendInput,
+    input: Scoped<EmailSendInput>,
     recipient: string,
     durationMs: number
   ): Promise<never> {
@@ -449,29 +467,46 @@ export class EmailService {
   }
 
   /**
-   * The template send, whose last step is the unobserved send.
+   * Renders a template and sends the result as the platform itself, which belongs to no tenant: the
+   * audit entry carries `tenantId: null`, and a read of the platform's entries returns it where a
+   * tenant's read never does. Authorization is the host's: only the platform's own code reaches it.
+   *
+   * It has no `tenantId` and no `preference`; a value a caller passes under either name is not
+   * read. {@link EmailService.send} and {@link EmailService.sendTemplate} keep refusing a `tenantId`
+   * that is not a string.
    *
    * @param input - The template name, data, and envelope.
+   * @returns The provider's message id.
+   * @throws NotificationException The same as {@link EmailService.sendTemplate}, except that no
+   * tenant is refused.
+   */
+  sendPlatformTemplate(input: EmailSendPlatformTemplateInput): Promise<EmailDeliveryResult> {
+    return ownChecked(
+      this.observed((progress) => this.sendTemplateUnobserved(input, progress, true)),
+      'EmailService'
+    )
+  }
+
+  /**
+   * The template send, whose last step is the unobserved send.
+   *
+   * @param raw - The template name, data, and envelope.
    * @param progress - Where the send records how far it gets.
+   * @param isPlatform - Whether the send is the platform's own: no tenant, no preference.
    * @returns The provider's message id.
    */
   private async sendTemplateUnobserved(
-    raw: EmailSendTemplateInput,
-    progress: SendProgress
+    raw: EmailSendTemplateInput | EmailSendPlatformTemplateInput,
+    progress: SendProgress,
+    isPlatform = false
   ): Promise<EmailDeliveryResult> {
     // Read first, so nothing below touches the caller's own lists or getters.
-    const input = this.readInput(raw, progress, TEMPLATE_KEYS)
-    assertIdentifies('EmailService', 'tenantId', input.tenantId)
+    const input = this.readTemplateInput(raw, progress, isPlatform)
+    if (!isPlatform) {
+      assertIdentifies('EmailService', 'tenantId', input.tenantId)
+    }
     assertAuditUserId('EmailService', input.userId)
-    // Both marks are checked here, before a template is rendered for a send that will be refused.
-    if (input.subjectPrefix !== undefined) {
-      assertSubjectPrefix(input.subjectPrefix)
-    }
-    if (input.auditMetadata !== undefined) {
-      input.auditMetadata = assertAuditMark(input.auditMetadata)
-    }
-    const beforeDispatch =
-      input.beforeDispatch === undefined ? undefined : assertDispatchHook(input.beforeDispatch)
+    const beforeDispatch = this.checkTemplateMarks(input)
     // Refused before rendering: a template is not rendered to be thrown away.
     if (this.options.email) {
       this.guardRecipientCount(input, this.options.email.maxRecipients)
@@ -496,9 +531,50 @@ export class EmailService {
     )
     const tags: EmailTag[] = [...(input.tags ?? []), { name: 'template', value: input.template }]
     return await own(
-      this.sendUnobserved(templateSendInput(input, rendered, tags), progress, true, beforeDispatch),
+      this.sendUnobserved(
+        templateSendInput(input, rendered, tags),
+        progress,
+        true,
+        beforeDispatch,
+        isPlatform
+      ),
       'EmailService'
     )
+  }
+
+  /**
+   * Checks the marks of a template send before it renders, so nothing is rendered for a send that
+   * will be refused.
+   *
+   * @returns The `beforeDispatch` hook, when the send has one.
+   */
+  private checkTemplateMarks(
+    input: Pick<EmailSendTemplateInput, 'subjectPrefix' | 'auditMetadata' | 'beforeDispatch'>
+  ): (() => void) | undefined {
+    if (input.subjectPrefix !== undefined) {
+      assertSubjectPrefix(input.subjectPrefix)
+    }
+    if (input.auditMetadata !== undefined) {
+      input.auditMetadata = assertAuditMark(input.auditMetadata)
+    }
+    return input.beforeDispatch === undefined ? undefined : assertDispatchHook(input.beforeDispatch)
+  }
+
+  /** Reads a template send's fields once; the platform's has the tenant `null` and no preference. */
+  private readTemplateInput(
+    raw: EmailSendTemplateInput | EmailSendPlatformTemplateInput,
+    progress: SendProgress,
+    isPlatform: boolean
+  ): Scoped<EmailSendTemplateInput> {
+    if (!isPlatform) {
+      return this.readInput(raw as EmailSendTemplateInput, progress, TEMPLATE_KEYS)
+    }
+    const read = this.readInput(
+      raw as EmailSendPlatformTemplateInput,
+      progress,
+      PLATFORM_TEMPLATE_KEYS
+    )
+    return nullProto({ ...read, tenantId: null })
   }
 
   /** Returns the resolved email options or throws when the channel is not configured. */
@@ -572,7 +648,7 @@ export class EmailService {
 
   /** Applies channel defaults and concatenates default + caller tags. */
   private buildSendOptions(
-    input: EmailSendInput,
+    input: Omit<EmailSendInput, 'tenantId' | 'preference'>,
     email: NonNullable<ResolvedNotificationOptions['email']>
   ): EmailSendOptions {
     const fromName = input.fromName ?? email.defaultFromName
@@ -617,7 +693,7 @@ export class EmailService {
   private auditEntry(
     verb: NotificationLogEntry['verb'],
     providerName: string,
-    tenantId: string,
+    tenantId: string | null,
     recipient: string,
     userId: string | undefined,
     extra: {
@@ -687,7 +763,7 @@ export class EmailService {
    */
   private async failWithoutProviderText(
     error: unknown,
-    input: EmailSendInput,
+    input: Scoped<EmailSendInput>,
     recipient: string,
     durationMs: number
   ): Promise<never> {

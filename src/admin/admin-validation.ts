@@ -16,7 +16,12 @@ import {
   MAX_PREVIEW_VARIABLES,
   MAX_TENANT_ID_LENGTH
 } from './admin.constants'
-import type { AdminDeliveryChannel, AdminDeliveryFilters, AdminDeliveryResult } from './admin.types'
+import type {
+  AdminDeliveryChannel,
+  AdminDeliveryFilters,
+  AdminDeliveryResult,
+  AdminDeliverySource
+} from './admin.types'
 
 /** Whether `value` holds a C0 control character or DEL. */
 function hasControl(value: string): boolean {
@@ -184,4 +189,15 @@ export function checkVariables(value: unknown): ReadonlyMap<string, string> {
     checked.set(name, entry)
   }
   return checked
+}
+
+/** Whose entries a platform listing reads; absent is every tenant's. */
+export function assertSource(value: unknown): AdminDeliverySource {
+  if (value === undefined || value === 'tenants') {
+    return 'tenants'
+  }
+  if (value === 'platform') {
+    return value
+  }
+  throw invalidField('source')
 }

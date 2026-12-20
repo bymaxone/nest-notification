@@ -114,6 +114,20 @@ export interface EmailSendTemplateInput {
   beforeDispatch?: () => void
 }
 
+/**
+ * Input for `EmailService.sendPlatformTemplate`: a template send of the platform itself. It has no
+ * `tenantId` and no `preference`, since a preference belongs to a user of a tenant; the entry it
+ * writes carries `tenantId: null`.
+ */
+export type EmailSendPlatformTemplateInput = Omit<EmailSendTemplateInput, 'tenantId' | 'preference'>
+
+/**
+ * A send as the service goes on with it: one of a tenant, or one of the platform, which has no
+ * tenant and no `preference`. The second kind is built by `sendPlatformTemplate` only.
+ */
+export type Scoped<T extends { tenantId: string; preference?: unknown }> =
+  T | (Omit<T, 'tenantId' | 'preference'> & { tenantId: null; preference?: undefined })
+
 /** What a send resolves with: a refused one has an empty `messageId` and `isSkipped`. */
 export interface EmailDeliveryResult {
   messageId: string

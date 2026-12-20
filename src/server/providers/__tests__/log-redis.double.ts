@@ -10,14 +10,20 @@ import type { RedisNotificationLogLike } from '../redis-notification-log.reposit
 export class LogRedisDouble implements RedisNotificationLogLike {
   readonly lists = new Map<string, string[]>()
   readonly expiry = new Map<string, number>()
-  readonly calls: { keys: string[]; args: string[] }[] = []
+  readonly calls: { script: string; keys: string[]; args: string[] }[] = []
   private seq = 0
 
   async eval(script: string, numKeys: number, ...args: Array<string | number>): Promise<unknown> {
     const all = args.map(String)
     const keys = all.slice(0, numKeys)
     const argv = all.slice(numKeys)
-    this.calls.push({ keys, args: argv })
+    this.calls.push({ script, keys, args: argv })
+    if (script.includes('LPUSH') && numKeys === 2) {
+      const [body = '', cap = '', ttl = ''] = argv
+      this.seq += 1
+      this.push(keys[1] as string, `${this.seq}:${body}`, Number(cap), Number(ttl))
+      return this.seq
+    }
     if (script.includes('LPUSH')) {
       const [body = '', tenantCap = '', platformCap = '', ttl = ''] = argv
       this.seq += 1

@@ -2,7 +2,8 @@
  * @fileoverview Bundled audit-log repository and reader on a host-supplied Redis client.
  * @layer infrastructure
  *
- * One capped list per tenant and class, and one platform-wide list per class. Each write is one
+ * One capped list per tenant and class, one platform-wide list per class across the tenants, and one
+ * list per class for the platform's own entries (`tenantId: null`). Each write is one
  * Lua script that numbers the entry, pushes it to both lists, trims each to its cap and renews its
  * expiry, so a list never exceeds its bound under concurrency. The recipient is stored already masked
  * by a built-in mask, whatever `audit.maskRecipient` is, and `metadata` is never stored.
@@ -55,6 +56,18 @@ redis.call('EXPIRE', KEYS[2], ARGV[4])
 redis.call('LPUSH', KEYS[3], element)
 redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[3]) - 1)
 redis.call('EXPIRE', KEYS[3], ARGV[4])
+return seq
+`
+
+/**
+ * KEYS[1] sequence, KEYS[2] list. ARGV[1] entry JSON, ARGV[2] cap, ARGV[3] retention in seconds.
+ * The write of an entry that belongs to no tenant: one list, and not the one across the tenants.
+ */
+const WRITE_OWN_LUA = `
+local seq = redis.call('INCR', KEYS[1])
+redis.call('LPUSH', KEYS[2], seq .. ':' .. ARGV[1])
+redis.call('LTRIM', KEYS[2], 0, tonumber(ARGV[2]) - 1)
+redis.call('EXPIRE', KEYS[2], ARGV[3])
 return seq
 `
 
@@ -167,22 +180,30 @@ export class RedisNotificationLogRepository
    *   UTF-16; nothing is written.
    */
   async create(entry: NotificationLogEntry): Promise<void> {
-    assertWellFormedId(WRITER, 'tenantId', entry.tenantId)
+    const { tenantId } = entry
     const { metadata: _metadata, ...rest } = entry
     const entryClass = classOfEntry(entry)
     const delivery = entryClass === 'delivery'
     const body = stringify({ ...rest, recipient: maskLogRecipient(entry.recipient) })
-    await this.#redis.eval(
-      WRITE_LUA,
-      3,
-      this.#key('seq'),
-      this.#key(tenantList(entry.tenantId, entryClass)),
-      this.#key(`p:${entryClass}`),
-      body,
-      delivery ? this.#caps.tenant.delivery : this.#caps.tenant.activity,
-      delivery ? this.#caps.platform.delivery : this.#caps.platform.activity,
-      this.#retentionSeconds
-    )
+    const cap = delivery ? this.#caps.tenant.delivery : this.#caps.tenant.activity
+    if (tenantId !== null) {
+      assertWellFormedId(WRITER, 'tenantId', tenantId)
+    }
+    // The platform's own entry goes to its own list only: no tenant's list and no cross-tenant one.
+    const keys =
+      tenantId === null
+        ? [this.#key('seq'), this.#key(platformList(entryClass))]
+        : [
+            this.#key('seq'),
+            this.#key(tenantList(tenantId, entryClass)),
+            this.#key(`p:${entryClass}`)
+          ]
+    const caps =
+      tenantId === null
+        ? [cap]
+        : [cap, delivery ? this.#caps.platform.delivery : this.#caps.platform.activity]
+    const script = tenantId === null ? WRITE_OWN_LUA : WRITE_LUA
+    await this.#redis.eval(script, keys.length, ...keys, body, ...caps, this.#retentionSeconds)
   }
 
   /**
@@ -196,6 +217,26 @@ export class RedisNotificationLogRepository
       params.tenantId === null
         ? `p:${params.entryClass}`
         : tenantList(params.tenantId, params.entryClass)
+    return this.#read(list, params)
+  }
+
+  /**
+   * @param params - Which list to read, how to filter it and where to resume.
+   * @returns Up to `limit` of the platform's own entries newest written first, and the cursor of the
+   *   next page, if any.
+   * @throws NotificationException `INVALID_QUERY` / `LIMIT_EXCEEDED`.
+   */
+  async listPlatformEntries(
+    params: Omit<NotificationLogQuery, 'tenantId'>
+  ): Promise<NotificationLogPage> {
+    assertLogQuery({ ...params, tenantId: null })
+    return this.#read(platformList(params.entryClass), params)
+  }
+
+  async #read(
+    list: string,
+    params: Omit<NotificationLogQuery, 'tenantId'>
+  ): Promise<NotificationLogPage> {
     const answer: unknown = await this.#redis.eval(READ_LUA, 2, this.#key(list), this.#key('seq'))
     if (!Array.isArray(answer)) {
       throw new NotificationException('AUDIT_LOG_FAILED', undefined, {
@@ -255,7 +296,19 @@ function tenantList(tenantId: string, entryClass: NotificationLogClass): string 
   return `t:${sha256Hex(`${sha256Hex(tenantId)}:${entryClass}`)}`
 }
 
-function matches(entry: NotificationLogEntry, params: NotificationLogQuery): boolean {
+/**
+ * The key of the list of the platform's own entries. It has the shape `t:<digest of "platform:<class>">`
+ * and a tenant's key `t:<digest of "<64 hex digits>:<class>">`: the first component of a tenant key
+ * is a 64-character digest, and `platform` is 8 characters, so no tenant id leads to this key.
+ */
+function platformList(entryClass: NotificationLogClass): string {
+  return `t:${sha256Hex(`platform:${entryClass}`)}`
+}
+
+function matches(
+  entry: NotificationLogEntry,
+  params: Omit<NotificationLogQuery, 'tenantId'>
+): boolean {
   return (
     entry.timestamp >= params.from &&
     entry.timestamp < params.to &&

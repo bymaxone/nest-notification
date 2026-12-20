@@ -111,6 +111,8 @@ export interface NotificationAdminConfig {
   }
   readonly deliveryLog: {
     readonly isReadable: boolean
+    /** Whether the platform's own deliveries can be read: the reader has `listPlatformEntries`. */
+    readonly isPlatformReadable: boolean
     readonly repository: string
     readonly retentionSeconds: number | null
     readonly maxEntriesPerTenant: number | null
@@ -150,6 +152,18 @@ export interface AdminListDeliveriesInput extends AdminDeliveryFilters {
   readonly tenantId: string
 }
 
+/** Whose deliveries a platform listing reads: every tenant's, or the platform's own. */
+export type AdminDeliverySource = 'tenants' | 'platform'
+
+/** The argument of {@link NotificationAdminService.listDeliveriesPlatform}. */
+export interface AdminListPlatformDeliveriesInput extends AdminDeliveryFilters {
+  /**
+   * `'tenants'` (the default): the deliveries of every tenant, each carrying its `tenantId`.
+   * `'platform'`: the deliveries the platform sent itself, each with `tenantId: null`.
+   */
+  readonly source?: AdminDeliverySource
+}
+
 /** One delivery, as an operator sees it. */
 export interface DeliveryRecord {
   readonly at: number
@@ -163,8 +177,11 @@ export interface DeliveryRecord {
   readonly deliveryStatus: number | null
   /** Push failures by reason, `null` while the audit entry records none. */
   readonly pushReasons: Readonly<Record<string, number>> | null
-  /** Set on a platform listing only. */
-  readonly tenantId?: string
+  /**
+   * Set on a platform listing only: the tenant of the delivery, or `null` for one the platform sent
+   * itself (`source: 'platform'`).
+   */
+  readonly tenantId?: string | null
 }
 
 /** A page of {@link DeliveryRecord}. */
@@ -202,6 +219,21 @@ export interface AdminPreviewInput {
 export interface AdminSendTestInput {
   /** The tenant, from the authenticated principal. */
   readonly tenantId: string
+  /** The administrator acting, from the authenticated principal; audited and rate-limited. */
+  readonly actorUserId: string
+  /**
+   * Exactly one mailbox: the administrator's own verified address, from the authenticated
+   * principal, never from the request body.
+   */
+  readonly to: string
+  /** The template key. */
+  readonly key: string
+  readonly locale?: string
+  readonly variables?: Readonly<Record<string, string>>
+}
+
+/** The argument of {@link NotificationAdminService.sendTestPlatform}. */
+export interface AdminSendTestPlatformInput {
   /** The administrator acting, from the authenticated principal; audited and rate-limited. */
   readonly actorUserId: string
   /**

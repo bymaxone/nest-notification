@@ -27,6 +27,7 @@ export interface AdminSources {
   readonly pushObservation: PushCredentialObservation | null
   readonly logRepository: INotificationLogRepository | null
   readonly isLogReadable: boolean
+  readonly isPlatformLogReadable: boolean
 }
 
 /** The domain of a `From` value: what follows its last `@`, kept only when it is a hostname. */
@@ -190,6 +191,7 @@ export async function buildConfig(
     push: pushSection(sources),
     deliveryLog: {
       isReadable: sources.isLogReadable,
+      isPlatformReadable: sources.isPlatformLogReadable,
       repository: sources.logRepository?.name ?? 'none',
       ...limitsOf(sources.logRepository)
     },
