@@ -185,6 +185,25 @@ const BROKEN: Array<[string, Reader, string, string]> = [
     "a tenant named like the platform reads its own entry and not the platform's"
   ],
   [
+    'answers the entry of a tenant named with a comma as two tenants',
+    {
+      query: async (inner, params) => {
+        const page = await inner.query(params)
+        return params.tenantId === 'a,b'
+          ? {
+              ...page,
+              items: page.items.flatMap((item) => [
+                { ...item, tenantId: 'a' },
+                { ...item, tenantId: 'b' }
+              ])
+            }
+          : page
+      }
+    },
+    PLATFORM_NAMED,
+    "a tenant named like the platform reads its own entry and not the platform's"
+  ],
+  [
     'answers a short first platform page with a cursor',
     {
       platform: async (inner, params) => {

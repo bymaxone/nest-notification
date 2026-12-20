@@ -260,7 +260,7 @@ const PLATFORM_CASES: readonly Case[] = [
   [
     'keeps a tenant named like the platform apart from it',
     whenPlatformReadable(async ({ writer, reader }, scope): Promise<void> => {
-      const names = ['platform', 'platform:delivery', 'delivery', 'null']
+      const names = ['platform', 'platform:delivery', 'delivery', 'null', 'a,b']
       await writer.create(platformEntry(scope, 0))
       for (const tenantId of names) {
         await writer.create(entry(scope, 1, { tenantId, purpose: scope.tenantId }))
@@ -272,8 +272,9 @@ const PLATFORM_CASES: readonly Case[] = [
       )
       for (const tenantId of names) {
         const page = await reader.query(query(scope, { tenantId, purpose: scope.tenantId }))
+        const owners = page.items.map((item) => item.tenantId)
         check(
-          page.items.map((item) => item.tenantId).join() === tenantId,
+          owners.length === 1 && owners[0] === tenantId,
           "a tenant named like the platform reads its own entry and not the platform's"
         )
       }
