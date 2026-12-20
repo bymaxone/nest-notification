@@ -152,7 +152,7 @@ describe('NotificationAdminService, the platform delivery source', () => {
     }
   )
 
-  it('should name the source field in the refusal and nothing else', async () => {
+  it('should name the source field in the refusal', async () => {
     const { service } = await build()
 
     const error = (await service
