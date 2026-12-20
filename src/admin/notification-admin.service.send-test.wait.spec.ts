@@ -84,6 +84,10 @@ describe('NotificationAdminService.sendTest, the wait for the time left', () => 
     relay.send.mockImplementation(async () => ({ messageId: 'm1' }))
   })
 
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
   it('should answer the cooldown refusal inside the deadline when the store never says how long is left', async () => {
     const store = new InMemoryTestSendThrottle()
     const hung: ITestSendThrottle = {
@@ -96,13 +100,14 @@ describe('NotificationAdminService.sendTest, the wait for the time left', () => 
       testSend: { store: hung, cooldownSeconds: 60 }
     })
     await service.sendTest(input())
-    const started = Date.now()
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
 
-    const error = await failure(service.sendTest(input()))
+    const refusal = failure(service.sendTest(input()))
+    await jest.advanceTimersByTimeAsync(200)
+    const error = await refusal
 
     expect(error.code).toBe('notification.test_send_cooldown_active')
     expect(detailsOf(error)).toEqual({ retryAfterSeconds: 60 })
-    expect(Date.now() - started).toBeLessThan(200)
   })
 
   it('should answer the cooldown when the store says how long is left only after the time is up', async () => {
@@ -117,8 +122,11 @@ describe('NotificationAdminService.sendTest, the wait for the time left', () => 
       testSend: { store: late, cooldownSeconds: 60 }
     })
     await service.sendTest(input())
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
 
-    const error = await failure(service.sendTest(input()))
+    const refusal = failure(service.sendTest(input()))
+    await jest.advanceTimersByTimeAsync(100)
+    const error = await refusal
 
     expect(error.code).toBe('notification.test_send_cooldown_active')
     expect(detailsOf(error)).toEqual({ retryAfterSeconds: 60 })
@@ -168,9 +176,11 @@ describe('NotificationAdminService.sendTest, the wait for the time left', () => 
           testSend: { store: held(late), cooldownSeconds: 60 }
         })
         await service.sendTest(input())
+        jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
 
-        const error = await failure(service.sendTest(input()))
-        await new Promise((resolve) => setTimeout(resolve, 250))
+        const refusal = failure(service.sendTest(input()))
+        await jest.advanceTimersByTimeAsync(250)
+        const error = await refusal
 
         expect(detailsOf(error)).toEqual({ retryAfterSeconds: 60 })
         expect(unhandled).toEqual([])

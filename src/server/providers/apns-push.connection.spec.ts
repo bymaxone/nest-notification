@@ -44,8 +44,14 @@ function holding(): { step: Step; arrived: Promise<Seen> } {
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
+/** Lets what is already queued on the event loop run, without moving any clock. */
+const settled = (): Promise<void> => new Promise((done) => setImmediate(done))
+
 describe('ApnsPushProvider, what a connection is taken to be', () => {
-  afterEach(cleanup)
+  afterEach(() => {
+    jest.useRealTimers()
+    return cleanup()
+  })
 
   it('goes on with the batch after a stream refused on a connection that was made', async () => {
     /* Arrange */
@@ -203,13 +209,15 @@ describe('ApnsPushProvider, what a connection is taken to be', () => {
     const first = holding()
     const other = holding()
     server.steps.push(first.step, other.step)
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
     const timesOut = provider.send({ ...base, tokens: OTHER })
     await first.arrived
-    await pause(300)
+    jest.advanceTimersByTime(300)
     const finishes = provider.send({ ...base, tokens: THIRD })
     const held = await other.arrived
+    jest.advanceTimersByTime(300)
     await timesOut
-    await pause(30)
+    await settled()
     /* Act */
     const openWhileOneRuns = sessions[0]?.closed === false
     await provider.send({ ...base, tokens: TOKEN })
@@ -230,13 +238,16 @@ describe('ApnsPushProvider, what a connection is taken to be', () => {
     const first = holding()
     const other = holding()
     server.steps.push(first.step, other.step)
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
     const one = provider.send({ ...base, tokens: OTHER })
     await first.arrived
-    await pause(300)
+    jest.advanceTimersByTime(300)
     const two = provider.send({ ...base, tokens: THIRD })
     await other.arrived
+    jest.advanceTimersByTime(300)
     await one
     await provider.send({ ...base, tokens: TOKEN })
+    jest.advanceTimersByTime(300)
     await two
     /* Act */
     await provider.send({ ...base, tokens: TOKEN })
@@ -380,10 +391,16 @@ describe('ApnsPushProvider, what is left of a connection or a stream it gave up'
     /* Arrange */
     const server = await fake()
     const provider = providerOn(server, { timeoutMs: 200 })
-    await provider.send({ ...base, tokens: TOKEN })
-    await pause(350)
-    /* Act */
-    await provider.send({ ...base, tokens: TOKEN })
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    try {
+      await provider.send({ ...base, tokens: TOKEN })
+      /* The clock passes the bound by a margin no scheduler delay can change. */
+      jest.advanceTimersByTime(350)
+      /* Act */
+      await provider.send({ ...base, tokens: TOKEN })
+    } finally {
+      jest.useRealTimers()
+    }
     /* Assert */
     expect(server.requests.map((one) => one.connection)).toEqual([0, 0])
   }, 5_000)
