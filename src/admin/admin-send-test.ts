@@ -59,14 +59,13 @@ function checkInput(raw: unknown, defaultLocale: string, isPlatform: boolean): C
   if (typeof raw !== 'object' || raw === null) {
     throw invalidField('input')
   }
-  const tenantId = Reflect.get(raw, 'tenantId')
   const actorUserId = Reflect.get(raw, 'actorUserId')
   const to = Reflect.get(raw, 'to')
   const key = Reflect.get(raw, 'key')
   const locale = Reflect.get(raw, 'locale')
   const variables = Reflect.get(raw, 'variables')
   // The platform has no tenant: a `tenantId` the caller passes to its send is not read.
-  const checkedTenant = isPlatform ? null : assertTenantId(tenantId)
+  const checkedTenant = isPlatform ? null : assertTenantId(Reflect.get(raw, 'tenantId'))
   const checkedActor = assertActorUserId(actorUserId)
   if (typeof to !== 'string') {
     throw new NotificationException('EMAIL_INVALID_RECIPIENT', { reason: 'not_a_single_mailbox' })

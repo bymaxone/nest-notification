@@ -269,6 +269,20 @@ describe('NotificationAdminService.sendTestPlatform', () => {
 
       expect(created[0]?.tenantId).toBeNull()
     })
+
+    it('should not read the tenant a caller adds to the input', async () => {
+      const { service, created } = await build()
+      const hostile = input()
+      Object.defineProperty(hostile, 'tenantId', {
+        get: () => {
+          throw new Error('the platform send must not read a tenant')
+        }
+      })
+
+      await service.sendTestPlatform(hostile)
+
+      expect(created[0]?.tenantId).toBeNull()
+    })
   })
 
   describe('the cooldown', () => {
