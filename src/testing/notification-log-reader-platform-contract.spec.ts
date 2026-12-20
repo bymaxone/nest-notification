@@ -18,8 +18,8 @@ import {
   PLATFORM_CURSOR,
   PLATFORM_NAMED,
   PLATFORM_PAGES,
-  PLATFORM_READ,
-  PLATFORM_UNREAD
+  PLATFORM_QUERIES,
+  PLATFORM_READ
 } from './__tests__/platform-case-names'
 import {
   notificationLogReaderContract,
@@ -314,7 +314,7 @@ describe('the platform cases of notificationLogReaderContract', () => {
     })
   })
 
-  describe('a reader without listPlatformEntries', () => {
+  describe('the case that no query answers a platform entry', () => {
     const without = (change: Reader): (() => NotificationLogReaderUnderTest) => {
       const make = through(change)
       return () => {
@@ -322,33 +322,34 @@ describe('the platform cases of notificationLogReaderContract', () => {
         return { writer, reader: { query: reader.query, limits: reader.limits } }
       }
     }
-    const unread = (change: Reader) =>
-      notificationLogReaderContract(without(change)).find((one) => one.name === PLATFORM_UNREAD)
     const filing = (match: (tenantId: string | null) => boolean): Reader => ({
       query: (inner, params) =>
         match(params.tenantId) ? inner.platform(params) : inner.query(params)
     })
+    const READERS: Array<[string, (change: Reader) => () => NotificationLogReaderUnderTest]> = [
+      ['without listPlatformEntries', without],
+      ['with listPlatformEntries', through]
+    ]
+    const caseFor = (make: () => NotificationLogReaderUnderTest) =>
+      notificationLogReaderContract(make).find((one) => one.name === PLATFORM_QUERIES)
 
-    it('should answer no query with the platform entry when it keeps it apart', async () => {
-      await expect(unread({})?.run()).resolves.toBeUndefined()
-    })
+    describe.each(READERS)('a reader %s', (_what, shaped) => {
+      it('should answer no query with the platform entry when it keeps it apart', async () => {
+        await expect(caseFor(shaped({}))?.run()).resolves.toBeUndefined()
+      })
 
-    it('should ask nothing more of a reader that can read the platform', async () => {
-      await expect(caseOf({}, PLATFORM_UNREAD)?.run()).resolves.toBeUndefined()
-    })
-
-    it.each([
-      ['every tenant', () => true],
-      ['the cross-tenant read', (tenantId: string | null) => tenantId === null],
-      ['a tenant named null', (tenantId: string | null) => tenantId === 'null'],
-      ['a tenant named platform', (tenantId: string | null) => tenantId === 'platform']
-    ])('should fail a reader that files the platform entry under %s', async (_what, match) => {
-      await expect(unread(filing(match))?.run()).rejects.toThrow(
-        new Error(
-          'INotificationLogReader contract violated: ' +
-            'a reader that cannot read the platform answers its entry to no query'
+      it.each([
+        ['every tenant', () => true],
+        ['the cross-tenant read', (tenantId: string | null) => tenantId === null],
+        ['a tenant named null', (tenantId: string | null) => tenantId === 'null'],
+        ['a tenant named platform', (tenantId: string | null) => tenantId === 'platform']
+      ])('should fail a reader that files the platform entry under %s', async (_name, match) => {
+        await expect(caseFor(shaped(filing(match)))?.run()).rejects.toThrow(
+          new Error(
+            'INotificationLogReader contract violated: a reader answers a platform entry to a query'
+          )
         )
-      )
+      })
     })
   })
 })

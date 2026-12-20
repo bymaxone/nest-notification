@@ -34,8 +34,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
   accepts a null tenant on `create`; a host that reads either type narrows it.
 - **BREAKING: a delivery cursor is bound to its `source`.** A cursor issued before this release is
   refused with `notification.invalid_query`; the caller asks for the first page again.
-- **BREAKING: a reader without `listPlatformEntries` must keep a platform entry out of every query.**
-  The `./testing` contract now writes a platform entry (null tenant) to such a reader and fails it
+- **BREAKING: no query of a reader may answer a platform entry.**
+  The `./testing` contract now writes a platform entry (null tenant) to every reader and fails it
   if any query answers the entry: the reader's own tenant, another tenant, the cross-tenant read
   (`tenantId: null`) or a tenant named like the platform's bucket. A reader that files null-tenant
   writes into a list that tenants or the aggregate read can fail it now.
@@ -55,7 +55,7 @@ delivery cursor is discarded on upgrade.
 
 Run your reader through the updated `./testing` contract: it must return a tenant's own entries, including
 for a tenant named like the platform's bucket, or a case now fails.
-A reader without `listPlatformEntries` must answer a platform entry to no query.
+No query of a reader may answer a platform entry.
 
 ## [1.10.2] - 2026-12-20
 
