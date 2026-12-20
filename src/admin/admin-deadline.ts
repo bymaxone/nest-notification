@@ -78,10 +78,30 @@ export async function withDeadline<T>(
     return await Promise.race([work(deadline), expired])
   } catch (error) {
     if (error instanceof NotificationException) {
-      throw error
+      throw namedStore(error, pending)
     }
     throw new NotificationException('STORE_UNAVAILABLE', { store: pending }, { cause: error })
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * A store's own `notification.store_unavailable` that names no store gets the pending one, so the
+ * refusal says which store did not answer whoever raised it. Any other refusal passes unchanged.
+ */
+function namedStore(error: NotificationException, store: AdminStore): NotificationException {
+  if (error.code !== 'notification.store_unavailable') {
+    return error
+  }
+  const body = error.getResponse() as { error: { details: Record<string, unknown> | null } }
+  const details = body.error.details
+  if (details !== null && 'store' in details) {
+    return error
+  }
+  return new NotificationException(
+    'STORE_UNAVAILABLE',
+    { ...details, store },
+    { cause: error, status: error.getStatus(), message: error.message }
+  )
 }

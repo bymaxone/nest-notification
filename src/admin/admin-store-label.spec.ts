@@ -161,6 +161,54 @@ describe('the store a refusal names', () => {
 
       expect(details(error)).toEqual({ store: 'template_renderer' })
     })
+
+    it('should name the store on a store_unavailable the store raised itself', async () => {
+      const raisedByStore = new NotificationException(
+        'STORE_UNAVAILABLE',
+        { reason: 'shard' },
+        { status: 502, message: 'shard 3 is down' }
+      )
+
+      const error = await raised(
+        withDeadline(
+          100,
+          (deadline) =>
+            deadline.step(async () => {
+              throw raisedByStore
+            }, 'template_renderer'),
+          'delivery_log'
+        )
+      )
+
+      expect(details(error)).toEqual({ reason: 'shard', store: 'template_renderer' })
+      expect((error.cause as Error).message).toBe(raisedByStore.message)
+      expect(error.getStatus()).toBe(502)
+      expect(error.message).toBe('shard 3 is down')
+    })
+
+    it('should name the store on a detail-less store_unavailable the store raised', async () => {
+      const error = await raised(
+        withDeadline(
+          100,
+          () => Promise.reject(new NotificationException('STORE_UNAVAILABLE')),
+          'config'
+        )
+      )
+
+      expect(details(error)).toEqual({ store: 'config' })
+    })
+
+    it('should keep a store a refusal already names, and any other refusal unchanged', async () => {
+      const named = new NotificationException('STORE_UNAVAILABLE', { store: 'config' })
+      const other = new NotificationException('INVALID_QUERY', { field: 'x' })
+
+      await expect(withDeadline(100, () => Promise.reject(named), 'delivery_log')).rejects.toBe(
+        named
+      )
+      await expect(withDeadline(100, () => Promise.reject(other), 'delivery_log')).rejects.toBe(
+        other
+      )
+    })
   })
 
   describe('at each caller', () => {

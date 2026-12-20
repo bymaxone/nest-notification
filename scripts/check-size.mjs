@@ -46,7 +46,7 @@ const PACKAGE = openPackage(ROOT)
 // Admin 9_355 B is the measured 9_325 B plus 30 B: the test send, its two slot stores, the throttle key and the dispatch gate with its unknown-outcome mapping.
 // Server 81_775 B is the measured 81_745 B plus 30 B: the whole-second cooldown for the Redis lock, the one upper bound on the four OTP duration options, and the line-break refusal for the Resend `fromName`.
 // Admin 10_014 B is the measured 9_984 B plus 30 B: the unknown-template refusal, the closed push reasons, the cooldown seconds left and the bounded wait for them.
-// Admin 10_404 B is the measured 10_374 B plus 30 B: the two push device counts, the `push.devices` section of the configuration and the name of the store on every `store_unavailable` the reads raise.
+// Admin 10_499 B is the measured 10_469 B plus 30 B: the two push device counts, the `push.devices` section of the configuration and the name of the store on every `store_unavailable` the reads raise, including one a host store raised itself.
 // Testing 12_825 B is the measured 12_795 B plus 30 B: the preference store contract cases for the conditional delete.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
@@ -63,7 +63,7 @@ const BUDGETS = [
     path: 'dist/observability/index.mjs',
     brotli: 3_956
   },
-  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 10_404 }
+  { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 10_499 }
 ]
 
 const fmt = (n) => `${(n / 1024).toFixed(2)} kB`
