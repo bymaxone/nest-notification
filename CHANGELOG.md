@@ -20,9 +20,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
 - **`describeConfig().push.devices`.** `{ isConfigured, maxDevicesPerUser }`; `maxDevicesPerUser` is
   `null` while the registry is not configured. The id secret is never part of it.
 - **`details.store` on `notification.store_unavailable`.** Every refusal the admin subpath raises
-  names the store that did not answer: `delivery_log`, `test_send_throttle`, `template_renderer`,
-  `push_device_store`, `email_send` or `config`. The code, the status and the other details are
-  unchanged.
+  names the store that did not answer. The code, the status and the other details are unchanged.
 
 ## [1.10.1] - 2026-12-19
 
