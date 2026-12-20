@@ -11,6 +11,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-20
+
 ### Added
 
 - **`NotificationAdminService.getPushDeviceCounts({ tenantId })` and `getPushDeviceCountsPlatform()`.**
@@ -21,6 +23,17 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `null` while the registry is not configured. The id secret is never part of it.
 - **`details.store` on `notification.store_unavailable`.** The refusal
   names the store that did not answer. The code and the status are unchanged.
+  A `notification.store_unavailable` that a host store raised itself and that names no store gets
+  the pending one, with its other details, status and message kept and the original on `cause`.
+
+#### Apply to a derived backend
+
+`describeConfig()` now answers `push.devices`, so a host that builds or mocks a
+`NotificationAdminConfig` adds `{ isConfigured, maxDevicesPerUser }` to its `push` section. The two
+count methods are new members of `NotificationAdminService`; a host that wraps or fakes the service
+adds them, and may answer `null` while the registry is not configured. A host store needs no change:
+its own `notification.store_unavailable` is accepted as before, and now carries the store the read
+asked.
 
 ## [1.10.1] - 2026-12-19
 
@@ -2938,7 +2951,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.10.1...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.10.2...HEAD
+[1.10.2]: https://github.com/bymaxone/nest-notification/compare/v1.10.1...v1.10.2
 [1.10.1]: https://github.com/bymaxone/nest-notification/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/bymaxone/nest-notification/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/bymaxone/nest-notification/compare/v1.9.0...v1.9.1
