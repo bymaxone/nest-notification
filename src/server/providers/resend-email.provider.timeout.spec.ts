@@ -195,11 +195,18 @@ describe('ResendEmailProvider timeout', () => {
       () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('late')), 80))
     )
 
-    await expect(
-      new ResendEmailProvider({ apiKey: 'k', timeoutMs: 20 }).send(baseOptions)
-    ).rejects.toThrow(/timed out/)
-    // The late rejection lands inside this test, not in the next one.
-    await new Promise((resolve) => setTimeout(resolve, 150))
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    try {
+      const sending = expect(
+        new ResendEmailProvider({ apiKey: 'k', timeoutMs: 20 }).send(baseOptions)
+      ).rejects.toThrow(/timed out/)
+      await jest.advanceTimersByTimeAsync(20)
+      await sending
+      // The late rejection lands inside this test, not in the next one.
+      await jest.advanceTimersByTimeAsync(130)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('should keep the key and the body out of the timeout failure and its log line', async () => {

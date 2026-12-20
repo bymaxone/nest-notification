@@ -165,6 +165,10 @@ describe('NotificationAdminService.sendTest', () => {
     relay.send.mockImplementation(async () => ({ messageId: 'm1' }))
   })
 
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
   describe('when it is not configured', () => {
     it('should refuse, and send, read and write nothing, with no testSend option', async () => {
       const { service, created, renderer } = await build({}, { withoutTestSend: true })
@@ -699,8 +703,11 @@ describe('NotificationAdminService.sendTest', () => {
         return render(name, data, locale)
       })
 
-      const error = await failure(service.sendTest(input()))
-      await new Promise((resolve) => setTimeout(resolve, 150))
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+      const sending = failure(service.sendTest(input()))
+      await jest.advanceTimersByTimeAsync(150)
+      const error = await sending
+      jest.useRealTimers()
 
       expect(error.code).toBe('notification.store_unavailable')
       expect(relay.send).not.toHaveBeenCalled()
@@ -718,8 +725,11 @@ describe('NotificationAdminService.sendTest', () => {
       })
       const { service } = await build({ timeoutMs: 50 }, { throttle: slow })
 
-      const error = await failure(service.sendTest(input()))
-      await new Promise((resolve) => setTimeout(resolve, 150))
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+      const sending = failure(service.sendTest(input()))
+      await jest.advanceTimersByTimeAsync(150)
+      const error = await sending
+      jest.useRealTimers()
 
       expect(error.code).toBe('notification.store_unavailable')
       expect(relay.send).not.toHaveBeenCalled()
@@ -738,8 +748,11 @@ describe('NotificationAdminService.sendTest', () => {
       const release = jest.spyOn(late, 'release')
       const { service } = await build({ timeoutMs: 50 }, { throttle: late })
 
-      const error = await failure(service.sendTest(input()))
-      await new Promise((resolve) => setTimeout(resolve, 150))
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+      const sending = failure(service.sendTest(input()))
+      await jest.advanceTimersByTimeAsync(150)
+      const error = await sending
+      jest.useRealTimers()
       isSlow = false
 
       expect(error.code).toBe('notification.store_unavailable')
