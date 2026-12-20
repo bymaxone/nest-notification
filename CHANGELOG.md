@@ -36,9 +36,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
   refused with `notification.invalid_query`; the caller asks for the first page again.
 - **BREAKING: no query of a reader may answer a platform entry.**
   The `./testing` contract now writes a platform entry (null tenant) to every reader and fails it
-  if any query answers the entry: the reader's own tenant, another tenant, the cross-tenant read
-  (`tenantId: null`) or a tenant named like the platform's bucket. A reader that files null-tenant
-  writes into a list that tenants or the aggregate read can fail it now.
+  if any query answers the entry. A reader that files null-tenant writes into a list that tenants
+  or the aggregate read can fail it now.
 - **The executable reader contract in `./testing` is stricter.** It now checks that a tenant reads
   its own entry (a positive control, so a reader that answers nothing no longer passes the
   isolation cases) and that tenants named like the platform's own bucket (`platform`,
@@ -55,7 +54,6 @@ delivery cursor is discarded on upgrade.
 
 Run your reader through the updated `./testing` contract: it must return a tenant's own entries, including
 for a tenant named like the platform's bucket, or a case now fails.
-No query of a reader may answer a platform entry.
 
 ## [1.10.2] - 2026-12-20
 
