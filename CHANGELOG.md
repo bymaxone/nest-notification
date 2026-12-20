@@ -32,8 +32,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 `NotificationAdminConfig` adds `{ isConfigured, maxDevicesPerUser }` to its `push` section. The two
 count methods are new members of `NotificationAdminService`; a host that wraps or fakes the service
 adds them, and may answer `null` while the registry is not configured. A host store needs no change:
-its own `notification.store_unavailable` is accepted as before, and now carries the store the read
-asked.
+its own `notification.store_unavailable` is accepted as before, and now gains the store the read
+asked when it names none.
 
 ## [1.10.1] - 2026-12-19
 
