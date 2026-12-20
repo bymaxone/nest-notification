@@ -191,13 +191,15 @@ describe('NotificationAdminService.sendTestPlatform', () => {
     ])(
       'should refuse %s before the throttle, the renderer or the relay',
       async (_label, patch, code) => {
-        const { service, throttle, created } = await build()
+        const { service, throttle, created, renderer } = await build()
         const acquire = jest.spyOn(throttle, 'tryAcquire')
+        const render = jest.spyOn(renderer, 'render')
 
         const error = await failure(service.sendTestPlatform(input(patch)))
 
         expect(error.code).toBe(code)
         expect(acquire).not.toHaveBeenCalled()
+        expect(render).not.toHaveBeenCalled()
         expect(relay.send).not.toHaveBeenCalled()
         expect(created).toEqual([])
       }
@@ -219,6 +221,7 @@ describe('NotificationAdminService.sendTestPlatform', () => {
       const result = await service.sendTestPlatform(input())
 
       expect(result).toStrictEqual({ messageId: 'm1' })
+      expect(relay.send).toHaveBeenCalledTimes(1)
       expect(relay.send.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({ to: TO, subject: '[TEST] Welcome Jane' })
       )
