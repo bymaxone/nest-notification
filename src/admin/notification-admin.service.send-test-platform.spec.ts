@@ -323,13 +323,26 @@ describe('NotificationAdminService.sendTestPlatform', () => {
       ).resolves.toStrictEqual({ messageId: 'm1' })
     })
 
-    it("should keep its slot apart from the same actor's tenant send, in both directions", async () => {
+    it("should keep its slot apart from the same actor's earlier tenant send", async () => {
       const { service } = await build()
 
       await service.sendTest({ ...input(), tenantId: 'acme' })
       await expect(service.sendTestPlatform(input())).resolves.toStrictEqual({ messageId: 'm1' })
       expect(testSendPlatformKey('admin_1')).not.toBe(testSendKey('acme', 'admin_1'))
       await expect(service.sendTest({ ...input(), tenantId: 'acme' })).rejects.toMatchObject({
+        code: 'notification.test_send_cooldown_active'
+      })
+    })
+
+    it("should leave the same actor's tenant slot free after a platform send", async () => {
+      const { service } = await build()
+
+      await service.sendTestPlatform(input())
+
+      await expect(service.sendTest({ ...input(), tenantId: 'acme' })).resolves.toStrictEqual({
+        messageId: 'm1'
+      })
+      await expect(service.sendTestPlatform(input())).rejects.toMatchObject({
         code: 'notification.test_send_cooldown_active'
       })
     })
