@@ -212,7 +212,6 @@ export class NotificationMetrics implements IMetricsContributor, INotificationOb
     for (const [reason, count] of Object.entries(event.reasons)) {
       if (
         isOneOf(NOTIFICATION_PUSH_FAILURE_REASONS, reason) &&
-        typeof count === 'number' &&
         Number.isSafeInteger(count) &&
         count > 0
       ) {

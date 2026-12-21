@@ -36,6 +36,9 @@ describe('assertTemplateKeys', () => {
     ['the none key', ['none']],
     ['the other key', ['other']],
     ['a duplicate key', ['welcome', 'welcome']],
+    ['a string that spreads into keys', 'abc'],
+    ['a set of valid keys', new Set(['welcome'])],
+    ['an array-like object of valid keys', { length: 1, 0: 'welcome' }],
     ['a hole in the list', new Array<string>(1)],
     ['a hole after a key', holeAfterKey]
   ])('should refuse %s, naming the rule and never the value', (_name, value) => {

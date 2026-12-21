@@ -237,14 +237,14 @@ describe('PushService failure reasons', () => {
     const seen = observer()
 
     await service(async () => {
-      throw new Error(`boom ${TOKEN_A}`)
+      throw Object.assign(new Error(`boom ${TOKEN_A}`), { reason: 'credentials' })
     }, seen)
       .send(input)
       .catch(() => undefined)
 
     expect(seen.onPushFailures).toHaveBeenCalledTimes(1)
     const event = seen.onPushFailures.mock.calls[0]?.[0]
-    expect(Object.values(event?.reasons ?? {})).toEqual([2])
+    expect(event).toEqual({ reasons: { credentials: 2 } })
     expect(JSON.stringify(event)).not.toContain('secret-device-token')
   })
 
