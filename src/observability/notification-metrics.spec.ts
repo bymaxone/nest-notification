@@ -45,7 +45,7 @@ describe('NotificationMetrics', () => {
     expect(Reflect.getMetadata(BYMAX_METRICS_CONTRIBUTOR_METADATA, NotificationMetrics)).toBe(true)
   })
 
-  it('should publish the three metrics with their names, types, help and labels', async () => {
+  it('should publish the four metrics with their names, types, help and labels', async () => {
     const text = await scrape(registered().registry)
 
     expect(text).toContain(`# TYPE ${NOTIFICATION_METRIC_NAMES.messages} counter`)
@@ -57,7 +57,8 @@ describe('NotificationMetrics', () => {
     expect(Object.values(NOTIFICATION_METRIC_NAMES)).toEqual([
       'bymax_notification_messages_total',
       'bymax_notification_send_duration_seconds',
-      'bymax_notification_otp_total'
+      'bymax_notification_otp_total',
+      'bymax_notification_push_failures_total'
     ])
   })
 
@@ -69,16 +70,21 @@ describe('NotificationMetrics', () => {
         expect(
           valueOf(
             text,
-            `${NOTIFICATION_METRIC_NAMES.messages}{channel="${channel}",outcome="${outcome}"}`
+            `${NOTIFICATION_METRIC_NAMES.messages}{channel="${channel}",outcome="${outcome}",template="none"}`
           )
         ).toBe(0)
       }
       expect(
-        valueOf(text, `${NOTIFICATION_METRIC_NAMES.sendDuration}_count{channel="${channel}"}`)
+        valueOf(
+          text,
+          `${NOTIFICATION_METRIC_NAMES.sendDuration}_count{channel="${channel}",template="none"}`
+        )
       ).toBe(0)
     }
     for (const event of NOTIFICATION_OTP_EVENTS) {
-      expect(valueOf(text, `${NOTIFICATION_METRIC_NAMES.otp}{event="${event}"}`)).toBe(0)
+      expect(
+        valueOf(text, `${NOTIFICATION_METRIC_NAMES.otp}{event="${event}",purpose="other"}`)
+      ).toBe(0)
     }
   })
 
@@ -89,14 +95,23 @@ describe('NotificationMetrics', () => {
 
     const text = await scrape(registry)
     expect(
-      valueOf(text, `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="${outcome}"}`)
+      valueOf(
+        text,
+        `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="${outcome}",template="none"}`
+      )
     ).toBe(1)
-    expect(valueOf(text, `${NOTIFICATION_METRIC_NAMES.sendDuration}_count{channel="email"}`)).toBe(
-      1
-    )
-    expect(valueOf(text, `${NOTIFICATION_METRIC_NAMES.sendDuration}_sum{channel="email"}`)).toBe(
-      0.25
-    )
+    expect(
+      valueOf(
+        text,
+        `${NOTIFICATION_METRIC_NAMES.sendDuration}_count{channel="email",template="none"}`
+      )
+    ).toBe(1)
+    expect(
+      valueOf(
+        text,
+        `${NOTIFICATION_METRIC_NAMES.sendDuration}_sum{channel="email",template="none"}`
+      )
+    ).toBe(0.25)
   })
 
   it.each(NOTIFICATION_OTP_EVENTS)('should count a %s code event', async (event) => {
@@ -106,7 +121,10 @@ describe('NotificationMetrics', () => {
     metrics.onOtp({ event })
 
     expect(
-      valueOf(await scrape(registry), `${NOTIFICATION_METRIC_NAMES.otp}{event="${event}"}`)
+      valueOf(
+        await scrape(registry),
+        `${NOTIFICATION_METRIC_NAMES.otp}{event="${event}",purpose="other"}`
+      )
     ).toBe(2)
   })
 

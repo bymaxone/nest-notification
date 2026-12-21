@@ -89,6 +89,8 @@ const NANOSECONDS_PER_SECOND = 1_000_000_000
 /** How far a send got: whether a preference refused it, or the provider was reached and answered. */
 interface SendProgress {
   stage: 'before-provider' | 'skipped' | 'accepted' | 'failed'
+  /** The template key of a template send, set from the input once it has been read. */
+  template?: string
 }
 
 /**
@@ -210,6 +212,8 @@ export class EmailService {
     const progress: SendProgress = { stage: 'before-provider' }
     const started = process.hrtime.bigint()
     const seconds = (): number => Number(process.hrtime.bigint() - started) / NANOSECONDS_PER_SECOND
+    const named = (): { template?: string } =>
+      typeof progress.template === 'string' ? { template: progress.template } : {}
     let result: T
     try {
       result = await own(
@@ -226,12 +230,13 @@ export class EmailService {
       reportSend(this.observer, {
         channel: 'email',
         outcome: sendOutcomeOf(progress, error),
-        seconds: seconds()
+        seconds: seconds(),
+        ...named()
       })
       throw error
     }
     const outcome = progress.stage === 'skipped' ? 'skipped' : 'sent'
-    reportSend(this.observer, { channel: 'email', outcome, seconds: seconds() })
+    reportSend(this.observer, { channel: 'email', outcome, seconds: seconds(), ...named() })
     return accepted(result)
   }
 
@@ -502,6 +507,7 @@ export class EmailService {
   ): Promise<EmailDeliveryResult> {
     // Read first, so nothing below touches the caller's own lists or getters.
     const input = this.readTemplateInput(raw, progress, isPlatform)
+    progress.template = input.template
     if (!isPlatform) {
       assertIdentifies('EmailService', 'tenantId', input.tenantId)
     }

@@ -58,7 +58,7 @@ import { copyByName, refuseInput } from '../utils/bounded-list'
 import { startTimer } from '../utils/elapsed'
 import { readHostName } from '../utils/host-name'
 import { isLibraryError } from '../utils/is-library-error'
-import { reportSend, runInSpan } from '../utils/observe'
+import { reportPushFailures, reportSend, runInSpan } from '../utils/observe'
 import { rethrowRefusal } from '../utils/provider-refusal'
 import {
   closedReason,
@@ -97,6 +97,8 @@ interface SendScope {
 /** How far a send got, which decides how the observer counts it. */
 interface SendProgress {
   stage: 'before-provider' | 'skipped' | 'accepted' | 'failed'
+  /** How many tokens failed for each reason, set once the send's answer is known. */
+  reasons?: Partial<Record<PushFailureReason, number>>
 }
 
 /** The 503 mapping the other channels apply: a provider that could not be reached is retryable later. */
@@ -415,6 +417,13 @@ export class PushService {
     }
   }
 
+  /** Tells the observer how many tokens failed, by reason, when any did. */
+  private reportFailures(progress: SendProgress): void {
+    if (progress.reasons !== undefined && Object.keys(progress.reasons).length > 0) {
+      reportPushFailures(this.observer, { reasons: progress.reasons })
+    }
+  }
+
   /** Runs one send inside the observer's span and tells it how the send ended. */
   private async observed<T>(run: (progress: SendProgress) => Promise<T>): Promise<T> {
     const progress: SendProgress = { stage: 'before-provider' }
@@ -438,6 +447,7 @@ export class PushService {
         outcome: outcomeOf(progress, error),
         seconds: seconds()
       })
+      this.reportFailures(progress)
       throw error
     }
     reportSend(this.observer, {
@@ -446,6 +456,7 @@ export class PushService {
       outcome: outcomeOf(progress, undefined),
       seconds: seconds()
     })
+    this.reportFailures(progress)
     // An answer the provider gave is returned whatever the realm holds by now.
     if (isAccepted(result)) {
       return accepted(result as T & object)
@@ -549,6 +560,7 @@ export class PushService {
         : (await own(this.deliver(send, scope, progress, elapsed), OWNER)).results
     const durationMs = usable.length === 0 ? undefined : elapsed()
     const answer = answerOf(read.tokens, delivered)
+    progress.reasons = reasonsOf(answer.results.filter(hasFailed))
     progress.stage = allFailed(answer.results) ? 'failed' : 'accepted'
     this.noteAnswer(delivered)
     if (usable.length === 0) {
@@ -626,6 +638,7 @@ export class PushService {
     } catch (error) {
       rethrowRefusal(error, OWNER)
       progress.stage = 'failed'
+      progress.reasons = { [reasonOfError(error)]: [send.tokens].flat().length }
       this.observeCredentials([reasonOfError(error)], false)
       this.warnThrown([send.tokens].flat().length, error)
       await own(this.auditFailure(scope, elapsed()), OWNER)

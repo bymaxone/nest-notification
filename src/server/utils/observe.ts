@@ -4,9 +4,11 @@
  * @layer utils
  */
 
+import type { ResolvedOtpOptions } from '../config/resolved-options'
 import type {
   INotificationObserver,
   NotificationOtpEvent,
+  NotificationPushFailureEvent,
   NotificationSendEvent,
   NotificationSpanAttributes,
   NotificationSpanName
@@ -139,6 +141,51 @@ export function reportOtp(
   } catch {
     // Telemetry must never change the result of the operation it describes.
   }
+}
+
+/**
+ * Tells the observer how many tokens of a send failed, by reason. A throwing observer is ignored.
+ *
+ * @param observer - The observer, when one is registered.
+ * @param event - The failed tokens by reason.
+ */
+export function reportPushFailures(
+  observer: INotificationObserver | undefined,
+  event: NotificationPushFailureEvent
+): void {
+  try {
+    observer?.onPushFailures?.(event)
+  } catch {
+    // Telemetry must never change the result of the operation it describes.
+  }
+}
+
+/** What an OTP event names a purpose the module does not know. */
+const OTHER_PURPOSE = 'other'
+
+/** The purpose an OTP event carries: the registered one, or `'other'` so no free text is observed. */
+export function observedPurpose(
+  isRegistered: ((purpose: string) => boolean) | undefined,
+  purpose: string
+): string {
+  return isRegistered?.(purpose) === true ? purpose : OTHER_PURPOSE
+}
+
+/**
+ * Reports what happened to a code, with the purpose it happened to, to the observer.
+ *
+ * @param observer - The observer, when one is registered.
+ * @param otp - The resolved OTP options, when OTP is configured; they say which purposes are known.
+ * @param event - What happened.
+ * @param purpose - The purpose the caller named; it is observed only when registered.
+ */
+export function reportOtpFor(
+  observer: INotificationObserver | undefined,
+  otp: Pick<ResolvedOtpOptions, 'isRegisteredPurpose'> | undefined,
+  event: NotificationOtpEvent['event'],
+  purpose: string
+): void {
+  reportOtp(observer, { event, purpose: observedPurpose(otp?.isRegisteredPurpose, purpose) })
 }
 
 /**

@@ -50,7 +50,7 @@ import { logEvent } from '../utils/log-event'
 import { loggableError } from '../utils/loggable-error'
 import { maskAddressTokens, maskExact } from '../utils/mask-in-text'
 import { matchesStoredCode } from '../utils/matches-stored-code'
-import { frozenCopy, otpEventOf, reportOtp, runInSpan } from '../utils/observe'
+import { frozenCopy, otpEventOf, reportOtpFor, runInSpan } from '../utils/observe'
 import { carriesFailures, countAttempt } from '../utils/otp-failure-count'
 import { outgoingError } from '../utils/outgoing-error'
 import { nullProto } from '../utils/read-options'
@@ -205,7 +205,7 @@ export class OtpService implements OnModuleInit {
       maxAttempts: cfg.maxAttempts
     }
     await own(this.persistAndDeliver(input, scope, code, entry, cfg))
-    reportOtp(this.observer, { event: 'issued' })
+    reportOtpFor(this.observer, this.options.otp, 'issued', input.purpose)
     const answer = {
       expiresAt,
       cooldownSeconds: cfg.resendCooldownSeconds,
@@ -236,12 +236,13 @@ export class OtpService implements OnModuleInit {
 
   /** The verification inside the observer's span, reported, with the realm checked before the return. */
   private async verifyObserved(input: OtpVerifyInput): Promise<OtpVerifyResult> {
+    const read = { purpose: '' }
     const result = await own(
       runInSpan(this.observer, 'notification.otp.verify', { channel: 'otp' }, () =>
-        this.verifyUnobserved(input)
+        this.verifyUnobserved(input, read)
       )
     )
-    reportOtp(this.observer, { event: otpEventOf(result) })
+    reportOtpFor(this.observer, this.options.otp, otpEventOf(result), read.purpose)
     assertStandardRealmRoot(OWNER)
     return { ...result }
   }
@@ -250,11 +251,16 @@ export class OtpService implements OnModuleInit {
    * The verification itself, with no observer in sight.
    *
    * @param input - The recipient, purpose and the code to check.
+   * @param read - Receives the purpose once the input has been read.
    * @returns Whether the code is valid, and why not when it is not.
    */
-  private async verifyUnobserved(raw: OtpVerifyInput): Promise<OtpVerifyResult> {
+  private async verifyUnobserved(
+    raw: OtpVerifyInput,
+    read: { purpose: string }
+  ): Promise<OtpVerifyResult> {
     assertStandardRealmRoot(OWNER)
     const input = readVerifyInput(raw)
+    read.purpose = input.purpose
     try {
       return frozenCopy(await own(this.verifyChecked(input)))
     } catch (error) {
