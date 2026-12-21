@@ -37,6 +37,7 @@ import { BymaxNotificationModule } from './bymax-notification.module'
 import type { BymaxNotificationModuleOptions } from './interfaces/notification-module-options.interface'
 import { InMemoryInboxStore } from './inbox/in-memory-inbox.store'
 import { InMemoryNotificationPreferenceStore } from './preferences/in-memory-preference.store'
+import type { INotificationLogRepository } from './interfaces/notification-log-repository.interface'
 import { InMemoryNotificationLogRepository } from './providers/in-memory-notification-log.repository'
 import { NoOpNotificationLogRepository } from './providers/no-op-notification-log.repository'
 import { InMemoryOtpStorage } from './providers/in-memory-otp.storage'
@@ -215,15 +216,40 @@ describe.each(FORMS)('the contribution through %s', (_label, register) => {
     expect(flagsOf(withRepository)['notification.deliveryLog']).toBe(true)
   })
 
-  it('reads the delivery log as on for a host repository that extends the no-op one', async () => {
-    class PersistingLogRepository extends NoOpNotificationLogRepository {}
+  describe('the delivery log is on exactly when create is not the no-op create', () => {
+    class EmptySubclass extends NoOpNotificationLogRepository {}
+    class OverridingSubclass extends NoOpNotificationLogRepository {
+      override async create(): Promise<void> {}
+    }
+    const shapes: ReadonlyArray<readonly [string, () => INotificationLogRepository, boolean]> = [
+      ['the stock no-op repository', () => new NoOpNotificationLogRepository(), false],
+      ['an empty subclass of it, which still discards', () => new EmptySubclass(), false],
+      ['a subclass that overrides create', () => new OverridingSubclass(), true],
+      [
+        'an object that implements the interface on its own',
+        () => ({
+          name: 'own',
+          create: async () => {},
+          query: async () => ({ items: [], total: 0 })
+        }),
+        true
+      ],
+      ['the in-memory repository', () => new InMemoryNotificationLogRepository(), true],
+      [
+        'a no-op instance given its own create',
+        () => Object.assign(new NoOpNotificationLogRepository(), { create: async () => {} }),
+        true
+      ]
+    ]
 
-    const contribution = await contributionOf(register, {
-      ...PUSH_ONLY,
-      audit: { repository: new PersistingLogRepository() }
+    it.each(shapes)('reads %s', async (_label, build, expected) => {
+      const contribution = await contributionOf(register, {
+        ...PUSH_ONLY,
+        audit: { repository: build() }
+      })
+
+      expect(flagsOf(contribution)['notification.deliveryLog']).toBe(expected)
     })
-
-    expect(flagsOf(contribution)['notification.deliveryLog']).toBe(true)
   })
 
   it('makes public only the inbox, the preferences and the device registry', async () => {

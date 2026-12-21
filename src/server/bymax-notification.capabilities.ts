@@ -77,10 +77,13 @@ export interface NotificationCapabilityContributor {
   contributeCapabilities(): NotificationCapabilityContribution
 }
 
+/** The `create` the no-op repository runs, which every class that extends it inherits unless it overrides it. */
+const NO_OP_CREATE = NoOpNotificationLogRepository.prototype.create
+
 /**
  * Whether each name is on, in the order of the list. Nothing of the options is read beyond which
  * sections are present, and the delivery log is on only for a repository the host supplied, not
- * for the no-op default. A host class that extends the no-op one is a host repository.
+ * for the no-op default. What decides is the `create` the repository runs: a class that extends the no-op one and overrides it is a host repository, one that inherits it still discards.
  */
 function enabledBy(
   options: Readonly<ResolvedNotificationOptions>,
@@ -91,7 +94,7 @@ function enabledBy(
     ['notification.otp', options.otp != null],
     ['notification.push', options.push != null],
     ['notification.push.devices', options.push?.devices != null],
-    ['notification.deliveryLog', repository.constructor !== NoOpNotificationLogRepository],
+    ['notification.deliveryLog', repository.create !== NO_OP_CREATE],
     ['notification.inbox', options.inbox != null],
     ['notification.preferences', options.preferences != null]
   ]
