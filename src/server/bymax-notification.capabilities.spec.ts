@@ -89,6 +89,11 @@ const EVERYTHING: BymaxNotificationModuleOptions = {
 /** The smallest valid configuration: one delivery channel, nothing else. */
 const PUSH_ONLY: BymaxNotificationModuleOptions = { push: { provider: PUSH } }
 
+/** The same, with the email channel as the one delivery channel. */
+const EMAIL_ONLY: BymaxNotificationModuleOptions = {
+  email: { provider: makeProvider(), defaultFrom: 'noreply@example.test' }
+}
+
 const FORMS: Array<[string, (options: BymaxNotificationModuleOptions) => DynamicModule]> = [
   ['forRoot', (options) => BymaxNotificationModule.forRoot(options)],
   ['forRootAsync', (options) => BymaxNotificationModule.forRootAsync({ useFactory: () => options })]
@@ -172,6 +177,18 @@ describe.each(FORMS)('the contribution through %s', (_label, register) => {
       'notification.email': false,
       'notification.otp': false,
       'notification.push': true,
+      'notification.push.devices': false,
+      'notification.deliveryLog': false,
+      'notification.inbox': false,
+      'notification.preferences': false
+    })
+  })
+
+  it('reports the push names as off when only the email channel is configured', async () => {
+    expect(flagsOf(await contributionOf(register, EMAIL_ONLY))).toEqual({
+      'notification.email': true,
+      'notification.otp': false,
+      'notification.push': false,
       'notification.push.devices': false,
       'notification.deliveryLog': false,
       'notification.inbox': false,
