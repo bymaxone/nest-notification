@@ -99,7 +99,8 @@ overrides:
   # service through incorrect low-surrogate pairing; vulnerable from 7.0.0 up to
   # 8.1.1. Reached through jsdom 26 under jest-environment-jsdom, whose latest
   # release still depends on jsdom ^26.1.0, so no parent release accepts a patched
-  # parse5. Test-time only.
+  # parse5. Test-time only. Remove when jest-environment-jsdom depends on a jsdom
+  # whose parse5 range admits 8.1.1 or later.
   'parse5@7': '^8.1.1'
   # qs: GHSA-4mjr-xmp4-gh2g and GHSA-x5fp-wj9c-mxmx (published 2026-09-02) —
   # denial of service via an attacker-controlled isBuffer. Vulnerable at
