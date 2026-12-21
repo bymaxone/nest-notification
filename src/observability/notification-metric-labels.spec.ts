@@ -8,6 +8,9 @@ import { assertTemplateKeys } from './notification-metric-labels'
 
 const SECRET = 'jane@acme.com-secret'
 
+const holeAfterKey: string[] = ['welcome']
+holeAfterKey[2] = 'other_one'
+
 describe('assertTemplateKeys', () => {
   it('should accept a list of label-safe keys and answer them', () => {
     expect(assertTemplateKeys(['welcome', 'password_reset', 'a.b-c'])).toEqual([
@@ -32,7 +35,9 @@ describe('assertTemplateKeys', () => {
     ['a key with a space', ['a b']],
     ['the none key', ['none']],
     ['the other key', ['other']],
-    ['a duplicate key', ['welcome', 'welcome']]
+    ['a duplicate key', ['welcome', 'welcome']],
+    ['a hole in the list', new Array<string>(1)],
+    ['a hole after a key', holeAfterKey]
   ])('should refuse %s, naming the rule and never the value', (_name, value) => {
     let message = ''
     try {

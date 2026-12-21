@@ -115,6 +115,26 @@ describe('NotificationMetrics labels', () => {
     expect(await valueOf(registry, `${otp}{event="verified",purpose="other"}`)).toBe(1)
   })
 
+  it('should hold the purposes to 100 label values and count the ones past them as other', async () => {
+    const perPurpose = Object.fromEntries(Array.from({ length: 150 }, (_v, i) => [`c${i}`, {}]))
+    const { metrics, registry } = setup(TEMPLATES, {
+      otp: { perPurpose }
+    } as unknown as ResolvedNotificationOptions)
+
+    metrics.onOtp({ event: 'issued', purpose: 'c0' })
+    metrics.onOtp({ event: 'issued', purpose: 'c149' })
+
+    const purposes = new Set(
+      (await lines(registry))
+        .filter((l) => l.startsWith(`${otp}{event="issued"`))
+        .map((l) => /purpose="([^"]*)"/.exec(l)?.[1])
+    )
+    expect(purposes.size).toBe(101)
+    expect(await valueOf(registry, `${otp}{event="issued",purpose="c0"}`)).toBe(1)
+    expect(await valueOf(registry, `${otp}{event="issued",purpose="other"}`)).toBe(1)
+    expect(await valueOf(registry, `${otp}{event="issued",purpose="c149"}`)).toBeUndefined()
+  })
+
   it('should know only the canonical purposes and no template when it is given no label sets', async () => {
     const registry = new Registry()
     const metrics = new NotificationMetrics()

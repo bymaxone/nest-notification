@@ -24,7 +24,7 @@ export const NOTIFICATION_TEMPLATE_KEYS = Symbol('NOTIFICATION_TEMPLATE_KEYS')
  *   distinct keys of 1 to 64 characters from `a-z 0-9 _ . -`, none of them `none` or `other`.
  */
 export function assertTemplateKeys(value: unknown): readonly string[] {
-  const keys = Array.isArray(value) ? (value as unknown[]) : []
+  const keys: unknown[] = Array.isArray(value) ? Array.from(value as unknown[]) : []
   if (
     !Array.isArray(value) ||
     new Set(keys).size !== keys.length ||

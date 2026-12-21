@@ -18,7 +18,7 @@ the entries that carry one, is the compatibility contract — read it, not the n
   `template`: the key of an email template send when it is registered, `none` for a send that names
   no template (every push send, and an email sent with `send`), and `other` for a template that is
   not registered. `bymax_notification_otp_total` gains `purpose`: a canonical purpose, a key of
-  `otp.perPurpose`, or `other`. The new counter counts failed push tokens by the closed
+  `otp.perPurpose` (the first 100 purposes are label values; any further one is `other`), or `other`. The new counter counts failed push tokens by the closed
   `PushFailureReason`; `messages_total` still counts one per send. Every series exists at zero from
   the first scrape. No label carries a recipient, a token, a tenant or a user id, and a value that
   is not registered is never a label.
