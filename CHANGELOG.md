@@ -11,6 +11,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-21
+
 ### Added
 
 - **`template` and `purpose` labels on the metrics, and `bymax_notification_push_failures_total{reason}`.**
@@ -3031,7 +3033,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/bymaxone/nest-notification/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/bymaxone/nest-notification/compare/v1.10.2...v1.11.0
 [1.10.2]: https://github.com/bymaxone/nest-notification/compare/v1.10.1...v1.10.2
 [1.10.1]: https://github.com/bymaxone/nest-notification/compare/v1.10.0...v1.10.1
