@@ -38,6 +38,7 @@ import type { BymaxNotificationModuleOptions } from './interfaces/notification-m
 import { InMemoryInboxStore } from './inbox/in-memory-inbox.store'
 import { InMemoryNotificationPreferenceStore } from './preferences/in-memory-preference.store'
 import { InMemoryNotificationLogRepository } from './providers/in-memory-notification-log.repository'
+import { NoOpNotificationLogRepository } from './providers/no-op-notification-log.repository'
 import { InMemoryOtpStorage } from './providers/in-memory-otp.storage'
 import { InMemoryPushDeviceStore } from './push/in-memory-push-device.store'
 import { makeProvider } from './services/__tests__/email-service.fixtures'
@@ -212,6 +213,17 @@ describe.each(FORMS)('the contribution through %s', (_label, register) => {
 
     expect(flagsOf(withoutRepository)['notification.deliveryLog']).toBe(false)
     expect(flagsOf(withRepository)['notification.deliveryLog']).toBe(true)
+  })
+
+  it('reads the delivery log as on for a host repository that extends the no-op one', async () => {
+    class PersistingLogRepository extends NoOpNotificationLogRepository {}
+
+    const contribution = await contributionOf(register, {
+      ...PUSH_ONLY,
+      audit: { repository: new PersistingLogRepository() }
+    })
+
+    expect(flagsOf(contribution)['notification.deliveryLog']).toBe(true)
   })
 
   it('makes public only the inbox, the preferences and the device registry', async () => {
