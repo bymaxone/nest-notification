@@ -166,6 +166,8 @@ describe('NotificationObservabilityModule.register templates option', () => {
   ])('should refuse %s at registration', (_name, templates) => {
     expect(() =>
       NotificationObservabilityModule.register({ templates: templates as never })
-    ).toThrow('NotificationObservabilityModule')
+    ).toThrow(
+      'NotificationObservabilityModule: templates must be an array of at most 100 distinct keys'
+    )
   })
 })

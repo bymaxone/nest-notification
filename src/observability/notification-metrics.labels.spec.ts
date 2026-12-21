@@ -208,7 +208,7 @@ describe('NotificationMetrics labels', () => {
     expect(await names()).toEqual(before)
   })
 
-  it('should record nothing, and not throw, before it is registered', () => {
+  it('should not throw on a push failure before it is registered', () => {
     const metrics = new NotificationMetrics()
 
     expect(() => {

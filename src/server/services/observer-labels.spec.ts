@@ -289,9 +289,9 @@ describe('PushService failure reasons', () => {
   it('should not let an observer that throws on the failures change what the send returns', async () => {
     const seen = {
       onSend: jest.fn(),
-      onPushFailures: () => {
+      onPushFailures: jest.fn(() => {
         throw new Error('observer broke')
-      }
+      })
     }
     const send = async (options: PushSendOptions): Promise<never> =>
       ({
@@ -303,6 +303,7 @@ describe('PushService failure reasons', () => {
     await expect(service(send, seen).send(input)).resolves.toMatchObject({
       results: expect.any(Array)
     })
+    expect(seen.onPushFailures).toHaveBeenCalledTimes(1)
   })
 
   it('should work with an observer that has no onPushFailures', async () => {

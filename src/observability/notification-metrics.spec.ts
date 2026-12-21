@@ -12,6 +12,7 @@ import { Registry } from '@prometheus-io/client'
 import {
   NOTIFICATION_METRIC_NAMES,
   NOTIFICATION_OTP_EVENTS,
+  NOTIFICATION_PUSH_FAILURE_REASONS,
   NOTIFICATION_SEND_CHANNELS,
   NOTIFICATION_SEND_OUTCOMES
 } from './constants'
@@ -45,7 +46,7 @@ describe('NotificationMetrics', () => {
     expect(Reflect.getMetadata(BYMAX_METRICS_CONTRIBUTOR_METADATA, NotificationMetrics)).toBe(true)
   })
 
-  it('should publish the four metrics with their names, types, help and labels', async () => {
+  it('should publish the four metrics with their names, types and help', async () => {
     const text = await scrape(registered().registry)
 
     expect(text).toContain(`# TYPE ${NOTIFICATION_METRIC_NAMES.messages} counter`)
@@ -86,6 +87,9 @@ describe('NotificationMetrics', () => {
       expect(
         valueOf(text, `${NOTIFICATION_METRIC_NAMES.otp}{event="${event}",purpose="other"}`)
       ).toBe(0)
+    }
+    for (const reason of NOTIFICATION_PUSH_FAILURE_REASONS) {
+      expect(valueOf(text, `${NOTIFICATION_METRIC_NAMES.pushFailures}{reason="${reason}"}`)).toBe(0)
     }
   })
 
