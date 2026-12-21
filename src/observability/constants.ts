@@ -1,6 +1,6 @@
 /**
  * @fileoverview The names and the closed value sets of everything the observability subpath
- * publishes: four metrics, two spans, one readiness check. Every label value comes from one of the
+ * publishes: its metrics, spans and readiness check. Every label value comes from one of the
  * sets below, so nothing a caller supplies can become a label and the series cannot grow.
  * @layer observability
  */

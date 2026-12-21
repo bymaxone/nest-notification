@@ -1,6 +1,6 @@
 /**
  * @fileoverview The closed set the `template` label draws from. A template is a label value only
- * when the host named it in `observability.templates`, so no caller can make a series appear and
+ * when the host named it in the `templates` option of `NotificationObservabilityModule.register`, so no caller can make a series appear and
  * the number of series is bounded by configuration. The renderer is never asked for its templates.
  * @layer observability
  */

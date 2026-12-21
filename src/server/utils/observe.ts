@@ -160,7 +160,7 @@ export function reportPushFailures(
   }
 }
 
-/** What an OTP event names a purpose the module does not know. */
+/** The purpose an OTP event carries when the one named is not known to the module. */
 const OTHER_PURPOSE = 'other'
 
 /** The purpose an OTP event carries: the registered one, or `'other'` so no free text is observed. */
