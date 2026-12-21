@@ -51,6 +51,7 @@ describe('NotificationMetrics', () => {
     expect(text).toContain(`# TYPE ${NOTIFICATION_METRIC_NAMES.messages} counter`)
     expect(text).toContain(`# TYPE ${NOTIFICATION_METRIC_NAMES.sendDuration} histogram`)
     expect(text).toContain(`# TYPE ${NOTIFICATION_METRIC_NAMES.otp} counter`)
+    expect(text).toContain(`# TYPE ${NOTIFICATION_METRIC_NAMES.pushFailures} counter`)
     for (const name of Object.values(NOTIFICATION_METRIC_NAMES)) {
       expect(text).toMatch(new RegExp(`# HELP ${name} .{20,}`))
     }
