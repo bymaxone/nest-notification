@@ -5,21 +5,20 @@
  * @layer observability
  */
 
-import type { ResolvedNotificationOptions } from '@bymax-one/nest-notification'
 import { Registry } from '@prometheus-io/client'
 
 import { NOTIFICATION_METRIC_NAMES, NOTIFICATION_PUSH_FAILURE_REASONS } from './constants'
-import { NotificationMetrics } from './notification-metrics'
+import { NotificationMetrics, type NotificationMetricsOptions } from './notification-metrics'
 
 const TEMPLATES = ['welcome', 'password_reset']
 
 const OPTIONS = {
   otp: { perPurpose: { password_reset: {}, tenant_login: {} } }
-} as unknown as ResolvedNotificationOptions
+}
 
 function setup(
   templates: readonly string[] = TEMPLATES,
-  options: ResolvedNotificationOptions | undefined = OPTIONS
+  options: NotificationMetricsOptions | undefined = OPTIONS
 ): { metrics: NotificationMetrics; registry: Registry } {
   const registry = new Registry()
   const metrics = new NotificationMetrics(templates, options)
@@ -119,7 +118,7 @@ describe('NotificationMetrics labels', () => {
     const perPurpose = Object.fromEntries(Array.from({ length: 150 }, (_v, i) => [`c${i}`, {}]))
     const { metrics, registry } = setup(TEMPLATES, {
       otp: { perPurpose }
-    } as unknown as ResolvedNotificationOptions)
+    })
 
     metrics.onOtp({ event: 'issued', purpose: 'c0' })
     metrics.onOtp({ event: 'issued', purpose: 'c149' })

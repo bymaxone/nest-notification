@@ -20,8 +20,7 @@ import type {
   INotificationObserver,
   NotificationOtpEvent,
   NotificationPushFailureEvent,
-  NotificationSendEvent,
-  ResolvedNotificationOptions
+  NotificationSendEvent
 } from '@bymax-one/nest-notification'
 
 import {
@@ -55,6 +54,11 @@ function isOneOf<T extends string>(values: readonly T[], value: string): value i
   return (values as readonly string[]).includes(value)
 }
 
+/** The part of the module options the metrics read: the purposes the host configured. */
+export interface NotificationMetricsOptions {
+  readonly otp?: { readonly perPurpose?: Readonly<Record<string, unknown>> }
+}
+
 /**
  * Counts sends and codes, and times sends, as metrics.
  *
@@ -81,7 +85,7 @@ export class NotificationMetrics implements IMetricsContributor, INotificationOb
     @Optional()
     @Inject(NOTIFICATION_TEMPLATE_KEYS)
     templates?: readonly string[],
-    @Optional() @Inject(BYMAX_NOTIFICATION_OPTIONS) options?: ResolvedNotificationOptions
+    @Optional() @Inject(BYMAX_NOTIFICATION_OPTIONS) options?: NotificationMetricsOptions
   ) {
     this.#templates = new Set(templates)
     this.#purposes = new Set(
