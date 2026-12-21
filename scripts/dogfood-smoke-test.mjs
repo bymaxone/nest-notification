@@ -68,7 +68,9 @@ const EXPECTED_SERVER_EXPORTS = [
   'NoOpNotificationLogRepository',
   'DefaultTemplateRenderer',
   'PushService',
-  'BYMAX_NOTIFICATION_PUSH_PROVIDER'
+  'BYMAX_NOTIFICATION_PUSH_PROVIDER',
+  'BYMAX_NOTIFICATION_CAPABILITIES',
+  'NotificationCapabilitiesContributor'
 ]
 
 const EXPECTED_SHARED_EXPORTS = ['NOTIFICATION_ERROR_CODES', 'DEFAULT_TTLS']
@@ -133,6 +135,22 @@ const serverEsm = await import(resolve(PACKAGE.root, 'dist/server/index.mjs'))
 for (const name of EXPECTED_SERVER_EXPORTS) {
   name in serverEsm ? pass(`export ${name}`) : fail(`Missing export: ${name}`)
 }
+
+// The build writes the package's own version into the contributor. Read it back from the built
+// entry and compare it with the manifest of the same package, so a build that left the placeholder
+// or an old number fails here.
+const packagedManifest = JSON.parse(readFileSync(resolve(PACKAGE.root, 'package.json'), 'utf8'))
+const builtContribution = new serverEsm.NotificationCapabilitiesContributor(
+  {},
+  new serverEsm.NoOpNotificationLogRepository()
+).contributeCapabilities()
+builtContribution.version === packagedManifest.version &&
+builtContribution.package === packagedManifest.name
+  ? pass(`the built contributor reports ${packagedManifest.name}@${packagedManifest.version}`)
+  : fail(
+      `The built contributor reports ${builtContribution.package}@${builtContribution.version}, ` +
+        `the manifest says ${packagedManifest.name}@${packagedManifest.version}`
+    )
 
 section('3. ESM named exports — shared')
 const sharedEsm = await import(resolve(PACKAGE.root, 'dist/shared/index.mjs'))

@@ -1,5 +1,7 @@
 import type { Config } from 'jest'
 
+import manifest from './package.json' with { type: 'json' }
+
 /**
  * Aggregated Jest configuration for unit + E2E coverage.
  *
@@ -10,6 +12,8 @@ import type { Config } from 'jest'
  */
 const config: Config = {
   preset: 'ts-jest',
+  // What the build writes into the sources, as `tsup.config.ts` does.
+  globals: { __PACKAGE_VERSION__: manifest.version },
   testEnvironment: 'node',
   rootDir: '.',
   testMatch: [

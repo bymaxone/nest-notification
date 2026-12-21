@@ -1137,6 +1137,33 @@ Numeric options are checked when the module is built, and a value the library ca
 
 ---
 
+## 🧭 Capabilities (`BymaxCoreModule`)
+
+`BymaxNotificationModule` registers `NotificationCapabilitiesContributor`, so a host that runs
+`BymaxCoreModule` with `capabilities: { enabled: true }` learns what this package provides. It needs
+`@bymax-one/nest-core` `^1.8.2` in the host; this package imports nothing from it at run time, because the
+contract is declared here and a spec holds it to the real one.
+
+The list is closed and always reported. Each name is on or off from the options, and the Public column marks which are public:
+
+| Name                        | On when                                                              | Public |
+| --------------------------- | -------------------------------------------------------------------- | :----: |
+| `notification.email`        | `email` is configured                                                |   no   |
+| `notification.otp`          | `otp` is configured                                                  |   no   |
+| `notification.push`         | `push` is configured                                                 |   no   |
+| `notification.push.devices` | `push.devices` is configured                                         |  yes   |
+| `notification.deliveryLog`  | `audit.repository` is a repository you supply, not the no-op default |   no   |
+| `notification.inbox`        | `inbox` is configured                                                |  yes   |
+| `notification.preferences`  | `preferences` is configured                                          |  yes   |
+
+Templates are not reported: they follow `email`, and the name would repeat it. The `./admin` and
+`./observability` subpaths are imported by the host and not configured through the module, so the root
+cannot observe them and does not report them. `BYMAX_NOTIFICATION_CAPABILITIES` exports the names, and
+`NotificationCapabilityEntry`, `NotificationCapabilityContribution` and `NotificationCapabilityContributor` type
+the contribution.
+
+---
+
 ## 🎨 Templates
 
 Email rendering goes through `IEmailTemplateRenderer`. The bundled `DefaultTemplateRenderer` does `{{var}}` interpolation with **automatic HTML escaping in the HTML body** — subject and plaintext are left raw, since neither is an HTML context. That closes a stored-XSS vector: a display name containing markup renders as text, not as an element, in the recipient's mail client. A custom renderer implements `render()` and `hasTemplate(templateName, locale)`, which answers whether the template is registered for the locale so that a missing one fails early; both are required.

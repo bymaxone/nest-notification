@@ -11,6 +11,35 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+**Breaking inside 1.x (DEC-322):** the optional peer `@bymax-one/nest-core` is now `^1.8.2`, the first
+release that exports `@bymax-one/nest-core/capabilities`. See "Apply to a derived backend" below.
+
+### Added
+
+- **A capability contribution for a host that runs `BymaxCoreModule`.** `BymaxNotificationModule`
+  registers `NotificationCapabilitiesContributor` through `forRoot` and `forRootAsync`, so a host
+  with `capabilities: { enabled: true }` learns what this package provides. Every name is always
+  reported, each on or off from the options: `notification.email`, `notification.otp`,
+  `notification.push`, `notification.push.devices`, `notification.deliveryLog`, `notification.inbox`
+  and `notification.preferences`. `notification.deliveryLog` is on only for a repository the host
+  supplied, not for the no-op default. Only `notification.push.devices`, `notification.inbox` and
+  `notification.preferences` are public. Templates, which follow the email channel, and the admin
+  reads, which the host mounts, are not reported. The contract is declared in this package, so it
+  still imports nothing from `@bymax-one/nest-core` at run time. `BYMAX_NOTIFICATION_CAPABILITIES`,
+  `NotificationCapabilitiesContributor` and the contribution types are exported.
+
+### Changed
+
+- **The optional peer `@bymax-one/nest-core` is `^1.8.2`**, up from `^1.8.0`.
+
+#### Apply to a derived backend
+
+A host that runs `@bymax-one/nest-core` raises it to `1.8.2` or later; a host without it changes
+nothing, because the peer is optional and the contributor reads no file and imports nothing from it.
+A host that wants the names in its capabilities document sets `capabilities: { enabled: true }` on
+`BymaxCoreModule.forRoot`. A host that registers its own contributor must not claim a name that
+starts with `notification.`.
+
 ## [1.11.2] - 2026-12-21
 
 Version 1.11.1 was tagged and never published: its release run stopped at the package gate. The
