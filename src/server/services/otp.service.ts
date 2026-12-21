@@ -50,7 +50,7 @@ import { logEvent } from '../utils/log-event'
 import { loggableError } from '../utils/loggable-error'
 import { maskAddressTokens, maskExact } from '../utils/mask-in-text'
 import { matchesStoredCode } from '../utils/matches-stored-code'
-import { frozenCopy, otpEventOf, reportOtpFor, runInSpan } from '../utils/observe'
+import { OTHER_PURPOSE, frozenCopy, otpEventOf, reportOtpFor, runInSpan } from '../utils/observe'
 import { carriesFailures, countAttempt } from '../utils/otp-failure-count'
 import { outgoingError } from '../utils/outgoing-error'
 import { nullProto } from '../utils/read-options'
@@ -236,7 +236,7 @@ export class OtpService implements OnModuleInit {
 
   /** The verification inside the observer's span, reported, with the realm checked before the return. */
   private async verifyObserved(input: OtpVerifyInput): Promise<OtpVerifyResult> {
-    const read = { purpose: '' }
+    const read = { purpose: OTHER_PURPOSE }
     const result = await own(
       runInSpan(this.observer, 'notification.otp.verify', { channel: 'otp' }, () =>
         this.verifyUnobserved(input, read)

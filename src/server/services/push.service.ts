@@ -547,6 +547,9 @@ export class PushService {
     const ttlSeconds = read.message.ttlSeconds ?? push.defaultTtlSeconds
     // A token that cannot be one is answered here and never reaches the provider: it must not fail its batch.
     const usable = read.tokens.filter(isUsableToken)
+    if (usable.length < read.tokens.length) {
+      progress.reasons = { token_invalid: read.tokens.length - usable.length }
+    }
     const send: PushSendOptions = {
       ...read.message,
       tokens: usable,
@@ -638,7 +641,13 @@ export class PushService {
     } catch (error) {
       rethrowRefusal(error, OWNER)
       progress.stage = 'failed'
-      progress.reasons = { [reasonOfError(error)]: [send.tokens].flat().length }
+      const reason = reasonOfError(error)
+      // A token refused before the send is already counted: the throw adds the ones it took down.
+      const taken = [send.tokens].flat().length
+      progress.reasons =
+        reason === 'token_invalid'
+          ? { token_invalid: (progress.reasons?.token_invalid ?? 0) + taken }
+          : { ...progress.reasons, [reason]: taken }
       this.observeCredentials([reasonOfError(error)], false)
       this.warnThrown([send.tokens].flat().length, error)
       await own(this.auditFailure(scope, elapsed()), OWNER)

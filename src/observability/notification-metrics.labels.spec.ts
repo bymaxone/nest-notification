@@ -5,7 +5,7 @@
  * @layer observability
  */
 
-import { Registry } from '@prometheus-io/client'
+import { Counter, Registry } from '@prometheus-io/client'
 
 import { NOTIFICATION_METRIC_NAMES, NOTIFICATION_PUSH_FAILURE_REASONS } from './constants'
 import { NotificationMetrics, type NotificationMetricsOptions } from './notification-metrics'
@@ -158,6 +158,17 @@ describe('NotificationMetrics labels', () => {
     expect(await valueOf(registry, `${failures}{reason="token_unregistered"}`)).toBe(3)
     expect(await valueOf(registry, `${failures}{reason="rate_limited"}`)).toBe(1)
     expect(await valueOf(registry, `${failures}{reason="unknown"}`)).toBe(0)
+  })
+
+  it('should not hand the counter a zero count', () => {
+    const { metrics, registry } = setup()
+    const counter = registry.getSingleMetric(failures)
+    const inc = jest.spyOn(counter as Counter, 'inc')
+
+    metrics.onPushFailures({ reasons: { rate_limited: 0, token_invalid: 2 } })
+
+    expect(inc.mock.calls).toEqual([[{ reason: 'token_invalid' }, 2]])
+    inc.mockRestore()
   })
 
   it('should start every push failure reason at zero', async () => {

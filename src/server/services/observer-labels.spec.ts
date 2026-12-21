@@ -56,7 +56,7 @@ describe('EmailService template label', () => {
     )
   })
 
-  it('should report the key of a template send that failed or was rejected', async () => {
+  it('should report the key of a template send that was rejected', async () => {
     const seen = observer()
     const renderer = makeRenderer()
     renderer.hasTemplate.mockResolvedValue(false)
@@ -67,6 +67,20 @@ describe('EmailService template label', () => {
 
     expect(seen.onSend).toHaveBeenCalledWith(
       expect.objectContaining({ outcome: 'rejected', template: 'missing' })
+    )
+  })
+
+  it('should report the key of a template send the provider failed', async () => {
+    const seen = observer()
+    const provider = makeProvider()
+    provider.send.mockRejectedValue(new Error('provider down'))
+
+    await new EmailService(makeOptions(), provider, makeRenderer(), makeAudit(), seen)
+      .sendTemplate({ tenantId: 't', to: 'jane@acme.com', template: 'welcome', data: {} })
+      .catch(() => undefined)
+
+    expect(seen.onSend).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: 'failed', template: 'welcome' })
     )
   })
 
@@ -232,6 +246,44 @@ describe('PushService failure reasons', () => {
     const event = seen.onPushFailures.mock.calls[0]?.[0]
     expect(Object.values(event?.reasons ?? {})).toEqual([2])
     expect(JSON.stringify(event)).not.toContain('secret-device-token')
+  })
+
+  it('should count a token refused before the send together with the ones a thrown error took down', async () => {
+    const seen = observer()
+
+    await service(async () => {
+      throw new Error('boom')
+    }, seen)
+      .send({ ...input, tokens: [TOKEN_A, 'bad\ntoken'] })
+      .catch(() => undefined)
+
+    expect(seen.onPushFailures.mock.calls[0]?.[0]).toEqual({
+      reasons: { token_invalid: 1, unknown: 1 }
+    })
+  })
+
+  it('should add the tokens a thrown token_invalid error took down to the one refused before the send', async () => {
+    const seen = observer()
+
+    await service(async () => {
+      throw Object.assign(new Error('boom'), { reason: 'token_invalid' })
+    }, seen)
+      .send({ ...input, tokens: [TOKEN_A, 'bad\ntoken'] })
+      .catch(() => undefined)
+
+    expect(seen.onPushFailures.mock.calls[0]?.[0]).toEqual({ reasons: { token_invalid: 2 } })
+  })
+
+  it('should count every token under token_invalid when a thrown error names it and none was refused', async () => {
+    const seen = observer()
+
+    await service(async () => {
+      throw Object.assign(new Error('boom'), { reason: 'token_invalid' })
+    }, seen)
+      .send(input)
+      .catch(() => undefined)
+
+    expect(seen.onPushFailures.mock.calls[0]?.[0]).toEqual({ reasons: { token_invalid: 2 } })
   })
 
   it('should not let an observer that throws on the failures change what the send returns', async () => {

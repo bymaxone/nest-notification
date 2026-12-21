@@ -59,6 +59,11 @@ export interface NotificationMetricsOptions {
   readonly otp?: { readonly perPurpose?: Readonly<Record<string, unknown>> }
 }
 
+/** Whether the set holds the value; anything that is not one of its strings is not held. */
+function holds(set: ReadonlySet<unknown>, value: unknown): boolean {
+  return set.has(value)
+}
+
 /**
  * Counts sends and codes, and times sends, as metrics.
  *
@@ -181,9 +186,7 @@ export class NotificationMetrics implements IMetricsContributor, INotificationOb
     if (event.channel !== 'email' || event.template === undefined) {
       return NOTIFICATION_NO_TEMPLATE
     }
-    return typeof event.template === 'string' && this.#templates.has(event.template)
-      ? event.template
-      : NOTIFICATION_OTHER_LABEL
+    return holds(this.#templates, event.template) ? event.template : NOTIFICATION_OTHER_LABEL
   }
 
   /**
@@ -193,10 +196,9 @@ export class NotificationMetrics implements IMetricsContributor, INotificationOb
    */
   onOtp(event: NotificationOtpEvent): void {
     if (isOneOf(NOTIFICATION_OTP_EVENTS, event.event)) {
-      const purpose =
-        typeof event.purpose === 'string' && this.#purposes.has(event.purpose)
-          ? event.purpose
-          : NOTIFICATION_OTHER_LABEL
+      const purpose = holds(this.#purposes, event.purpose)
+        ? event.purpose
+        : NOTIFICATION_OTHER_LABEL
       this.#otp?.inc({ event: event.event, purpose })
     }
   }

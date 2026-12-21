@@ -76,13 +76,12 @@ export class NotificationObservabilityModule {
    * @throws Error naming the rule, never the value, when `templates` breaks one.
    */
   static register(options: NotificationObservabilityOptions = {}): DynamicModule {
-    const templates =
-      options.templates === undefined ? undefined : assertTemplateKeys(options.templates)
+    const templates = assertTemplateKeys(options.templates === undefined ? [] : options.templates)
     return {
       module: NotificationObservabilityModule,
       global: true,
       providers: [
-        { provide: NOTIFICATION_TEMPLATE_KEYS, useValue: templates ?? [] },
+        { provide: NOTIFICATION_TEMPLATE_KEYS, useValue: templates },
         NotificationMetrics,
         NotificationTracing,
         { provide: NOTIFICATION_HEALTH_OPTIONS, useValue: options.health ?? {} },

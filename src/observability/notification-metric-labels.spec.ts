@@ -46,7 +46,10 @@ describe('assertTemplateKeys', () => {
       message = (error as Error).message
     }
 
-    expect(message).toContain('NotificationObservabilityModule')
+    expect(message).toBe(
+      'NotificationObservabilityModule: templates must be an array of at most 100 distinct keys, ' +
+        'each of 1 to 64 characters from a-z, 0-9, _, . and -, and none of them "none" or "other"'
+    )
     expect(message).not.toContain(SECRET)
     expect(message).not.toContain('welcome')
   })

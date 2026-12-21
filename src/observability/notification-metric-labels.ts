@@ -15,6 +15,11 @@ import {
 /** Injection token of the template keys that are `template` label values. */
 export const NOTIFICATION_TEMPLATE_KEYS = Symbol('NOTIFICATION_TEMPLATE_KEYS')
 
+/** The refusal of a template list: the rule it broke, never the value it held. */
+const TEMPLATES_RULE =
+  'NotificationObservabilityModule: templates must be an array of at most 100 distinct keys, ' +
+  'each of 1 to 64 characters from a-z, 0-9, _, . and -, and none of them "none" or "other"'
+
 /**
  * Checks the template keys a host named as the closed set of the `template` label.
  *
@@ -24,9 +29,12 @@ export const NOTIFICATION_TEMPLATE_KEYS = Symbol('NOTIFICATION_TEMPLATE_KEYS')
  *   distinct keys of 1 to 64 characters from `a-z 0-9 _ . -`, none of them `none` or `other`.
  */
 export function assertTemplateKeys(value: unknown): readonly string[] {
-  const keys: unknown[] = Array.isArray(value) ? Array.from(value as unknown[]) : []
+  if (!Array.isArray(value)) {
+    throw new Error(TEMPLATES_RULE)
+  }
+  // Array.from reads a hole as undefined, which fails the string check below.
+  const keys: unknown[] = Array.from(value as unknown[])
   if (
-    !Array.isArray(value) ||
     new Set(keys).size !== keys.length ||
     keys.length > NOTIFICATION_MAX_LABEL_VALUES ||
     !keys.every(
@@ -37,10 +45,7 @@ export function assertTemplateKeys(value: unknown): readonly string[] {
         key !== NOTIFICATION_OTHER_LABEL
     )
   ) {
-    throw new Error(
-      'NotificationObservabilityModule: templates must be an array of at most 100 distinct keys, ' +
-        'each of 1 to 64 characters from a-z, 0-9, _, . and -, and none of them "none" or "other"'
-    )
+    throw new Error(TEMPLATES_RULE)
   }
   return keys as string[]
 }
