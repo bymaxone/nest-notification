@@ -11,7 +11,33 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-21
+
+Version 1.11.1 was tagged and never published: its release run stopped at the package gate. The
+package of 1.11.2 holds the same code as 1.11.1, so everything listed under 1.11.1 below is what
+1.11.2 delivers; install 1.11.2 and not 1.11.1.
+
+### Fixed
+
+- **The package gate no longer fails on the labelled metrics.** The check that wires the built
+  observability entry beside the built server entry compared exact lines written before the
+  `template` and `purpose` labels existed, so the release run of 1.11.1 failed on it and published
+  nothing. It now finds each sample by its name and its whole label set and asserts the series the
+  metrics table documents. The check is a script outside the published files: no source file and no
+  file of `dist` differs from 1.11.1.
+
+#### Apply to a derived backend
+
+The last published version before this one is 1.11.0, so the declarations that 1.11.1 changed reach
+a host with this release. A host that implements `INotificationObserver` needs no change: the new
+members are optional. A host that scrapes the metrics adds `template` to a query that matches the
+full label set of `bymax_notification_messages_total` or
+`bymax_notification_send_duration_seconds`, and `purpose` to one on `bymax_notification_otp_total`.
+
 ## [1.11.1] - 2026-12-21
+
+Tagged and never published: the package gate failed on a stale check, fixed in 1.11.2, which holds
+the same code.
 
 ### Added
 
@@ -3033,7 +3059,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.11.2...HEAD
+[1.11.2]: https://github.com/bymaxone/nest-notification/compare/v1.11.1...v1.11.2
 [1.11.1]: https://github.com/bymaxone/nest-notification/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/bymaxone/nest-notification/compare/v1.10.2...v1.11.0
 [1.10.2]: https://github.com/bymaxone/nest-notification/compare/v1.10.1...v1.10.2
