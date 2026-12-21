@@ -21,6 +21,7 @@ import type {
   ValueProvider
 } from '@nestjs/common'
 
+import { NotificationCapabilitiesContributor } from './bymax-notification.capabilities'
 import {
   BYMAX_NOTIFICATION_AUDIT_SINK,
   BYMAX_NOTIFICATION_EMAIL_PROVIDER,
@@ -153,7 +154,7 @@ export class BymaxNotificationModule {
     return {
       module: BymaxNotificationModule,
       global: true,
-      providers: [...tokenProviders, ...serviceProviders],
+      providers: [...tokenProviders, ...serviceProviders, NotificationCapabilitiesContributor],
       exports: [...tokenProviders.map((provider) => provider.provide), ...serviceProviders]
     }
   }
@@ -188,7 +189,12 @@ export class BymaxNotificationModule {
       module: BymaxNotificationModule,
       global: true,
       imports: asyncOptions.imports ?? [],
-      providers: [rawOptionsProvider, ...tokenProviders, ...serviceProviders],
+      providers: [
+        rawOptionsProvider,
+        ...tokenProviders,
+        ...serviceProviders,
+        NotificationCapabilitiesContributor
+      ],
       exports: [
         BYMAX_NOTIFICATION_OPTIONS,
         BYMAX_NOTIFICATION_LOG_REPOSITORY,

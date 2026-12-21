@@ -51,10 +51,11 @@ const PACKAGE = openPackage(ROOT)
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
 // Server 83_027 B is the measured 82_997 B plus 30 B: the template and purpose labels, which the services report on the send and code events, and the push failure reasons.
+// Server 83_501 B is the measured 83_471 B plus 30 B: the capability contributor, its closed list of seven names, the metadata marker a host reads and the build-time version.
 // Testing 13_597 B is the measured 13_567 B plus 30 B: the six platform cases of the reader contract and the reader's optional `listPlatformEntries`.
 // Admin 10_916 B is the measured 10_886 B plus 30 B: `listDeliveriesPlatform` with its `source`, `sendTestPlatform` on a key space of its own, the cursor bound to its source and `isPlatformReadable`.
 const BUDGETS = [
-  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 83_027 },
+  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 83_501 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
   { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 13_597 },

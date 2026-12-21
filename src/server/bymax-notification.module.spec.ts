@@ -90,7 +90,8 @@ describe('BymaxNotificationModule.forRoot', () => {
   it('should register the token providers and email/notification services for email-only', () => {
     const module = BymaxNotificationModule.forRoot({ email: validEmail })
 
-    expect(module.providers).toHaveLength(10)
+    // Ten providers a service injects, and the capability contributor a host finds by metadata.
+    expect(module.providers).toHaveLength(11)
     expect(module.exports).toEqual([
       BYMAX_NOTIFICATION_OPTIONS,
       BYMAX_NOTIFICATION_LOG_REPOSITORY,

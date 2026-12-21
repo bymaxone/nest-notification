@@ -11,6 +11,7 @@ import {
   BYMAX_NOTIFICATION_INBOX_ANNOUNCER,
   BYMAX_NOTIFICATION_INBOX_STORE
 } from './bymax-notification.constants'
+import { NotificationCapabilitiesContributor } from './bymax-notification.capabilities'
 import { BymaxNotificationModule } from './bymax-notification.module'
 import { InMemoryInboxStore } from './inbox/in-memory-inbox.store'
 import { InboxService } from './inbox/inbox.service'
@@ -123,6 +124,8 @@ describe.each(FORMS)('inbox registration with %s', (_label, register) => {
     const tokens = providers
       .map((provider) => (typeof provider === 'function' ? provider : provider.provide))
       .filter((token) => String(token) !== 'Symbol(RAW_NOTIFICATION_OPTIONS)')
+      // Found by its metadata, never injected, so it is not exported.
+      .filter((token) => token !== NotificationCapabilitiesContributor)
 
     expect(exports).toEqual(expect.arrayContaining(tokens))
   })

@@ -222,6 +222,15 @@ export type {
 // Reference providers
 export { NoOpEmailProvider } from './providers/no-op-email.provider'
 export { NoOpNotificationLogRepository } from './providers/no-op-notification-log.repository'
+
+// Capability contribution (collected by a host running `BymaxCoreModule`)
+export {
+  BYMAX_NOTIFICATION_CAPABILITIES,
+  NotificationCapabilitiesContributor,
+  type NotificationCapabilityContribution,
+  type NotificationCapabilityContributor,
+  type NotificationCapabilityEntry
+} from './bymax-notification.capabilities'
 export {
   InMemoryNotificationLogRepository,
   type InMemoryNotificationLogOptions
