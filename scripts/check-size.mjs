@@ -39,10 +39,10 @@ const PACKAGE = openPackage(ROOT)
 // counts in full. A budget is re-derived from the artifact of the change that needs it, and not
 // raised ahead of it.
 // Budgets: server 81_775 B, testing 12_825 B, push entry 9_243 B, push/fcm 10_406 B, push/apns 10_734 B and
-// observability 3_956 B, admin 9_355 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
+// observability 5_270 B, admin 9_355 B follow the measured artifact. The push entry is 30 B over its artifact (9_213 B);
 // push/fcm and push/apns are 3 B and 2 B over theirs (10_403 and 10_732 B).
 // A budget changes only with the owner's approval.
-// Observability 3_956 B is the measured 3_926 B plus 30 B: the timer bound the readiness check shares with the providers, and the readiness check keeps its verification in the registry that ./admin reads, so a provider is probed once for both, and it holds each window to a positive safe integer, the option named in the error.
+// Observability 5_270 B is the measured 5_240 B plus 30 B: the `template` and `purpose` labels with their closed value sets, the `templates` option and its validation, the push failure counter, and the series at zero from the first scrape.
 // Admin 9_355 B is the measured 9_325 B plus 30 B: the test send, its two slot stores, the throttle key and the dispatch gate with its unknown-outcome mapping.
 // Server 81_775 B is the measured 81_745 B plus 30 B: the whole-second cooldown for the Redis lock, the one upper bound on the four OTP duration options, and the line-break refusal for the Resend `fromName`.
 // Admin 10_014 B is the measured 9_984 B plus 30 B: the unknown-template refusal, the closed push reasons, the cooldown seconds left and the bounded wait for them.
@@ -50,11 +50,11 @@ const PACKAGE = openPackage(ROOT)
 // Testing 12_825 B is the measured 12_795 B plus 30 B: the preference store contract cases for the conditional delete.
 // Testing 9_803 B is 30 B over 9_773 B: the push device store contract cases for the write guards.
 // Testing 5_671 B is 30 B over 5_641 B: the contract case for consecutive versions.
-// Server 82_690 B is the measured 82_660 B plus 30 B: the platform's own deliveries, namely the null-tenant write path of both log repositories, the platform list and its read, and `EmailService.sendPlatformTemplate` with its input checks.
+// Server 83_027 B is the measured 82_997 B plus 30 B: the template and purpose labels, which the services report on the send and code events, and the push failure reasons.
 // Testing 13_597 B is the measured 13_567 B plus 30 B: the six platform cases of the reader contract and the reader's optional `listPlatformEntries`.
 // Admin 10_916 B is the measured 10_886 B plus 30 B: `listDeliveriesPlatform` with its `source`, `sendTestPlatform` on a key space of its own, the cursor bound to its source and `isPlatformReadable`.
 const BUDGETS = [
-  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 82_690 },
+  { name: 'server (NestJS module)', path: 'dist/server/index.mjs', brotli: 83_027 },
   { name: 'shared (types + constants)', path: 'dist/shared/index.mjs', brotli: 4 * 1024 },
   { name: 'react (hooks)', path: 'dist/react/index.mjs', brotli: 8 * 1024 },
   { name: 'testing (storage contract)', path: 'dist/testing/index.mjs', brotli: 13_597 },
@@ -64,7 +64,7 @@ const BUDGETS = [
   {
     name: 'observability (metrics, spans, health)',
     path: 'dist/observability/index.mjs',
-    brotli: 3_956
+    brotli: 5_270
   },
   { name: 'admin (operator reads)', path: 'dist/admin/index.mjs', brotli: 10_916 }
 ]

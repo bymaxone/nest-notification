@@ -76,14 +76,27 @@ describe('NotificationObservabilityModule', () => {
     expect(
       await sample(
         registry,
-        `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="sent"}`
+        `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="sent",template="none"}`
       )
     ).toBe(1)
     expect(
-      await sample(registry, `${NOTIFICATION_METRIC_NAMES.sendDuration}_count{channel="email"}`)
+      await sample(
+        registry,
+        `${NOTIFICATION_METRIC_NAMES.sendDuration}_count{channel="email",template="none"}`
+      )
     ).toBe(1)
-    expect(await sample(registry, `${NOTIFICATION_METRIC_NAMES.otp}{event="issued"}`)).toBe(1)
-    expect(await sample(registry, `${NOTIFICATION_METRIC_NAMES.otp}{event="failed"}`)).toBe(1)
+    expect(
+      await sample(
+        registry,
+        `${NOTIFICATION_METRIC_NAMES.otp}{event="issued",purpose="email_verification"}`
+      )
+    ).toBe(1)
+    expect(
+      await sample(
+        registry,
+        `${NOTIFICATION_METRIC_NAMES.otp}{event="failed",purpose="email_verification"}`
+      )
+    ).toBe(1)
     await moduleRef.close()
   })
 
@@ -108,9 +121,30 @@ describe('NotificationObservabilityModule', () => {
     expect(
       await sample(
         moduleRef.get<Registry>(BYMAX_METRICS_REGISTRY, { strict: false }),
-        `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="sent"}`
+        `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="sent",template="none"}`
       )
     ).toBe(1)
+    await moduleRef.close()
+  })
+
+  it('should count push failures by reason on the registry core serves', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        BymaxCoreModule.forRoot({ metrics: { enabled: true, collectDefaultMetrics: false } }),
+        BymaxNotificationModule.forRoot(channels),
+        NotificationObservabilityModule.register()
+      ]
+    }).compile()
+    await moduleRef.init()
+
+    moduleRef.get(BYMAX_NOTIFICATION_OBSERVER).onPushFailures?.({ reasons: { rate_limited: 2 } })
+
+    expect(
+      await sample(
+        moduleRef.get<Registry>(BYMAX_METRICS_REGISTRY, { strict: false }),
+        `${NOTIFICATION_METRIC_NAMES.pushFailures}{reason="rate_limited"}`
+      )
+    ).toBe(2)
     await moduleRef.close()
   })
 
@@ -124,7 +158,7 @@ describe('NotificationObservabilityModule', () => {
 
     const observer = moduleRef.get(BYMAX_NOTIFICATION_OBSERVER)
 
-    expect(Object.keys(observer).sort()).toEqual(['onOtp', 'onSend', 'span'])
+    expect(Object.keys(observer).sort()).toEqual(['onOtp', 'onPushFailures', 'onSend', 'span'])
     await expect(
       observer.span('notification.send', { channel: 'email' }, async () => 7)
     ).resolves.toBe(7)
@@ -235,11 +269,21 @@ describe.each(FORMS)('NotificationObservabilityModule with $form', ({ register }
     expect(
       await sample(
         registry,
-        `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="sent"}`
+        `${NOTIFICATION_METRIC_NAMES.messages}{channel="email",outcome="sent",template="none"}`
       )
     ).toBe(1)
-    expect(await sample(registry, `${NOTIFICATION_METRIC_NAMES.otp}{event="issued"}`)).toBe(1)
-    expect(await sample(registry, `${NOTIFICATION_METRIC_NAMES.otp}{event="failed"}`)).toBe(1)
+    expect(
+      await sample(
+        registry,
+        `${NOTIFICATION_METRIC_NAMES.otp}{event="issued",purpose="email_verification"}`
+      )
+    ).toBe(1)
+    expect(
+      await sample(
+        registry,
+        `${NOTIFICATION_METRIC_NAMES.otp}{event="failed",purpose="email_verification"}`
+      )
+    ).toBe(1)
     await moduleRef.close()
   })
 

@@ -158,6 +158,7 @@ export type {
   NotificationObservedChannel,
   NotificationOtpEvent,
   NotificationOtpEventName,
+  NotificationPushFailureEvent,
   NotificationSendEvent,
   NotificationSendOutcome,
   NotificationSpanAttributes,

@@ -6,6 +6,8 @@
  * @layer interfaces
  */
 
+import type { PushFailureReason } from '../../shared/types/push.types'
+
 /** The channel a send or a code travels on. */
 export type NotificationObservedChannel = 'email' | 'otp' | 'push'
 
@@ -27,12 +29,32 @@ export interface NotificationSendEvent {
   readonly outcome: NotificationSendOutcome
   /** How long the whole operation took, in seconds. */
   readonly seconds: number
+  /**
+   * The template key a template send named, exactly as the caller gave it. Absent for a send that
+   * names none. It is the caller's own string, not a value from a closed set: an observer that
+   * records it must bound it first.
+   */
+  readonly template?: string
 }
 
 /** What the observer is told when something happens to a code. */
 export interface NotificationOtpEvent {
   /** What happened. */
   readonly event: NotificationOtpEventName
+  /**
+   * The purpose the code belongs to when it is one the module knows: a canonical purpose or a key of
+   * `otp.perPurpose`; `'other'` for any other. Absent when the operation names none.
+   */
+  readonly purpose?: string
+}
+
+/**
+ * What the observer is told when tokens of a push send failed: how many failed for each reason of
+ * the closed {@link PushFailureReason} set. Never a token, a device or the provider's own text.
+ */
+export interface NotificationPushFailureEvent {
+  /** The number of failed tokens for each reason; a reason with none is absent. */
+  readonly reasons: Readonly<Partial<Record<PushFailureReason, number>>>
 }
 
 /** The operations that run inside a span. */
@@ -53,6 +75,8 @@ export interface INotificationObserver {
   onSend?(event: NotificationSendEvent): void
   /** Called when a code is issued, accepted, refused or locked out. */
   onOtp?(event: NotificationOtpEvent): void
+  /** Called once when a send ended with at least one failed token. */
+  onPushFailures?(event: NotificationPushFailureEvent): void
   /**
    * Runs `run` inside a span named `name` and returns what it returns. An implementation must call
    * `run` exactly once and settle the way it does.

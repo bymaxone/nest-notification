@@ -11,6 +11,40 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+### Added
+
+- **`template` and `purpose` labels on the metrics, and `bymax_notification_push_failures_total{reason}`.**
+  `bymax_notification_messages_total` and `bymax_notification_send_duration_seconds` gain
+  `template`: the key of an email template send when it is registered, `none` for a send that names
+  no template (every push send, and an email sent with `send`), and `other` for a template that is
+  not registered. `bymax_notification_otp_total` gains `purpose`: a canonical purpose, a key of
+  `otp.perPurpose` (the first 100 purposes are label values; any further one is `other`), or `other`. The new counter counts failed push tokens by the closed
+  `PushFailureReason`; `messages_total` still counts one per send. Every series exists at zero from
+  the first scrape. No label carries a recipient, a token, a tenant or a user id, and a value that
+  is not registered is never a label.
+- **`NotificationObservabilityModule.register({ templates })`**, the template keys that are label
+  values: at most 100 distinct keys of 1 to 64 characters from `a-z 0-9 _ . -`, none of them `none`
+  or `other`; `register` throws an error that names the rule, never the value, otherwise. These
+  keys are the only source: the renderer's `listTemplates` is never called at start-up, so a
+  renderer that rejects, or cannot list, does not stop the app, and without the option every
+  template is `other`.
+- **`NotificationSendEvent.template`, `NotificationOtpEvent.purpose` and
+  `INotificationObserver.onPushFailures`**, optional: the event members the metrics read. `template`
+  is the caller's own string and an observer bounds it before it makes a label.
+
+### Changed
+
+- **The series of three metrics gain a label.** A dashboard query that selects a series by its full
+  label set (for example `{channel="email",outcome="sent"}` matched exactly) needs the new label;
+  `sum by (channel, outcome)` and the metric names are unchanged.
+
+#### Apply to a derived backend
+
+A host that implements `INotificationObserver` needs no change: the new members are optional. A host
+that scrapes the metrics adds `template` to a query that matches the full label set of
+`bymax_notification_messages_total` or `bymax_notification_send_duration_seconds`, and `purpose` to
+one on `bymax_notification_otp_total`.
+
 ## [1.11.0] - 2026-12-20
 
 ### Added

@@ -7,7 +7,7 @@
 
 import type { INotificationObserver } from '../interfaces/notification-observer.interface'
 
-import { reportOtp, reportSend, runInSpan } from './observe'
+import { observedPurpose, reportOtp, reportSend, runInSpan } from './observe'
 
 const SPAN = ['notification.send', { channel: 'email' }] as const
 
@@ -226,5 +226,23 @@ describe('runInSpan and what it leaves behind', () => {
     await runInSpan(observer, SPAN[0], SPAN[1], async () => 'done')
 
     expect(jest.getTimerCount()).toBe(0)
+  })
+})
+
+describe('observedPurpose', () => {
+  it.each([
+    {
+      name: 'a registered purpose as itself',
+      isRegistered: (p: string) => p === 'login',
+      expected: 'login'
+    },
+    {
+      name: 'a purpose the module does not know as other',
+      isRegistered: () => false,
+      expected: 'other'
+    },
+    { name: 'a purpose with no check to ask as other', isRegistered: undefined, expected: 'other' }
+  ])('should observe $name', ({ isRegistered, expected }) => {
+    expect(observedPurpose(isRegistered, 'login')).toBe(expected)
   })
 })

@@ -151,7 +151,7 @@ describe('OtpService observer', () => {
 
     await expect(built.service.verify({ ...ref, code })).resolves.toEqual({ valid: true })
 
-    expect(onOtp).toHaveBeenCalledWith({ event: 'verified' })
+    expect(onOtp).toHaveBeenCalledWith({ event: 'verified', purpose: 'email_verification' })
   })
 
   it('should verify without an observer and with one that has no span', async () => {
@@ -163,6 +163,6 @@ describe('OtpService observer', () => {
     const noSpan = build({ onOtp })
     await noSpan.service.verify({ ...ref, code: 'x' })
 
-    expect(onOtp).toHaveBeenCalledWith({ event: 'failed' })
+    expect(onOtp).toHaveBeenCalledWith({ event: 'failed', purpose: 'email_verification' })
   })
 })
