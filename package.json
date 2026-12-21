@@ -97,6 +97,7 @@
     "check:function-length": "node scripts/check-function-length.mjs",
     "check:mutants": "node scripts/check-mutation-directives.mjs",
     "check:no-prisma": "grep -rq '@prisma/client' src; s=$?; [ $s -eq 1 ] && exit 0; [ $s -eq 0 ] && { echo check:no-prisma: found @prisma/client import in src/; exit 1; }; echo check:no-prisma: grep failed with exit $s; exit $s",
+    "check:package": "test -n \"$PACKAGE_TARBALL\" && attw \"$PACKAGE_TARBALL\" --profile esm-only && node scripts/dogfood-smoke-test.mjs && pnpm size",
     "check:published": "node scripts/check-published-surface.mjs",
     "check:trufflehog-version": "node scripts/check-trufflehog-version.mjs",
     "clean": "rm -rf dist coverage",

@@ -33,6 +33,9 @@ jobs:
       run-format-check: true
       run-build: false # build + integrity + size verified in the `verify` job below
       unit-command: pnpm test:cov:all # aggregated unit + e2e coverage (in-process, 100% gate)
+      # The type-resolution check, the dogfood smoke test and the size budget, run on the packed tarball.
+      # release.yml runs the same script.
+      package-gates-command: pnpm check:package
       run-mutation: true
       mutation-inventory: enforce
       mutation-inventory-node-options: '--experimental-vm-modules'
