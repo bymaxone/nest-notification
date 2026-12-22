@@ -11,6 +11,25 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-21
+
+### Fixed
+
+- **The admin subpath reads "no delivery log" by the `create` the repository runs, not by its class.**
+  `NotificationAdminService` took a repository as the no-op one when it was an instance of
+  `NoOpNotificationLogRepository`. A host class that extends it and overrides `create` to persist was
+  therefore read as having no log (`sendTest` refused, the delivery list answered
+  `delivery_log_not_configured`), and a class that extends it and inherits the discarding `create`
+  was read as having one. Both now follow the rule the capability contribution already applies:
+  the repository is a delivery log when its `create` is not the no-op `create`. No export is added.
+
+#### Apply to a derived backend
+
+Nothing to change for a host that passes `NoOpNotificationLogRepository` or its own repository
+class. A host that extends `NoOpNotificationLogRepository` and overrides `create` now gets the
+delivery list and `sendTest` it was refused before; one that extends it and leaves `create` alone
+is now refused, as the stock no-op repository is.
+
 ## [1.12.0] - 2026-12-21
 
 **Breaking inside 1.x (DEC-322):** the optional peer `@bymax-one/nest-core` is now `^1.8.2`, the first
@@ -3088,6 +3107,7 @@ rejected at startup rather than failing on the first send.
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
 [Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.12.0...HEAD
+[1.12.1]: https://github.com/bymaxone/nest-notification/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/bymaxone/nest-notification/compare/v1.11.2...v1.12.0
 [1.11.2]: https://github.com/bymaxone/nest-notification/compare/v1.11.1...v1.11.2
 [1.11.1]: https://github.com/bymaxone/nest-notification/compare/v1.11.0...v1.11.1

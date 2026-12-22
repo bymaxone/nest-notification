@@ -6,7 +6,7 @@
 
 import { HttpStatus } from '@nestjs/common'
 
-import { NoOpNotificationLogRepository, NotificationException } from '@bymax-one/nest-notification'
+import { NotificationException } from '@bymax-one/nest-notification'
 import type {
   EmailSendPlatformTemplateInput,
   EmailService,
@@ -17,6 +17,7 @@ import type {
 import { assertSingleMailbox } from '../server/utils/recipient-list'
 import { withDeadline } from './admin-deadline'
 import type { Deadline } from './admin-deadline'
+import { holdsDeliveryLog } from './admin-delivery-log'
 import type { ResolvedAdminOptions } from './admin-options'
 import { renderData } from './admin-render-data'
 import {
@@ -80,11 +81,6 @@ function checkInput(raw: unknown, defaultLocale: string, isPlatform: boolean): C
     locale: resolveLocale(locale, defaultLocale),
     data: renderData(checkVariables(variables))
   }
-}
-
-/** Whether the audit repository can hold the entry of a send. */
-function isAuditing(repository: INotificationLogRepository | null): boolean {
-  return repository !== null && !(repository instanceof NoOpNotificationLogRepository)
 }
 
 /**
@@ -262,7 +258,7 @@ async function runTest(
   isPlatform: boolean
 ): Promise<AdminSendTestResult> {
   const { testSend } = sources.options
-  if (testSend === null || !isAuditing(sources.logRepository)) {
+  if (testSend === null || !holdsDeliveryLog(sources.logRepository)) {
     throw new NotificationException('TEST_SEND_NOT_CONFIGURED')
   }
   const email = sources.email

@@ -12,6 +12,7 @@ import {
   DefaultTemplateRenderer,
   InMemoryNotificationLogRepository,
   InMemoryOtpStorage,
+  NoOpNotificationLogRepository,
   NotificationException
 } from '@bymax-one/nest-notification'
 import type {
@@ -398,6 +399,57 @@ describe('NotificationAdminService', () => {
         )
         expect((await service.describeConfig()).deliveryLog.isReadable).toBe(false)
       }
+    })
+
+    describe('a repository is readable by the create it runs, not by its class', () => {
+      const query = async (): Promise<{ items: never[]; total: number }> => ({
+        items: [],
+        total: 0
+      })
+      class EmptySubclass extends NoOpNotificationLogRepository {
+        readonly query = query
+      }
+      class OverridingSubclass extends NoOpNotificationLogRepository {
+        readonly query = query
+        override async create(): Promise<void> {}
+      }
+      const shapes: ReadonlyArray<readonly [string, () => INotificationLogRepository, boolean]> = [
+        [
+          'the stock no-op repository given a query',
+          () => Object.assign(new NoOpNotificationLogRepository(), { query }),
+          false
+        ],
+        ['an empty subclass of it, which still discards', () => new EmptySubclass(), false],
+        ['a subclass that overrides create', () => new OverridingSubclass(), true],
+        [
+          'an object that implements the interface on its own',
+          () => ({ name: 'own', create: async () => {}, query }),
+          true
+        ],
+        ['the in-memory repository', () => new InMemoryNotificationLogRepository(), true],
+        [
+          'a no-op instance given its own create',
+          () =>
+            Object.assign(new NoOpNotificationLogRepository(), { create: async () => {}, query }),
+          true
+        ]
+      ]
+
+      it.each(shapes)('reads %s', async (_label, repository, expected) => {
+        const moduleRef = await Test.createTestingModule({
+          imports: [
+            BymaxNotificationModule.forRoot({
+              email: { provider: relay, defaultFrom: 'a@b.com' },
+              audit: { repository: repository() }
+            }),
+            BymaxNotificationAdminModule.forRoot()
+          ]
+        }).compile()
+
+        const config = await moduleRef.get(NotificationAdminService).describeConfig()
+
+        expect(config.deliveryLog.isReadable).toBe(expected)
+      })
     })
 
     it('should carry the tenant on every platform record', async () => {
