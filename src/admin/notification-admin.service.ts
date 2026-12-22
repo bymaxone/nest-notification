@@ -15,7 +15,6 @@ import {
   BYMAX_NOTIFICATION_PUSH_PROVIDER,
   BYMAX_NOTIFICATION_TEMPLATE_RENDERER,
   EmailService,
-  NoOpNotificationLogRepository,
   NotificationException,
   PushDeviceService,
   PushService
@@ -38,6 +37,7 @@ import { issueCursor, openCursor } from './admin-cursor'
 import type { CursorScope } from './admin-cursor'
 import { withDeadline } from './admin-deadline'
 import { toDeliveryRecord, verbsFor } from './admin-delivery'
+import { holdsDeliveryLog } from './admin-delivery-log'
 import type { ResolvedAdminOptions } from './admin-options'
 import { sendTest, sendTestPlatform } from './admin-send-test'
 import type { SendTestSources } from './admin-send-test'
@@ -69,11 +69,7 @@ function orNull<T>(value: T | null | undefined): T | null {
 function isReader(
   repository: INotificationLogRepository | null
 ): repository is INotificationLogRepository & INotificationLogReader {
-  return (
-    repository !== null &&
-    !(repository instanceof NoOpNotificationLogRepository) &&
-    typeof Reflect.get(repository, 'query') === 'function'
-  )
+  return holdsDeliveryLog(repository) && typeof Reflect.get(repository, 'query') === 'function'
 }
 
 /** Whether a readable repository also reads the platform's own entries. */
