@@ -11,6 +11,8 @@ the entries that carry one, is the compatibility contract — read it, not the n
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-21
+
 **Breaking inside 1.x (DEC-322):** the optional peer `@bymax-one/nest-core` is now `^1.8.2`, the first
 release that exports `@bymax-one/nest-core/capabilities`. See "Apply to a derived backend" below.
 
@@ -19,11 +21,8 @@ release that exports `@bymax-one/nest-core/capabilities`. See "Apply to a derive
 - **A capability contribution for a host that runs `BymaxCoreModule`.** `BymaxNotificationModule`
   registers `NotificationCapabilitiesContributor` through `forRoot` and `forRootAsync`, so a host
   with `capabilities: { enabled: true }` learns what this package provides. Every name is always
-  reported, each on or off from the options: `notification.email`, `notification.otp`,
-  `notification.push`, `notification.push.devices`, `notification.deliveryLog`, `notification.inbox`
-  and `notification.preferences`. `notification.deliveryLog` is on only for a repository the host
-  supplied, not for the no-op default. Only `notification.push.devices`, `notification.inbox` and
-  `notification.preferences` are public. Templates, which follow the email channel, and the admin
+  reported, on or off. `notification.deliveryLog` is on when the repository overrides `create` and off
+  when it inherits the no-op `create`. Templates, which follow the email channel, and the admin
   reads, which the host mounts, are not reported. The contract is declared in this package, so it
   still imports nothing from `@bymax-one/nest-core` at run time. `BYMAX_NOTIFICATION_CAPABILITIES`,
   `NotificationCapabilitiesContributor` and the contribution types are exported.
@@ -3088,7 +3087,8 @@ rejected at startup rather than failing on the first send.
 
 [1.0.4]: https://github.com/bymaxone/nest-notification/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/bymaxone/nest-notification/compare/v1.0.2...v1.0.3
-[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.11.2...HEAD
+[Unreleased]: https://github.com/bymaxone/nest-notification/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/bymaxone/nest-notification/compare/v1.11.2...v1.12.0
 [1.11.2]: https://github.com/bymaxone/nest-notification/compare/v1.11.1...v1.11.2
 [1.11.1]: https://github.com/bymaxone/nest-notification/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/bymaxone/nest-notification/compare/v1.10.2...v1.11.0

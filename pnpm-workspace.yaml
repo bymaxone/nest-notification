@@ -95,6 +95,12 @@ overrides:
   # GHSA-333x-w4r6-6crp, GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr,
   # GHSA-xhq7-xmqj-769h) in 3.1.9.
   'fast-uri@3': '^3.1.9'
+  # parse5 GHSA-wp8c-jm64-5g84 (CVSS 8.7, fixed in 8.1.1): reached through jsdom 26 under
+  # jest-environment-jsdom, which pins jsdom ^26.1.0, and jsdom 26 asks for parse5 ^7.2.1,
+  # which no fixed release satisfies. @types/jsdom 21 pulls the same 7 line. The key names
+  # the 7 line only; the 5 and 6 lines, outside the advisory's range, stay.
+  # Remove when jest-environment-jsdom requires a jsdom whose parse5 is 8.1.1 or later.
+  'parse5@7': '^8.1.1'
   # qs: GHSA-4mjr-xmp4-gh2g and GHSA-x5fp-wj9c-mxmx (published 2026-09-02) —
   # denial of service via an attacker-controlled isBuffer. Vulnerable at
   # >= 2.2.5 < 6.16.0; reached through typed-rest-client under @stryker-mutator.
