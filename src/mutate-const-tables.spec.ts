@@ -95,8 +95,7 @@ function run(
 
 /**
  * The texts the checker saw, one per run: first, for every file with a table, its unmutated
- * baseline twice (as given, then with `--runInBand`), then each mutant. Nothing was run when no
- * file holds a table.
+ * baseline once, then each mutant. Nothing was run when no file holds a table.
  */
 function seen(root: string): string[] {
   const log = join(root, 'log.jsonl')
@@ -147,7 +146,6 @@ describe('mutate-const-tables', () => {
 
     expect(seen(root)).toEqual([
       TABLE,
-      TABLE,
       'export const T = { b: 2 } as const\n',
       'export const T = { a: 2, b: 2 } as const\n',
       'export const T = { a: 1 } as const\n',
@@ -195,7 +193,7 @@ describe('mutate-const-tables', () => {
 
     run(root)
 
-    const texts = seen(root).slice(2)
+    const texts = seen(root).slice(1)
     expect(texts).toContain(source.replace("['x', 'y']", "[ 'y']"))
     expect(texts).toContain(source.replace("['x', 'y']", "['x']"))
     expect(texts).toContain(source.replace('1_000', '1001'))
@@ -232,7 +230,7 @@ describe('mutate-const-tables', () => {
 
     run(root, ['--only', 'two', '--', 'node', 'checker.mjs', 'src/two.ts'])
 
-    expect(seen(root)).toHaveLength(6)
+    expect(seen(root)).toHaveLength(5)
   })
 
   // `--src` selects the directory; files outside it are left alone.
@@ -241,7 +239,7 @@ describe('mutate-const-tables', () => {
 
     run(root, ['--src', 'lib', '--', 'node', 'checker.mjs', 'lib/one.ts'])
 
-    expect(seen(root)).toHaveLength(6)
+    expect(seen(root)).toHaveLength(5)
   })
 
   // The command receives the mutated file's path both in `{file}` and in MUTATED_FILE.
@@ -255,7 +253,7 @@ describe('mutate-const-tables', () => {
     run(root, ['--', 'node', 'env.mjs', '{file}'])
 
     const lines = readFileSync(join(root, 'env.log'), 'utf8').split('\n').filter(Boolean)
-    expect(lines).toEqual(Array<string>(6).fill('src/table.ts|src/table.ts'))
+    expect(lines).toEqual(Array<string>(5).fill('src/table.ts|src/table.ts'))
   })
 
   // With no command the tool cannot run anything; it must say how to call it.
@@ -292,7 +290,7 @@ describe('mutate-const-tables', () => {
 
     expect(result.status).toBe(2)
     expect(result.stderr).toContain('fails on the unmutated file src/b.ts')
-    expect(seen(root)).toEqual([TABLE, TABLE, 'export const U = { c: 3 } as const\n'])
+    expect(seen(root)).toEqual([TABLE, 'export const U = { c: 3 } as const\n'])
     expect(readFileSync(join(root, 'src/a.ts'), 'utf8')).toBe(TABLE)
   })
 
@@ -307,7 +305,7 @@ describe('mutate-const-tables', () => {
     const result = run(root)
 
     expect(result.status).toBe(0)
-    expect(seen(root)).toHaveLength(6)
+    expect(seen(root)).toHaveLength(5)
   })
   // An inner object is part of the table it sits in, so its entries are mutated too.
   it('should mutate the entries of a literal nested inside a table', () => {
@@ -316,7 +314,7 @@ describe('mutate-const-tables', () => {
 
     run(root)
 
-    const texts = seen(root).slice(2)
+    const texts = seen(root).slice(1)
     expect(texts).toContain(source.replace('{ inner: 1, other: 2 }', '{ other: 2 }'))
     expect(texts).toContain(source.replace('{ inner: 1, other: 2 }', '{ inner: 1 }'))
     expect(texts).toContain(source.replace('inner: 1', 'inner: 2'))
@@ -343,7 +341,7 @@ describe('mutate-const-tables', () => {
 
     run(root)
 
-    expect(seen(root).slice(2)).toHaveLength(4)
+    expect(seen(root).slice(1)).toHaveLength(4)
   })
 
   // A tracked file that was deleted from the working tree has nothing to mutate.
@@ -357,7 +355,7 @@ describe('mutate-const-tables', () => {
     const result = run(root)
 
     expect(result.status).toBe(0)
-    expect(seen(root)).toHaveLength(6)
+    expect(seen(root)).toHaveLength(5)
   })
 
   // An interrupt must leave the source as it was: the mutant that was written is taken back, and
@@ -400,7 +398,7 @@ describe('mutate-const-tables', () => {
 
     expect(result.status).toBe(1)
     expect(result.stdout).toContain('2 mutant(s) survived')
-    expect(seen(root)).toHaveLength(4)
+    expect(seen(root)).toHaveLength(3)
   })
 })
 
