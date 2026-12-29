@@ -631,9 +631,9 @@ describe('scrubValuesFromErrorChain', () => {
     expect((exception.getResponse() as { error: { details: unknown } }).error.details).toEqual({})
   })
 
-  // The strip path fails closed the same way: an ERROR whose key discovery
-  // throws (a Proxy trap) is represented by a redacted copy, never rethrown
-  // through the trap.
+  // The strip path fails closed the same way: an error whose key discovery throws (a Proxy trap) is
+  // replaced by a redacted copy. Identity is compared outside the matcher: a failing matcher prints
+  // the Proxy, and reading its keys runs the trap and ends the whole run.
   it('should copy an error whose key discovery throws', () => {
     const hostile = new Proxy(new Error('proxied 555'), {
       ownKeys: (): never => {
@@ -643,7 +643,7 @@ describe('scrubValuesFromErrorChain', () => {
 
     const returned = scrubValuesFromErrorChain(hostile, ['555']) as Error
 
-    expect(returned).not.toBe(hostile)
+    expect(returned === hostile).toBe(false)
     expect(returned.message).toBe(`proxied ${REDACTED_VALUE}`)
   })
 
