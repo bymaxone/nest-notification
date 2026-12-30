@@ -66,11 +66,10 @@ overrides:
   'js-yaml@3': '^3.15.2'
   'js-yaml@4': '^4.3.2'
   # GHSA-6j4f-fj2g-mc7p and GHSA-qhr7-859c-m2p7 (CVSS 7.5 each) and
-  # GHSA-q2hr-2g5m-vwhr (CVSS 5.3). The fix lands at a different patch in each
-  # major, so the two floors differ: 2.1.7 and 5.0.12. Reached
-  # through minimatch under eslint, jest and the build tooling.
+  # GHSA-q2hr-2g5m-vwhr (CVSS 5.3), fixed in 2.1.7. Reached through
+  # minimatch under eslint, jest and the build tooling. The 5 line has no entry: minimatch asks
+  # for ^5.1.6 itself, and an override below that range would keep an older copy.
   'brace-expansion@2': '^2.1.7'
-  'brace-expansion@5': '^5.0.12'
   'esbuild': '^0.28.1'
   # GHSA-8r5x-fm3f-whwj (CVSS 9.8), GHSA-p8wg-vrv2-v86f (CVSS 9.2) and
   # GHSA-xw65-4hp5-5hc7 (CVSS 4.7). Fixed in 4.7.10; reached
@@ -122,12 +121,13 @@ overrides:
   # parents' own ranges are above them.
   'glob@10': '^14.0.2'
   'glob@13': '^14.0.2'
-  # GHSA-3924-r96c-gp9w (low, minimatch 11.0.6 to 11.0.9) raises the minimatch floor to 11.0.10.
+  # GHSA-3924-r96c-gp9w (low, minimatch 11.0.6 to 11.0.9) and GHSA-p9q2-3w37-w9wr (medium, 5.9,
+  # compile-time CPU denial of service, 11.0.0 to 11.0.24) put the minimatch floor at 11.0.25.
   # The 11 line needs its own entry: parents that ask for ^11 are not matched by the selectors for
   # older majors.
-  'minimatch@9': '^11.0.10'
-  'minimatch@10': '^11.0.10'
-  'minimatch@11': '^11.0.10'
+  'minimatch@9': '^11.0.25'
+  'minimatch@10': '^11.0.25'
+  'minimatch@11': '^11.0.25'
   # GHSA-ghv9-86vm-4v8m (command injection on Windows), fixed in 7.1.0. Every dependent asks for
   # ^7.0.x, so a resolver that cannot use 7.1.x, such as one under a release-age window, falls back to
   # 7.0.6 without an error. With this floor it fails instead. Remove it once every dependent's own
