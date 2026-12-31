@@ -61,10 +61,10 @@ overrides:
   # Transitive and build-time only; patched rather than ignored, because a
   # scanner told to skip dev dependencies stays blind after this one is gone.
   #
-  # GHSA-2883-xcg3-v3hh (CVSS 7.5) is fixed in 3.15.2 and 4.3.2. Reached through
-  # @istanbuljs/load-nyc-config (3.x) and cosmiconfig (4.x).
-  'js-yaml@3': '^3.15.2'
-  'js-yaml@4': '^4.3.2'
+  # GHSA-2883-xcg3-v3hh (CVSS 7.5) is fixed in 3.15.2 and 4.3.2, and GHSA-2xrw-5p2q-h55j in
+  # 3.15.3 and 4.3.3. Reached through @istanbuljs/load-nyc-config (3.x) and cosmiconfig (4.x).
+  'js-yaml@3': '^3.15.3'
+  'js-yaml@4': '^4.3.3'
   # GHSA-6j4f-fj2g-mc7p and GHSA-qhr7-859c-m2p7 (CVSS 7.5 each) and
   # GHSA-q2hr-2g5m-vwhr (CVSS 5.3), fixed in 2.1.7. Reached through
   # minimatch under eslint, jest and the build tooling. The 5 line has no entry: minimatch asks
@@ -115,12 +115,14 @@ overrides:
   # one is gone. Nothing caps the floor — @babel/helper-compilation-targets
   # declares ^4.24.0.
   browserslist: '^4.28.7'
-  # glob >=9.0.0 <14.0.2 (GHSA-3g3m-2fjr-6pw4) and minimatch >=7.0.0 <11.0.1
-  # (GHSA-g3hv-75wg-m249). Reached only through test, mutation and lint tooling, never the
-  # published package. The floors sit at the fixed versions; drop these entries when the
-  # parents' own ranges are above them.
-  'glob@10': '^14.0.2'
-  'glob@13': '^14.0.2'
+  # glob GHSA-hp5p-9wvv-f553, GHSA-c2rc-mfgr-7g6v and GHSA-ph72-6qx5-m2gq (the last is fixed
+  # only in 15.0.5) and minimatch >=7.0.0 <11.0.1 (GHSA-g3hv-75wg-m249). glob is reached through
+  # @jest/reporters, jest-config, jest-runtime and test-exclude, never the published package. The
+  # floors sit at the fixed versions; drop these entries when the parents' own ranges are above
+  # them. The glob floor stays while the minimatch floor is on the 11 line: glob 10 returns an
+  # empty list with no error on minimatch 11.
+  'glob@10': '^15.0.5'
+  'glob@13': '^15.0.5'
   # GHSA-3924-r96c-gp9w (low, minimatch 11.0.6 to 11.0.9) and GHSA-p9q2-3w37-w9wr (medium, 5.9,
   # compile-time CPU denial of service, 11.0.0 to 11.0.24) put the minimatch floor at 11.0.25.
   # The 11 line needs its own entry: parents that ask for ^11 are not matched by the selectors for
@@ -137,3 +139,8 @@ overrides:
   # @graphql-tools/utils below 12.0.2. Dev dependency only; drop this entry when every dependent's
   # range resolves to 12.0.2 or later.
   '@graphql-tools/utils@12': '^12.0.2'
+  # GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr: fixed in ws 8.23.2. Reached through jsdom 26
+  # under jest-environment-jsdom and through graphql-ws under @nestjs/graphql, dev-time only. The
+  # selector covers every 8.x below the fix. Drop it when those parents' ranges resolve to 8.23.2
+  # or later.
+  'ws@>=8.0.0 <8.23.2': '^8.23.2'
